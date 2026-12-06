@@ -9884,7 +9884,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Sends an approved WhatsApp template message to a recipient phone number. Template messages can be sent outside the 24-hour customer service window. The template must already be APPROVED on the WABA, and the language code must match an approved variant. Component parameter order must match the template's placeholders. The response includes message_id, the SocialAPI message ID for the send, which matches the id field on the dm.status.* webhooks for this message.",
+        "description": "Sends an approved WhatsApp template message to a recipient phone number. Template messages can be sent outside the 24-hour customer service window. The template must already be APPROVED on the WABA, and the language code must match an approved variant. Component parameter order must match the template's placeholders. A template with an IMAGE, VIDEO or DOCUMENT header needs a header component with one parameter of that type, carrying a link or a media_id. The response includes message_id, the SocialAPI message ID for the send, which matches the id field on the dm.status.* webhooks for this message.",
         "tags": [
           "WhatsApp"
         ],
@@ -10078,7 +10078,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Submits a new message template to the WhatsApp Business Account (WABA) for review. The request body is the raw WhatsApp Cloud API template payload (name, category, language, components). New templates start in PENDING status; Meta reviews them and the status transitions to APPROVED or REJECTED asynchronously.",
+        "description": "Submits a new message template to the WhatsApp Business Account (WABA) for review. The request body is the raw WhatsApp Cloud API template payload (name, category, language, components). New templates start in PENDING status; Meta reviews them and the status transitions to APPROVED or REJECTED asynchronously. For an IMAGE, VIDEO or DOCUMENT header, put a public HTTPS URL or a media_id from POST /v1/media/upload in example.header_handle: JPEG or PNG up to 5 MB, MP4 up to 16 MB, or PDF up to 100 MB.",
         "tags": [
           "WhatsApp"
         ],
@@ -10943,7 +10943,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Updates the components of an existing message template by its WhatsApp template ID. Only APPROVED, REJECTED or PAUSED templates can be edited. Meta reviews the edit again: an edited APPROVED or PAUSED template returns to APPROVED unless it fails review. Meta allows an approved template 1 edit per 24 hours and 10 per 30 days.",
+        "description": "Updates the components of an existing message template by its WhatsApp template ID. Only APPROVED, REJECTED or PAUSED templates can be edited. Meta reviews the edit again: an edited APPROVED or PAUSED template returns to APPROVED unless it fails review. Meta allows an approved template 1 edit per 24 hours and 10 per 30 days. A media header takes example.header_handle the same way as on create.",
         "tags": [
           "WhatsApp"
         ],
@@ -24366,7 +24366,7 @@
             }
           },
           "example": {
-            "description": "Example carries WhatsApp's sample values, forwarded verbatim. For a TEXT\nBODY/HEADER it is {\"body_text\":[[\"v1\",\"v2\"]]} / {\"header_text\":[\"v1\"]}; for\na media HEADER it is {\"header_handle\":[\"<url-or-handle>\"]}. Required for\napproval when the component contains variables.",
+            "description": "Example carries WhatsApp's sample values. For a TEXT BODY/HEADER it is\n{\"body_text\":[[\"v1\",\"v2\"]]} / {\"header_text\":[\"v1\"]}. For an IMAGE, VIDEO or\nDOCUMENT HEADER it is {\"header_handle\":[\"<value>\"]}, where the value is a\npublic HTTPS URL, a media_id from POST /v1/media/upload, or a WhatsApp\nupload handle. Required for approval when the component contains variables\nand for every media HEADER.",
             "type": "object"
           },
           "format": {
@@ -24518,35 +24518,85 @@
           }
         }
       },
+      "WhatsAppTemplateMedia": {
+        "type": "object",
+        "properties": {
+          "filename": {
+            "description": "Filename is the file name shown to the recipient. Documents only.",
+            "type": "string",
+            "example": "invoice.pdf"
+          },
+          "link": {
+            "description": "Link is a public HTTPS URL WhatsApp can download the file from.",
+            "type": "string",
+            "example": "https://example.com/header.jpg"
+          },
+          "media_id": {
+            "description": "MediaID is a media_id returned by POST /v1/media/upload.",
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          }
+        }
+      },
       "WhatsAppTemplateParameter": {
         "type": "object",
         "required": [
           "type"
         ],
         "properties": {
+          "document": {
+            "description": "Document is the header media when Type is \"document\" (PDF, up to 100 MB).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WhatsAppTemplateMedia"
+              }
+            ]
+          },
+          "image": {
+            "description": "Image is the header media when Type is \"image\" (JPEG or PNG, up to 5 MB).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WhatsAppTemplateMedia"
+              }
+            ]
+          },
           "text": {
             "description": "Text is the substituted value when Type is \"text\".",
             "type": "string",
             "example": "John"
           },
           "type": {
-            "description": "Type is the parameter type. Only \"text\" is supported today.",
+            "description": "Type is the parameter type: \"text\", or \"image\", \"video\" or \"document\" for a media header.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/WhatsAppTemplateParameterType"
               }
             ],
             "example": "text"
+          },
+          "video": {
+            "description": "Video is the header media when Type is \"video\" (MP4, up to 16 MB).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WhatsAppTemplateMedia"
+              }
+            ]
           }
         }
       },
       "WhatsAppTemplateParameterType": {
         "type": "string",
         "enum": [
-          "text"
+          "text",
+          "image",
+          "video",
+          "document"
         ],
         "x-enum-varnames": [
-          "WhatsAppTemplateParameterTypeText"
+          "WhatsAppTemplateParameterTypeText",
+          "WhatsAppTemplateParameterTypeImage",
+          "WhatsAppTemplateParameterTypeVideo",
+          "WhatsAppTemplateParameterTypeDocument"
         ]
       },
       "WhatsAppTemplateValidationIssue": {

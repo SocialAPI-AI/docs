@@ -320,16 +320,37 @@ Response (HTTP 200):
 | `language` | Required. The language code of an approved variant of that template, for example `en_US` |
 | `components` | Optional. The values of the template's variables: one entry per component that has variables |
 | `components[].type` | `header` or `body`. A `button` component cannot be sent. Sending one fails with an error from WhatsApp |
-| `components[].parameters` | The values, in the order of the template's placeholders (`{{1}}`, `{{2}}`, ...). Each is `{ "type": "text", "text": "..." }` |
+| `components[].parameters` | The values, in the order of the template's placeholders (`{{1}}`, `{{2}}`, ...). Each is `{ "type": "text", "text": "..." }`, or a [media header](#send-a-template-with-a-media-header) |
 | `contacts[].wa_id` | The person's WhatsApp ID. Their conversation uses it as `participant_id` |
 | `messages[].id` | WhatsApp's message ID. It is the `platform_id` of the message in the conversation |
 | `message_id` | The SocialAPI message ID. It is the `id` on the `dm.status.*` events for this message. Absent when WhatsApp returns no message ID or no WhatsApp ID for the person |
 
-The `{account_id}` in the path is the connected account ID. The sent template appears in the person's conversation, and SocialAPI creates that conversation if the person has none. Parameters are text only: a template whose header is an image, video, or document, or whose button holds a variable, cannot be sent through this endpoint.
+The `{account_id}` in the path is the connected account ID. The sent template appears in the person's conversation, and SocialAPI creates that conversation if the person has none. A template whose button holds a variable cannot be sent through this endpoint.
 
 A template send costs 1 interaction credit and needs a paid plan. On the Free plan, `send-template` returns `403 whatsapp.paid_plan_required` and sends nothing, and replies to people who messaged you still work. See [Plans](/guides/plans).
 
 A name or language variant the account does not have returns `404 whatsapp.template_not_found`. A template Meta paused for low quality returns `400 whatsapp.template_paused`. A marketing template to a person who reached WhatsApp's daily limit of marketing messages returns `429 whatsapp.frequency_cap`. Parameters that do not match the template's placeholders return `503 platform.whatsapp.api_error`, with WhatsApp's code in `error.meta.platform_code` (for example `132000` for a wrong number of parameters): fix the request before you send it again.
+
+#### Send a template with a media header
+
+A template whose header is an image, video, or document needs the media with every send. Pass a `header` component with one parameter whose `type` is `image`, `video`, or `document`, and an object of the same name holding either `link` (a public HTTPS URL) or `media_id` (from `POST /v1/media/upload`):
+
+```json
+"components": [
+  {
+    "type": "header",
+    "parameters": [
+      { "type": "image", "image": { "link": "https://example.com/promo.jpg" } }
+    ]
+  },
+  {
+    "type": "body",
+    "parameters": [{ "type": "text", "text": "Jordan" }]
+  }
+]
+```
+
+A document can also carry `filename`, the name the person sees. WhatsApp accepts JPEG or PNG images up to 5 MB, MP4 videos up to 16 MB, and documents up to 100 MB. A media parameter without its object, or with both or neither of `link` and `media_id`, returns `400 validation.field_required` or `400 validation.field_invalid`. A `media_id` that is not in your media library returns `400 validation.media_unresolved`.
 
 How many different people a number can message first in a rolling 24 hours depends on its Meta messaging tier. Read it as `messaging_tier_cap` from [`GET /v1/accounts/{account_id}/limits`](/guides/rate-limits#read-a-platforms-remaining-quota).
 
@@ -373,6 +394,7 @@ Response (HTTP 201):
 ```
 
 - **Fields.** `name`, `category`, `language`, and `components` are required: a missing one returns `400 validation.field_required`. `name` holds lowercase letters, digits, and underscores, up to 512 characters. A longer name returns `400 validation.template_invalid`. `category` is `UTILITY`, `MARKETING`, or `AUTHENTICATION`, and Meta can recategorize a `UTILITY` template with marketing content as `MARKETING`. `components` holds exactly 1 `BODY` (an `AUTHENTICATION` template can omit it), and Meta approves a component with variables only when it carries an `example`. The full component schema is in the [API reference](/api-reference/introduction).
+- **Media headers.** A `HEADER` with `format` `IMAGE`, `VIDEO`, or `DOCUMENT` needs a sample file in `example.header_handle`. Pass a public HTTPS URL or a `media_id` from `POST /v1/media/upload`: `{ "type": "HEADER", "format": "IMAGE", "example": { "header_handle": ["https://example.com/promo.jpg"] } }`. The sample is a JPEG or PNG up to 5 MB, an MP4 up to 16 MB, or a PDF up to 100 MB. A file of another type returns `400 validation.header_media_type`, a larger one `400 validation.header_media_too_large`, and a URL that cannot be downloaded `400 validation.header_media_unreachable`. `PUT` accepts media headers the same way.
 - **Review.** A new template is `PENDING`. Meta moves it to `APPROVED` or `REJECTED`, and later can set it to `PAUSED` or `DISABLED`. Read the status with the list or get endpoint before sending.
 - **Validation.** A template that breaks a rule returns `400 validation.template_invalid`, with every issue in `error.meta.errors`. `POST /v1/platforms/whatsapp/templates/validate` takes the same body and returns `valid`, `errors`, and `warnings` without submitting anything.
 - **Editing.** An `APPROVED`, `REJECTED`, or `PAUSED` template can be edited. A successful edit returns HTTP 204. Meta reviews the edited template again, and an edited `APPROVED` or `PAUSED` template returns to `APPROVED` unless it fails that review. Meta allows an approved template 1 edit per 24 hours and 10 per 30 days.
