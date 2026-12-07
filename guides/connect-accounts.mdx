@@ -66,6 +66,7 @@ Store `account_id` against your user. The account is usable at once.
 | `state` | string | No | Your own value, up to 512 characters, returned unchanged on the redirect. Use it to match the redirect to the session that started it |
 | `permissions` | array of strings | No | The [permissions](/guides/permissions#the-permissions) to request: `posts.read`, `posts.write`, `comments.read`, `comments.write`, `messages.read`, `messages.write`, `reviews.read`, `reviews.write`, `analytics.read`. Omit it to keep the brand's current selection for this platform, or to request every permission when the brand has none. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown` |
 | `metadata` | object | No | Platform-specific connect options, documented on each platform's page: `bot_token` for Telegram, `identifier`, `app_password`, and `auth_factor_token` for Bluesky, `key_id`, `issuer_id`, `private_key`, and `app_id` for [App Store Connect](/platforms/app-store-connect#connect-an-account), `connection_type` for [TikTok](/platforms/tiktok#creator-connection) and [LinkedIn](/platforms/linkedin#connect-an-account), and `connection_type: "facebook_login"` for [Instagram](/platforms/instagram#connect-through-facebook-login) |
+| `select_account` | boolean | No | Set to `true` to have the platform ask the person which account to connect, instead of continuing with the account already signed in on their browser. Applied on platforms that offer an account choice at login. The other platforms accept the field and show their usual login screen. Defaults to `false`. See [Let the person choose the account](#let-the-person-choose-the-account) |
 
 ### Response fields
 
@@ -168,6 +169,40 @@ Until you register a redirect URI, SocialAPI accepts any well-formed `redirect_u
 SocialAPI compares redirect URIs after normalizing both sides: the scheme and host are lowercased, a default port (`:443` for `https`, `:80` for `http`) is dropped, a trailing `/` is removed, and query parameters are sorted. `https://App.example.com:443/oauth/callback/` matches a registered `https://app.example.com/oauth/callback`.
 
 Your `redirect_uri` can carry its own query parameters. SocialAPI adds its parameters to them. When one of yours has the same name as a parameter SocialAPI sends (`status`, `platform`, `state`, `account_id`, `account_ids`, `connection_id`, `error`, `error_description`), SocialAPI's value replaces yours.
+
+## Let the person choose the account
+
+When the person's browser is already signed in to the platform, the login screen usually continues with that account. Send `select_account: true` to have the platform ask the person which account to connect instead. This helps when one person manages several accounts on the same platform, for example an agency that connects a different Google login for each client.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/connect \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "platform": "google",
+    "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+    "redirect_uri": "https://app.example.com/oauth/callback",
+    "select_account": true
+  }'
+```
+
+The response and the redirect are the same as without the field.
+
+This is the platform's own account choice when the person signs in. It is distinct from the choice of a Google location, a LinkedIn member profile or company Page, Facebook Pages, or a WhatsApp number that some connections pause for after the login, which works as described in [Choose a Google Business Profile](#choose-a-google-business-profile) and the sections that follow.
+
+| Platform | With `select_account: true` |
+|---|---|
+| Google Business Profile | Google shows its account chooser on every connect |
+| YouTube | Google shows its account chooser on every connect |
+| Instagram | Instagram asks the person to log in again, so they can enter the account they want. This applies to Instagram Login, the default |
+| Facebook, WhatsApp, and Instagram through [Facebook Login](/platforms/instagram#connect-through-facebook-login) | The usual login screen. Facebook's screen shows who is signed in and offers a link to log into another account |
+| TikTok | The usual login screen. TikTok's authorization page always offers a link to switch account |
+| Threads, LinkedIn, Pinterest, X, Zalo | The usual login screen. To connect another account, the person signs out of the platform, or opens `auth_url` in a private window, before connecting. LinkedIn's consent screen also offers a link for a different member, and Zalo's consent page lets the person pick the Official Account |
+| Telegram, Bluesky, App Store Connect | These connect in one request with no login screen. The field is accepted and changes nothing |
+
+- `select_account` is optional and defaults to `false`. Omitting it and sending `false` mean the same: every platform shows its usual login screen.
+- Every platform accepts the field, so you can send it on every connect whatever the platform. A value that is not a boolean returns a `400` error, like any other malformed body.
+- [Invite links](#let-someone-else-connect-an-account) take the same field.
 
 ## Choose a Google Business Profile
 
@@ -496,6 +531,8 @@ SocialAPI updates the existing account in place:
 
 A Facebook reconnect, or an Instagram reconnect through Facebook Login, can end with `status=selection_required` like a first connection: see [Facebook Pages](#facebook-pages). A LinkedIn reconnect can too: choose the same member profile or company Page, as described in [Choose a LinkedIn profile or Page](#choose-a-linkedin-profile-or-page).
 
+When the person's browser is signed in to a different account on the platform than the one to reconnect, send `select_account: true` so the platform asks which account to use: see [Let the person choose the account](#let-the-person-choose-the-account).
+
 Always pass `brand_id` when you reconnect. Without it, SocialAPI creates a new brand for the connection and moves the account into it, which leaves the old brand without the account.
 
 Connecting a platform account that another of your brands already holds moves it to the brand you name. These cases do not move it:
@@ -535,7 +572,8 @@ Response (HTTP 201):
   "token": "a55755cf75f73b56deb3dfe0c993fd36fc4c2bfa7e1d94c60b8a3f52d17e9c40",
   "url": "https://api.social-api.ai/invite/a55755cf75f73b56deb3dfe0c993fd36fc4c2bfa7e1d94c60b8a3f52d17e9c40",
   "expires_at": "2026-10-20T09:00:00Z",
-  "permissions": null
+  "permissions": null,
+  "select_account": false
 }
 ```
 
@@ -547,6 +585,7 @@ Send `url` to the person. They approve on the platform's consent screen, SocialA
 | `platform` | string | Yes | A platform slug that connects through a consent screen, or `whatsapp` |
 | `expires_in_days` | integer | Yes | `1`, `3`, `7`, `14`, or `30`. Any other value returns `400 validation.field_invalid` |
 | `permissions` | array of strings | No | The [permissions](/guides/permissions#the-permissions) the connected account gets. Omit it to keep the brand's current selection for this platform, or to give every permission when the brand has none. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown`. The response and the invite list return it as you set it, `null` when you omitted it |
+| `select_account` | boolean | No | Set to `true` to have the platform ask the person who opens the link which account to connect, as described in [Let the person choose the account](#let-the-person-choose-the-account). Defaults to `false`. The response and the invite list always return it, `false` when you omitted it |
 
 - A `brand_id` that is not one of your brands returns `404 resource.not_found`.
 - A brand that already holds an account on that platform, or that already has an unused, unexpired invite for that platform, returns `409 resource.conflict`. A LinkedIn account in the brand does not block a LinkedIn invite: only an unused, unexpired LinkedIn invite does.
@@ -554,7 +593,7 @@ Send `url` to the person. They approve on the platform's consent screen, SocialA
 - Telegram, Bluesky, and App Store Connect have no consent screen for an invite to open, so `POST /v1/invites` for them returns `400 validation.field_invalid` with `meta.field` set to `platform`. Connect them with [`POST /v1/accounts/connect`](#your-first-connection) and their credentials.
 - A Facebook invite connects every Page of the person's login that none of your other brands holds. The person cannot choose Pages. When `facebook_page_selection` is `true`, more Pages than [your plan allows per brand](/guides/plans#facebook-pages-per-brand) end the invite with `platform.facebook.page_cap`.
 - An expired, used, or revoked link shows the person a SocialAPI error page.
-- `GET /v1/invites?brand_id={brand_id}` lists the brand's invites, newest first, each with `id`, `platform`, `token`, `url`, `is_active`, `expires_at`, `created_at`, and `permissions`. A missing `brand_id` returns `400 validation.field_required`.
+- `GET /v1/invites?brand_id={brand_id}` lists the brand's invites, newest first, each with `id`, `platform`, `token`, `url`, `is_active`, `expires_at`, `created_at`, `permissions`, and `select_account`. A missing `brand_id` returns `400 validation.field_required`.
 - `DELETE /v1/invites/{invite_id}` revokes an invite and returns HTTP 204 with no body. An unknown or already used invite returns `404 resource.not_found`.
 
 Creating, listing, and revoking invites needs a full-access key or the dashboard, and costs no credits.
@@ -629,13 +668,13 @@ Payloads are in [Webhook events](/guides/webhook-events).
 
 | Tool | What it does |
 |---|---|
-| `social_api_connect_account` | Starts a connection and returns the link to open. Accepts `permissions` |
+| `social_api_connect_account` | Starts a connection and returns the link to open. Accepts `permissions` and `select_account` |
 | `social_api_list_accounts` | Lists connected accounts with their status |
 | `social_api_list_pending_profiles` | Reads a pending connection's candidates |
 | `social_api_select_pending_profile` | Finishes a pending connection. Takes `page_ids` for Facebook and for Instagram connected through Facebook Login |
 | `social_api_update_account_permissions` | Replaces an account's permissions |
 | `social_api_disconnect_account` | Disconnects an account |
-| `social_api_create_invite`, `social_api_list_invites`, `social_api_revoke_invite` | Create, list, and revoke invite links. Creating accepts `permissions` |
+| `social_api_create_invite`, `social_api_list_invites`, `social_api_revoke_invite` | Create, list, and revoke invite links. Creating accepts `permissions` and `select_account` |
 
 See [MCP tools](/integrations/tools) for every tool.
 
