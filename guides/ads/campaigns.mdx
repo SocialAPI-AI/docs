@@ -1,0 +1,352 @@
+---
+title: "Campaigns, ad sets, and ads"
+description: "Build a campaign with its ad sets, ads, creatives, media, and targeting, or boost a published post in one request with the Ads API."
+icon: "layer-group"
+tag: "Beta"
+---
+
+An ad needs 3 objects: a campaign with an objective, an ad set with targeting, and the ad with its content. You create them in that order. To advertise a post you already published, [boost it](#boost-a-post) and one request creates all 3.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+The examples use a Meta ad account. Objectives, optimization goals, and options have platform names: see [Meta Ads](/platforms/meta-ads), [Google Ads](/platforms/google-ads), and [TikTok Ads](/platforms/tiktok-ads).
+
+## Endpoints
+
+Every path starts with `/v1/accounts/{account_id}/ads`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`, `POST` | `/campaigns` | List or create campaigns |
+| `GET`, `PATCH`, `DELETE` | `/campaigns/{campaign_id}` | Read, change, or delete a campaign |
+| `GET`, `POST` | `/ad-sets` | List or create ad sets. `campaign_id` narrows the list |
+| `GET`, `PATCH`, `DELETE` | `/ad-sets/{ad_set_id}` | Read, change, or delete an ad set |
+| `GET`, `POST` | `/ads` | List or create ads. `ad_set_id` or `campaign_id` narrows the list |
+| `GET`, `PATCH`, `DELETE` | `/ads/{ad_id}` | Read, change, or delete an ad |
+| `GET`, `POST` | `/creatives` | List or create creatives |
+| `GET`, `DELETE` | `/creatives/{creative_id}` | Read or delete a creative |
+| `POST` | `/media` | Upload an image or a video |
+| `GET` | `/targeting/search` | Find targeting IDs |
+| `POST` | `/boosts` | Turn a published post into an ad |
+
+## Create a campaign
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/campaigns \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Spring menu",
+    "objective": "OUTCOME_TRAFFIC"
+  }'
+```
+
+The response (HTTP 201) is the campaign, with `status: paused`: see [Create your first campaign](/guides/ads/overview#create-your-first-campaign). This campaign has no budget, so each of its ad sets needs one.
+
+| Field | Required | Description |
+|---|---|---|
+| `name` | Yes | The campaign's name |
+| `objective` | See below | What the campaign is for, in the platform's own words: `OUTCOME_TRAFFIC` on Meta, `SEARCH` on Google (the advertising channel type), `TRAFFIC` on TikTok. Google uses `SEARCH` when you omit it. Meta and TikTok need it |
+| `status` | No | `active` or `paused`. Default `paused` |
+| `daily_budget`, `lifetime_budget` | On Google | One of the two, as a [decimal string](/guides/ads/conventions#money) |
+| `start_time`, `end_time` | No | When the campaign runs. On TikTok, set them on the ad set: on a campaign they return `400 validation.field_invalid` |
+| `options` | No | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
+
+## Create an ad set
+
+An ad set says who sees the ads. Google and TikTok call it an ad group.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/ad-sets \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "campaign_id": "120210000000000001",
+    "name": "US bakers",
+    "daily_budget": "25.00",
+    "optimization_goal": "LINK_CLICKS",
+    "billing_event": "IMPRESSIONS",
+    "start_time": "2026-12-20T08:00:00Z",
+    "targeting": {
+      "locations": ["country:US"],
+      "interests": ["6003102988840"],
+      "age_min": 25,
+      "age_max": 54
+    },
+    "options": { "bid_strategy": "LOWEST_COST_WITHOUT_CAP" }
+  }'
+```
+
+Response (HTTP 201), with `raw` trimmed:
+
+```json
+{
+  "id": "120210000000000002",
+  "campaign_id": "120210000000000001",
+  "name": "US bakers",
+  "status": "paused",
+  "platform_status": "PAUSED",
+  "daily_budget": "25.00",
+  "optimization_goal": "LINK_CLICKS",
+  "billing_event": "IMPRESSIONS",
+  "targeting": {
+    "locations": ["country:US"],
+    "interests": ["6003102988840"],
+    "age_min": 25,
+    "age_max": 54
+  },
+  "start_time": "2026-12-20T08:00:00Z",
+  "created_at": "2026-12-12T09:31:00Z",
+  "updated_at": "2026-12-12T09:31:00Z",
+  "raw": { "id": "120210000000000002" }
+}
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `campaign_id` | Yes | The campaign the ad set belongs to. It cannot change later |
+| `name` | Yes | The ad set's name |
+| `status` | No | `active` or `paused`. Default `paused` |
+| `daily_budget`, `lifetime_budget` | No | One of the two. Google sets budgets on the campaign only |
+| `bid_amount` | No | The bid, as a [decimal string](/guides/ads/conventions#money) |
+| `optimization_goal`, `billing_event` | No | The platform's own values. Google sets bidding on the campaign |
+| `targeting` | No | Who sees the ads: see [Targeting fields](#targeting-fields) |
+| `start_time`, `end_time` | No | When the ad set runs. Google sets the schedule on the campaign |
+| `options` | No | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
+
+A field marked No can still be needed by the platform for a given objective. The platform's reason is then in `error.message`.
+
+### Targeting fields
+
+| Field | Takes | Platforms |
+|---|---|---|
+| `locations` | IDs from targeting search, type `location` | Meta, TikTok. On Google, use `options.locations` on the campaign |
+| `interests` | IDs from targeting search, type `interest` | Meta, Google, TikTok |
+| `behaviors` | IDs from targeting search, type `behavior` | Meta, TikTok |
+| `demographics` | IDs from targeting search, type `demographic` | Meta |
+| `keywords` | The words people search for, as text | Google |
+| `topics` | IDs from targeting search, type `topic` | Google |
+| `languages` | Locale IDs on Meta, language codes on TikTok | Meta, TikTok |
+| `age_min`, `age_max` | Years | Meta, TikTok |
+| `genders` | `male`, `female`. Empty or absent means everyone | Meta, TikTok |
+
+A field the platform does not take returns a 400 error: `validation.targeting_unsupported` on Meta, `validation.field_invalid` on Google and TikTok.
+
+### Search targeting
+
+`GET /targeting/search` turns words into the IDs that `targeting` takes:
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/targeting/search?type=interest&q=baking&limit=10" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "data": [
+    {
+      "id": "6003102988840",
+      "name": "Baking",
+      "type": "interest",
+      "path": ["Interests", "Food and drink", "Baking"],
+      "raw": { "id": "6003102988840" }
+    }
+  ]
+}
+```
+
+| Parameter | Required | Description |
+|---|---|---|
+| `type` | Yes | `location`, `interest`, `behavior`, `demographic`, `keyword`, or `topic`. Each platform supports some of them: see [Platform support](/guides/ads/overview#platform-support) |
+| `q` | On Google, and for TikTok locations | The words to look for |
+| `limit` | No | 1 to 100. Default 25 |
+
+Send the returned `id` back unchanged: some IDs carry a prefix, such as `country:US` on Meta and `video:12345` on TikTok.
+
+## Create an ad
+
+An ad shows one creative. Describe it in `creative`, or name an existing one with `creative_id` on Meta.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/ads \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ad_set_id": "120210000000000002",
+    "name": "Sourdough photo",
+    "creative": {
+      "title": "Fresh sourdough, every morning",
+      "body": "Order before 8 pm, collect from 7 am.",
+      "link_url": "https://www.example.com/order",
+      "call_to_action": "ORDER_NOW",
+      "media_ids": ["a1b2c3d4e5f60718293a4b5c6d7e8f90"],
+      "options": { "page_id": "104857392011223" }
+    }
+  }'
+```
+
+Response (HTTP 201), with `raw` trimmed:
+
+```json
+{
+  "id": "120210000000000003",
+  "ad_set_id": "120210000000000002",
+  "campaign_id": "120210000000000001",
+  "name": "Sourdough photo",
+  "status": "paused",
+  "platform_status": "PENDING_REVIEW",
+  "review_status": "pending",
+  "creative_id": "120210000000000004",
+  "created_at": "2026-12-12T09:32:00Z",
+  "updated_at": "2026-12-12T09:32:00Z",
+  "raw": { "id": "120210000000000003" }
+}
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `ad_set_id` | Yes | The ad set the ad belongs to. It cannot change later |
+| `name` | Yes | The ad's name |
+| `creative` | One of the two | The content of the ad, with the [creative fields](#creatives) |
+| `creative_id` | One of the two | An existing creative. Meta only: Google and TikTok return `400 validation.field_invalid` |
+| `status` | No | `active` or `paused`. Default `paused` |
+| `options` | No | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
+
+Sending neither `creative` nor `creative_id` returns `400 validation.creative_required`, and sending both returns `400 validation.creative_conflict`.
+
+Nothing is delivered until the campaign, the ad set, and the ad are all `active`: see [Status](/guides/ads/conventions#status).
+
+## Creatives
+
+A creative is the content of an ad. These fields go in an ad's `creative` object, and in the body of `POST /creatives`:
+
+| Field | Description |
+|---|---|
+| `name` | The creative's name |
+| `title` | The headline |
+| `body` | The main text |
+| `link_url` | Where the ad leads |
+| `call_to_action` | The button, in the platform's own words, such as `ORDER_NOW` |
+| `media_ids` | IDs from [`POST /media`](#upload-media) |
+| `post_id` | The platform's ID of an existing post to use as the ad. Meta and TikTok |
+| `options` | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
+
+- **Meta Ads** stores creatives as separate objects. Create one with `POST /creatives` and use its `id` as `creative_id` in as many ads as you like. A creative has no `PATCH`: create a new one to change it.
+- **Google Ads** stores text, images, and YouTube videos as assets, and `/creatives` lists and creates them. Google Ads does not delete assets, so `DELETE /creatives/{creative_id}` returns `501 resource.not_supported`.
+- **TikTok Ads** has no separate creatives. Send `creative` with the ad. Every `/creatives` request returns `501 resource.not_supported`.
+
+### Upload media
+
+`POST /media` takes a multipart form with a `type` of `image` or `video`, and a public `url` or a `file`:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/media \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -F "type=image" \
+  -F "url=https://www.example.com/sourdough.jpg"
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "type": "image",
+  "url": "https://scontent.xx.fbcdn.net/v/t45.1600-4/sourdough.jpg",
+  "raw": {
+    "hash": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "url": "https://scontent.xx.fbcdn.net/v/t45.1600-4/sourdough.jpg"
+  }
+}
+```
+
+Use `id` in `media_ids`. The media goes to the ad account, not to your SocialAPI [media library](/guides/media), so a `media_id` from `POST /v1/media/upload` does not work here.
+
+- Sending both `url` and `file`, or neither, returns `400 validation.media_required`.
+- `options` is a form field that holds a JSON object, such as `-F 'options={"name": "Sourdough"}'`.
+- One request can hold up to 52 MB. Send a larger file by `url`.
+- Google Ads takes videos from YouTube only: see [Google Ads media](/platforms/google-ads#creatives-and-media).
+
+## Boost a post
+
+`POST /boosts` turns a published post into an ad. It creates a campaign, an ad set, and an ad, and returns their IDs. Meta Ads boosts Facebook Page and Instagram posts. TikTok Ads boosts TikTok posts. Google Ads has no boost and returns `501 resource.not_supported`.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/boosts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "post_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+    "objective": "OUTCOME_ENGAGEMENT",
+    "daily_budget": "10.00",
+    "end_time": "2026-12-27T08:00:00Z",
+    "targeting": { "locations": ["country:US"] }
+  }'
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "campaign_id": "120210000000000011",
+  "ad_set_id": "120210000000000012",
+  "ad_id": "120210000000000013",
+  "status": "paused",
+  "raw": { "creative_id": "120210000000000014" }
+}
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `post_id` | One of the two | The SocialAPI ID of a published post. The post must be published on Facebook or Instagram for a Meta ad account, or on TikTok for a TikTok ad account |
+| `platform_post_id` | One of the two | The platform's ID of the post, for a post published outside SocialAPI |
+| `source_platform` | No | Meta only, with `platform_post_id`: `facebook` or `instagram` |
+| `daily_budget`, `lifetime_budget` | One of the two | The budget, as a [decimal string](/guides/ads/conventions#money) |
+| `objective` | No | Default `OUTCOME_ENGAGEMENT` on Meta, `ENGAGEMENT` on TikTok |
+| `targeting` | On Meta | [Targeting fields](#targeting-fields). Meta needs at least one location |
+| `start_time`, `end_time` | No | Default start: now. On TikTok, a `lifetime_budget` needs `end_time` |
+| `name` | No | The name of the 3 objects. Default `Boost` followed by the platform's post ID |
+| `status` | No | `active` or `paused`, for all 3 objects. Default `paused` |
+| `options` | On TikTok | TikTok needs the post owner's authorization: see [Boost a TikTok post](/platforms/tiktok-ads#boost-a-tiktok-post) |
+
+- Sending both `post_id` and `platform_post_id`, or neither, returns `400 validation.post_required`.
+- A `post_id` that is not yours, or that is not published on one of the platforms above, returns `404 resource.not_found`. If the post is published on both Facebook and Instagram, the Facebook post is boosted: use `platform_post_id` to choose the Instagram one.
+- Each request creates a new boost. If one of the 3 objects is refused, SocialAPI deletes the campaign it created and returns the platform's error.
+
+## Errors and debugging
+
+The codes shared by every ads endpoint are on the [overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.field_required` | A required field is missing. `meta.field` names it |
+| 400 | `validation.field_invalid` | A field holds a value the platform does not take. `meta.field` names it |
+| 400 | `validation.field_immutable` | A `PATCH` names `campaign_id` on an ad set, or `ad_set_id` on an ad |
+| 400 | `validation.status_invalid` | `status` is not one of the values the request takes |
+| 400 | `validation.money_invalid` | An amount is not a decimal string |
+| 400 | `validation.budget_conflict` | `daily_budget` and `lifetime_budget` are both set |
+| 400 | `validation.schedule_invalid` | `end_time` is not after `start_time` |
+| 400 | `validation.creative_required`, `validation.creative_conflict` | An ad has no creative, or both `creative` and `creative_id` |
+| 400 | `validation.media_required` | A media upload has no source, or both `url` and `file` |
+| 400 | `validation.post_required` | A boost names no post, or both `post_id` and `platform_post_id` |
+
+Each platform page lists the errors its ads platform returns.
+
+## Scopes
+
+Reading and searching need the `ads:read` key scope and the `ads.read` permission. Creating, changing, deleting, uploading, and boosting need `ads:write` and `ads.write`.
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has these tools: `social_api_list_ad_campaigns`, `social_api_get_ad_campaign`, `social_api_create_ad_campaign`, `social_api_update_ad_campaign`, `social_api_delete_ad_campaign`, the same 5 for ad sets and ads, 4 for creatives, `social_api_upload_ad_media`, `social_api_search_ad_targeting`, and `social_api_boost_post`.
+
+## Related
+
+- [Ads API conventions](/guides/ads/conventions): money, status, options, and IDs
+- [Insights](/guides/ads/insights): measure the ads you created
+- [Audiences](/guides/ads/audiences): target your own customers
+- [Publishing](/guides/publishing): publish the post you want to boost

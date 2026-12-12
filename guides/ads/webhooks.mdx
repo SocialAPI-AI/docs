@@ -1,0 +1,114 @@
+---
+title: "Ads webhooks"
+sidebarTitle: "Webhooks"
+description: "Get an event when a lead form is submitted or an ad's review status changes: payloads, setup per platform, and how to read the lead."
+icon: "webhook"
+tag: "Beta"
+---
+
+SocialAPI sends 2 ads events to your [webhook endpoints](/guides/webhooks): `ads.lead.created` when a person submits a lead form, and `ads.review_status.changed` when a platform reviews an ad. Both carry IDs only. You read the lead or the ad with the ID.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+Subscribe to both events by name when you register an endpoint:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/webhooks \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://app.example.com/webhooks/socapi",
+    "events": ["ads.lead.created", "ads.review_status.changed"]
+  }'
+```
+
+Signatures, retries, and duplicates work as for every other event: see [Webhooks](/guides/webhooks).
+
+## `ads.lead.created`
+
+Fires when a person submits a lead form of a connected ad account.
+
+```json
+{
+  "event": "ads.lead.created",
+  "data": {
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+    "platform": "meta_ads",
+    "form_id": "1203405060708090",
+    "lead_id": "1203405060799999",
+    "created_at": "2026-12-11T16:20:00Z"
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `account_id` | The connected ad account |
+| `brand_id` | The [brand](/guides/concepts#brand) of the ad account. Treat it as optional: an event can arrive without it |
+| `platform` | `meta_ads`, `google_ads`, or `tiktok_ads` |
+| `form_id` | The lead form |
+| `lead_id` | The lead. Read it with `GET /v1/accounts/{account_id}/ads/leads/{lead_id}` |
+| `created_at` | When the person submitted the form |
+
+The answers are never in the event. Read them with the IDs:
+
+```bash
+curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/leads/1203405060799999 \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+The response is the lead, described in [Leads](/guides/ads/leads#list-leads).
+
+| Platform | What you set up |
+|---|---|
+| Meta Ads | Nothing. Connecting the ad account covers the forms of every Facebook Page you shared during the connection |
+| TikTok Ads | Nothing. Connecting the ad account covers its instant forms |
+| Google Ads | A webhook URL and key on each lead form: see [Get lead events from Google](/platforms/google-ads#get-lead-events-from-google) |
+
+A Meta lead form belongs to a Facebook Page, not to an ad account. When 2 connected ad accounts share a Page, SocialAPI sends one event for each of them, with the same `lead_id`.
+
+## `ads.review_status.changed`
+
+Fires when a platform reports a review outcome for an ad.
+
+```json
+{
+  "event": "ads.review_status.changed",
+  "data": {
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+    "platform": "meta_ads",
+    "object_type": "ad",
+    "object_id": "120210000000000003",
+    "review_status": "rejected",
+    "review_feedback": "Personal attributes"
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `account_id` | The connected ad account |
+| `brand_id` | The [brand](/guides/concepts#brand) of the ad account. Treat it as optional: an event can arrive without it |
+| `platform` | `meta_ads`, `google_ads`, or `tiktok_ads` |
+| `object_type` | `ad`, or `ad_set` for a TikTok ad group |
+| `object_id` | The ID of the ad or ad set |
+| `review_status` | `pending`, `approved`, `rejected`, or `limited`: see [Review status](/guides/ads/conventions#review-status) |
+| `review_feedback` | The platform's reason. Absent when the platform gives none |
+
+`review_status` is the status at the time of the event. Changing an ad for another reason, such as its name, can send the event again with the same status, so compare it with the last status you stored.
+
+## When no event arrives
+
+- The ad account needs the `ads.read` [permission](/guides/permissions). Without it, neither event is sent.
+- Your SocialAPI account needs [beta access](/guides/ads/beta-access) to the ad account's platform.
+- An ad account whose `status` is `token_expired` sends no review events. [Reconnect it](/guides/connect-accounts#reconnect-an-account).
+
+## Related
+
+- [Webhooks](/guides/webhooks): register an endpoint and verify signatures
+- [Leads](/guides/ads/leads): read and list leads
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): read or change the ad an event names

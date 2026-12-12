@@ -1,0 +1,246 @@
+---
+title: "Ads API"
+sidebarTitle: "Overview"
+description: "Create campaigns, boost posts, read insights, sync audiences and leads, and send conversions on Meta Ads, Google Ads, and TikTok Ads."
+icon: "bullhorn"
+tag: "Beta"
+---
+
+The Ads API manages paid ads on [Meta Ads](/platforms/meta-ads), [Google Ads](/platforms/google-ads), and [TikTok Ads](/platforms/tiktok-ads) with one set of endpoints. You connect an ad account, then create campaigns, boost posts, read performance, upload customer lists, collect leads, and report conversions. Ads requests cost no credits.
+
+<Note>
+  The Ads API is in beta. Your SocialAPI account needs beta access for each ads platform you connect: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+## Concepts
+
+| Term | Meaning |
+|---|---|
+| Ad account | The account on the ads platform that owns the campaigns and pays for them. One connected account in SocialAPI is one ad account |
+| Campaign | The top level of an ad structure. It holds the objective, such as traffic or leads, and can hold a budget and a schedule |
+| Ad set | A group of ads inside one campaign. It holds the targeting and, on Meta and TikTok, its own budget, schedule, and bid. Google and TikTok call it an ad group |
+| Ad | What people see. It belongs to one ad set and shows one creative |
+| Creative | The content of an ad: text, link, call to action, and media |
+| Boost | An ad made from a post that is already published. One request creates its campaign, ad set, and ad |
+| Audience | A list of people you target: a customer list you upload, or a lookalike built from another audience |
+| Lead | One submission of a lead form shown in an ad |
+| Conversion event | An action on your website, app, or store that you report to the platform, such as a purchase, so it can be matched to an ad |
+| Insights | Performance figures for the ad account, its campaigns, its ad sets, or its ads, such as impressions, clicks, and spend |
+
+An ad belongs to an ad set, an ad set belongs to a campaign, and a campaign belongs to an ad account. Every ads request names one ad account in its path, so no endpoint mixes figures or objects of 2 ad accounts.
+
+## Endpoints
+
+Every path starts with `/v1/accounts/{account_id}/ads`, where `account_id` is the SocialAPI ID of a connected ad account.
+
+| Method | Path | Description | Guide |
+|---|---|---|---|
+| `GET` | `/account` | Read the ad account's name, currency, time zone, and status | [Conventions](/guides/ads/conventions#read-the-ad-account) |
+| `GET`, `POST` | `/campaigns` | List or create campaigns | [Campaigns](/guides/ads/campaigns) |
+| `GET`, `PATCH`, `DELETE` | `/campaigns/{campaign_id}` | Read, change, or delete a campaign | [Campaigns](/guides/ads/campaigns) |
+| `GET`, `POST` | `/ad-sets` | List or create ad sets | [Campaigns](/guides/ads/campaigns#create-an-ad-set) |
+| `GET`, `PATCH`, `DELETE` | `/ad-sets/{ad_set_id}` | Read, change, or delete an ad set | [Campaigns](/guides/ads/campaigns#create-an-ad-set) |
+| `GET`, `POST` | `/ads` | List or create ads | [Campaigns](/guides/ads/campaigns#create-an-ad) |
+| `GET`, `PATCH`, `DELETE` | `/ads/{ad_id}` | Read, change, or delete an ad | [Campaigns](/guides/ads/campaigns#create-an-ad) |
+| `GET`, `POST` | `/creatives` | List or create creatives | [Campaigns](/guides/ads/campaigns#creatives) |
+| `GET`, `DELETE` | `/creatives/{creative_id}` | Read or delete a creative | [Campaigns](/guides/ads/campaigns#creatives) |
+| `POST` | `/media` | Upload an image or a video for ads | [Campaigns](/guides/ads/campaigns#upload-media) |
+| `POST` | `/boosts` | Turn a published post into an ad | [Campaigns](/guides/ads/campaigns#boost-a-post) |
+| `GET` | `/targeting/search` | Find targeting IDs, such as interests and locations | [Campaigns](/guides/ads/campaigns#search-targeting) |
+| `GET` | `/insights` | Read performance figures | [Insights](/guides/ads/insights) |
+| `POST` | `/query` | Run a Google Ads query | [Insights](/guides/ads/insights#run-a-google-ads-query) |
+| `GET`, `POST` | `/audiences` | List or create audiences | [Audiences](/guides/ads/audiences) |
+| `GET`, `PATCH`, `DELETE` | `/audiences/{audience_id}` | Read, rename, or delete an audience | [Audiences](/guides/ads/audiences) |
+| `POST` | `/audiences/{audience_id}/members` | Add people to a customer list | [Audiences](/guides/ads/audiences#add-and-remove-members) |
+| `POST` | `/audiences/{audience_id}/members/remove` | Remove people from a customer list | [Audiences](/guides/ads/audiences#add-and-remove-members) |
+| `GET` | `/lead-forms` | List lead forms | [Leads](/guides/ads/leads) |
+| `GET` | `/lead-forms/{form_id}` | Read a lead form and its questions | [Leads](/guides/ads/leads) |
+| `GET` | `/leads` | List leads | [Leads](/guides/ads/leads) |
+| `GET` | `/leads/{lead_id}` | Read one lead | [Leads](/guides/ads/leads) |
+| `POST` | `/conversions` | Report conversion events | [Conversions](/guides/ads/conversions) |
+
+## Create your first campaign
+
+This example uses a Meta ad account. The steps are the same on Google Ads and TikTok Ads, with that platform's objective and options.
+
+<Steps>
+  <Step title="Connect an ad account">
+    Start the connection with the platform slug `meta_ads`, `google_ads`, or `tiktok_ads`:
+
+    ```bash
+    curl -X POST https://api.social-api.ai/v1/accounts/connect \
+      -H "Authorization: Bearer $SOCAPI_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "platform": "meta_ads",
+        "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+        "redirect_uri": "https://app.example.com/oauth/callback"
+      }'
+    ```
+
+    Send the person who manages the ad account to the `auth_url` in the response. When their login reaches more than one ad account, you choose one: see [Connect an ad account](#connect-an-ad-account).
+  </Step>
+  <Step title="Read the ad account">
+    ```bash
+    curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/account \
+      -H "Authorization: Bearer $SOCAPI_KEY"
+    ```
+
+    Response (HTTP 200), with `raw` trimmed:
+
+    ```json
+    {
+      "id": "act_1029384756",
+      "name": "Acme Bakery",
+      "currency": "USD",
+      "timezone": "America/New_York",
+      "status": "active",
+      "platform_status": "ACTIVE",
+      "raw": { "id": "act_1029384756" }
+    }
+    ```
+
+    Every amount you send or read on this account is in `currency`.
+  </Step>
+  <Step title="Create a campaign">
+    ```bash
+    curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/campaigns \
+      -H "Authorization: Bearer $SOCAPI_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Spring menu",
+        "objective": "OUTCOME_TRAFFIC",
+        "daily_budget": "25.00"
+      }'
+    ```
+
+    Response (HTTP 201), with `raw` trimmed:
+
+    ```json
+    {
+      "id": "120210000000000001",
+      "name": "Spring menu",
+      "objective": "OUTCOME_TRAFFIC",
+      "status": "paused",
+      "platform_status": "PAUSED",
+      "daily_budget": "25.00",
+      "created_at": "2026-12-12T09:30:00Z",
+      "updated_at": "2026-12-12T09:30:00Z",
+      "raw": { "id": "120210000000000001" }
+    }
+    ```
+
+    The campaign is paused because the request has no `status`. Nothing is spent until you set the campaign, an ad set, and an ad to `active`.
+  </Step>
+  <Step title="Add an ad set and an ad">
+    Follow [Create an ad set](/guides/ads/campaigns#create-an-ad-set) and [Create an ad](/guides/ads/campaigns#create-an-ad).
+  </Step>
+</Steps>
+
+## Connect an ad account
+
+Ad accounts connect through the same flow as every other platform that uses a consent screen: see [Connect accounts](/guides/connect-accounts). These rules are specific to ad accounts:
+
+- **One connection is one ad account.** A login that reaches a single ad account connects it at once. A login that reaches more returns to your `redirect_uri` with `status=selection_required` and a `connection_id`.
+- **You choose exactly one.** Read the candidates with `GET /v1/accounts/pending/{connection_id}`, then send the chosen ID to `POST /v1/accounts/pending/{connection_id}/select`:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/pending/pc_4a8f2c1e9b3d7f06a5c2e8b4d1f3a7e2/select \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"platform_account_id": "act_1029384756"}'
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+  "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+  "platform": "meta_ads",
+  "username": "act_1029384756",
+  "display_name": "Acme Bakery"
+}
+```
+
+- **A brand holds one ad account per ads platform.** To connect a second Meta ad account, start a new connection with another `brand_id`. A brand can hold a Meta, a Google, and a TikTok ad account at the same time.
+- **The social account is a separate connection.** A connected Facebook Page or TikTok account gives no access to ads, and a connected ad account gives no access to posts or messages.
+
+The [selection rules](/guides/connect-accounts#selection-rules) on expiry and errors apply.
+
+## Platform support
+
+| Capability | Meta Ads | Google Ads | TikTok Ads |
+|---|---|---|---|
+| Ad account, campaigns, ad sets, and ads | Yes | Yes | Yes |
+| Creatives as separate objects | Yes | Partial: no delete | No: send `creative` with the ad |
+| Media upload | Yes | Yes | Yes |
+| Boost a published post | Yes: Facebook and Instagram | No | Yes: TikTok |
+| Insights | Yes | Yes | Yes |
+| Targeting search: location, interest | Yes | Yes | Yes |
+| Targeting search: behavior | Yes | No | Yes |
+| Targeting search: demographic | Yes | No | No |
+| Targeting search: keyword, topic | No | Yes | No |
+| Customer lists | Yes | Yes | Yes |
+| Lookalike audiences | Yes | No | Yes |
+| Lead forms and leads | Yes | Yes | Yes |
+| Conversions | Yes | Yes | Yes |
+| Query language | No | Yes | No |
+| `ads.lead.created` event | Yes | Yes, with a webhook set on each form | Yes |
+| `ads.review_status.changed` event | Yes | Yes | Yes |
+
+A missing capability returns `501 resource.not_supported`, with the platform in `error.meta.platform` and the capability in `error.meta.capability`. The exceptions are listed on each platform's page.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Items per page on list endpoints | 1 to 100, default 20 |
+| Members per audience request | 1 to 10,000 |
+| Events per conversions request | 1 to 1,000 |
+| Requests per minute | Your SocialAPI account's shared budget: see [Rate limits](/guides/rate-limits) |
+
+Each ads platform sets its own limits on top. They are on the platform's page.
+
+## Errors and debugging
+
+Ads errors use the standard [error format](/guides/errors). Every code below applies to all ads endpoints. Codes for one feature are on that feature's page.
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 401 | `platform.{platform}.auth` | The platform ended the authorization. [Reconnect the account](/guides/connect-accounts#reconnect-an-account) |
+| 403 | `account.permission_missing` | The connected account lacks the permission in `meta.permission`: `ads.read` or `ads.write` |
+| 403 | `billing.platform_not_available` | Your SocialAPI account has no beta access to this ads platform |
+| 403 | `account.reconnection_required` | The account's `status` is `token_expired`. Reconnect it |
+| 404 | `account.not_found` | `account_id` is not one of your connected accounts |
+| 404 | `resource.not_found` | The campaign, ad set, ad, or other object does not exist in this ad account |
+| 422 | `account.not_ad_account` | `account_id` is a connected account of another kind, such as Instagram. `meta.platform` names it |
+| 429 | `platform.{platform}.rate_limit` | The ads platform's own rate limit is reached. Wait, then retry |
+| 501 | `resource.not_supported` | This ads platform has no such capability. `meta.capability` names it |
+
+`{platform}` is `meta_ads`, `google_ads`, or `tiktok_ads`.
+
+## Scopes
+
+| Requirement | Reading | Creating, changing, deleting, boosting, uploading, sending conversions |
+|---|---|---|
+| [API key scope](/guides/scoped-keys) | `ads:read` | `ads:write` |
+| [Account permission](/guides/permissions) | `ads.read` | `ads.write` |
+
+`POST /query` only reads, so it needs `ads:read` and `ads.read`.
+
+## Events
+
+`ads.lead.created` and `ads.review_status.changed` are described in [Ads webhooks](/guides/ads/webhooks).
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has one tool per ads operation, such as `social_api_create_ad_campaign`, `social_api_boost_post`, and `social_api_get_ad_insights`. Objects created by an agent are paused too unless the agent sends `status: active`. `social_api_upload_ad_media` takes a URL, not a file.
+
+## Related
+
+- [Ads conventions](/guides/ads/conventions): money, status, options, and IDs
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): build an ad, or boost a post
+- [Meta Ads](/platforms/meta-ads): connection, options, and limits on Meta
+- [Google Ads](/platforms/google-ads): connection, options, and limits on Google
+- [TikTok Ads](/platforms/tiktok-ads): connection, options, and limits on TikTok

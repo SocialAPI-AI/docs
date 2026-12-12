@@ -1,0 +1,275 @@
+---
+title: "Google Ads API"
+sidebarTitle: "Google Ads"
+description: "Connect a Google Ads account to run Search, Display, and Performance Max campaigns, read insights and leads, and report conversions."
+icon: "google"
+tag: "Beta"
+---
+
+SocialAPI connects a Google Ads account through Google's consent screen. It creates and changes campaigns, ad groups, and ads, reports insights, and runs queries in the Google Ads Query Language. It also manages customer lists, reads leads, and sends conversions. SocialAPI's own Google app connects the account, so you need no developer token.
+
+<Note>
+  Google Ads is in beta: your SocialAPI account needs access before you can connect. See [Beta access](/guides/ads/beta-access).
+</Note>
+
+## At a glance
+
+| Field | Value |
+|---|---|
+| Platform slug | `google_ads` |
+| Auth | OAuth 2.0 (Google consent screen) |
+| Platform API | Google Ads API v26. Data Manager API v1 for customer lists and conversions |
+| Connected account | 1 Google Ads account (customer) |
+| Status | Beta |
+
+## Capabilities
+
+| Feature | Status | Condition |
+|---|---|---|
+| Connect and choose an ad account | Yes | Accounts the login reaches directly or through a manager account |
+| Ad account, campaigns, ad sets, and ads | Yes | Ad sets are Google ad groups. Ads are responsive search and responsive display ads |
+| Creatives | Partial | Text, image, and YouTube video assets. List, read, and create. Delete returns `501 resource.not_supported` |
+| Media | Yes | Images by URL or upload. Videos from YouTube |
+| Boost a post | No | Google has no boost. `501 resource.not_supported` |
+| Insights | Yes | Any Google metric, with the breakdowns in [Insights and queries](#insights-and-queries) |
+| Targeting search | Partial | `location`, `interest`, `topic`, and `keyword`. `behavior` and `demographic` return `400 validation.field_invalid` |
+| Audiences | Partial | Customer lists, and adding or removing members. A lookalike returns `501 resource.not_supported` |
+| Lead forms and leads | Yes | Google keeps leads for 60 days |
+| Conversions | Yes | Sent to a conversion action |
+| Query language | Yes | [`POST /query`](/guides/ads/insights#run-a-google-ads-query) |
+| `ads.lead.created` event | Conditional | Needs a webhook on each lead form: see [Get lead events from Google](#get-lead-events-from-google) |
+| `ads.review_status.changed` event | Yes | For ads |
+
+The 3 ads platforms are compared in [Platform support](/guides/ads/overview#platform-support).
+
+## Connect an account
+
+One connected account is one Google Ads account. The person who connects needs access to it, directly or through a manager account.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/connect \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "platform": "google_ads",
+    "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+    "redirect_uri": "https://app.example.com/oauth/callback"
+  }'
+```
+
+Open `auth_url` from the response. On Google's screen, the person keeps every checkbox ticked. When their login reaches more than one Google Ads account, you choose one: see [Connect an ad account](/guides/ads/overview#connect-an-ad-account).
+
+- The choice lists enabled accounts, including those under a manager account. The manager accounts themselves are left out because they hold no campaigns.
+- `platform_account_id` is the 10-digit customer ID without dashes, such as `1234567890`. The account's `username` shows it as `123-456-7890`.
+- A login that reaches no enabled account returns `400 validation.no_ad_accounts`.
+
+<Warning>
+  Disconnecting a Google Ads account withdraws the access that its Google login gave to SocialAPI. Other Google Ads accounts connected with the same login then need to be [reconnected](/guides/connect-accounts#reconnect-an-account).
+</Warning>
+
+## Campaigns
+
+The fields are in [Campaigns, ad sets, and ads](/guides/ads/campaigns). On Google, the budget, the schedule, the bidding, and the locations belong to the campaign:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/campaigns \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Bakery search",
+    "objective": "SEARCH",
+    "daily_budget": "20.00",
+    "options": {
+      "bidding_strategy": { "type": "maximize_clicks", "cpc_bid_ceiling": "1.50" },
+      "locations": ["2840"],
+      "negative_keywords": [{ "text": "recipe", "match_type": "phrase" }]
+    }
+  }'
+```
+
+The response (HTTP 201) is the campaign, with `status: paused`.
+
+- `objective` is Google's advertising channel type, such as `SEARCH`, `DISPLAY`, or `PERFORMANCE_MAX`. The default is `SEARCH`, and it cannot change later.
+- A campaign needs `daily_budget` or `lifetime_budget`. Without one, the request returns `400 validation.field_required`. A budget cannot switch between daily and lifetime later.
+- A `lifetime_budget` needs `start_time` and `end_time`.
+- Without `options.bidding_strategy`, the campaign maximizes conversions.
+
+## Ad sets
+
+An ad set is a Google ad group. `bid_amount` is the cost-per-click bid. This body for `POST /ad-sets` adds one broad match keyword and one phrase match keyword:
+
+```json
+{
+  "campaign_id": "21098765432",
+  "name": "Sourdough",
+  "bid_amount": "0.80",
+  "targeting": { "keywords": ["sourdough bakery"] },
+  "options": {
+    "keywords": [{ "text": "fresh bread near me", "match_type": "phrase" }]
+  }
+}
+```
+
+- `targeting` takes `keywords`, `interests`, and `topics`. Keywords in `targeting` are broad match. For another match type, use `options.keywords`.
+- A budget, a schedule, `optimization_goal`, `billing_event`, or another targeting field returns `400 validation.field_invalid`. Set the budget, the schedule, and the locations on the campaign.
+
+## Ads
+
+An ad is a responsive search ad, or a responsive display ad with `options.ad_type` set to `responsive_display`. Google combines the headlines and descriptions you give it. This is a body for `POST /ads`:
+
+```json
+{
+  "ad_set_id": "154321098765",
+  "name": "Sourdough ad",
+  "creative": {
+    "title": "Fresh sourdough daily",
+    "body": "Order before 8 pm, collect from 7 am.",
+    "link_url": "https://www.example.com/order"
+  },
+  "options": {
+    "headlines": ["Bakery open from 7 am", "Order bread online"],
+    "descriptions": ["Baked every night in our own ovens."]
+  }
+}
+```
+
+- `creative.title`, `creative.body`, and `creative.link_url` are added in front of `options.headlines`, `options.descriptions`, and `options.final_urls`. This example makes an ad with 3 headlines and 2 descriptions.
+- For a display ad, `creative.media_ids` are the marketing images. The square images and the logos go in `options`.
+- `creative_id` returns `400 validation.field_invalid`.
+- An ad's `name` cannot change. A `PATCH` that sends headlines, descriptions, or images replaces the whole list.
+- An ad's ID has the form `<ad set id>~<ad id>`, such as `154321098765~698765432109`.
+
+## Creatives and media
+
+A creative is a Google Ads asset. `POST /creatives` creates a text asset from `body` or `title`, or a YouTube video asset from `options.youtube_video_id`. `POST /media` creates an image asset from a `url` or a `file`. For a video, send the URL of a YouTube video as `url`: Google Ads takes videos from YouTube only.
+
+## Insights and queries
+
+[Insights](/guides/ads/insights) on Google differ in 2 ways:
+
+- Without `metrics`, each row has `impressions`, `clicks`, `spend`, `conversions`, `ctr`, `cpc`, and `cpm`. With `metrics`, each row has only the ones you name. Add `reach` to get the reach.
+- `metrics` also takes the name of any Google metric, such as `all_conversions`. Its value is in the row's `metrics` object.
+
+`breakdowns` takes `date`, `device`, `ad_network_type`, `day_of_week`, `hour`, `week`, `month`, `quarter`, `year`, and `slot`.
+
+For any other report, send a query in the Google Ads Query Language to [`POST /query`](/guides/ads/insights#run-a-google-ads-query).
+
+## Targeting search
+
+`GET /targeting/search` needs `q` on Google.
+
+| `type` | What it searches | Where the result goes |
+|---|---|---|
+| `location` | Countries, regions, and cities | The ID, in `options.locations` on the campaign |
+| `interest` | Google's user interests | The ID, in `targeting.interests` on the ad set |
+| `topic` | Google's content topics | The ID, in `targeting.topics` on the ad set |
+| `keyword` | The keywords already used in this ad account | The text, in `targeting.keywords` or `options.keywords` on the ad set |
+
+## Audiences
+
+Google Ads audiences are customer lists (Customer Match). `options.membership_duration_days` sets how long a person stays on the list, from 1 to 540 days.
+
+A member needs an `email`, a `phone`, or all 4 of `first_name`, `last_name`, `country`, and `postal_code`. Others are skipped, and `received` counts the members that were sent.
+
+Every audience request, including reading, needs the customer data permission that Google's screen asks for. Without it, the request returns `403 platform.google_ads.insufficient_scope`: reconnect the account and keep every checkbox ticked.
+
+## Leads
+
+`GET /lead-forms` lists the ad account's lead form assets. `GET /leads` takes an optional `form_id`. Google keeps a lead for 60 days.
+
+### Get lead events from Google
+
+Google sends new leads to a webhook that you set on each lead form. Without it, no `ads.lead.created` event is sent, and you read leads with `GET /leads`.
+
+<Steps>
+  <Step title="Get the webhook key">
+    Email [support@social-api.ai](mailto:support@social-api.ai) and ask for the Google Ads lead form key.
+  </Step>
+  <Step title="Set the webhook on the form">
+    In Google Ads, open the lead form asset, then its webhook integration. Enter this URL with the ad account's 10-digit ID without dashes, and the key:
+
+    ```text
+    https://api.social-api.ai/v1/webhooks/ads/google_ads?customer_id=1234567890
+    ```
+  </Step>
+  <Step title="Subscribe your endpoint">
+    Subscribe your own endpoint to `ads.lead.created`: see [Ads webhooks](/guides/ads/webhooks).
+  </Step>
+</Steps>
+
+## Conversions
+
+`destination_id` is the numeric ID of a conversion action in Google Ads. The transaction ID that Google receives is `custom_data.order_id`, or `event_id` when there is no order ID. `click_id` in `user_data` is the `gclid`. The fields are in [Conversions](/guides/ads/conversions).
+
+## Options
+
+An unknown key returns `400 validation.field_invalid`. These are the keys each object takes:
+
+| Object | Key | Value |
+|---|---|---|
+| Campaign | `bidding_strategy` | `type`: `manual_cpc`, `maximize_conversions`, `maximize_conversion_value`, `target_cpa`, `target_roas`, or `maximize_clicks`. With it, `target_cpa` and `cpc_bid_ceiling` (decimal strings) or `target_roas` (a number) |
+| Campaign | `bidding_strategy_id` | A shared bidding strategy |
+| Campaign | `network_settings` | Google's network settings object |
+| Campaign | `contains_eu_political_advertising` | `true` or `false`. On create only |
+| Campaign | `locations` | Location IDs from targeting search |
+| Campaign | `negative_keywords` | `[{"text": "...", "match_type": "exact"}]`, with `exact`, `phrase`, or `broad` |
+| Campaign | `asset_groups` | Performance Max only, on create only. A list of objects with `name`, `final_urls`, and `assets`, a list of `asset_id` and `field_type` pairs |
+| Ad set | `type` | Google's ad group type. On create only |
+| Ad set | `target_cpa` | Decimal string |
+| Ad set | `keywords`, `negative_keywords` | Same form as `negative_keywords` on the campaign |
+| Ad | `ad_type` | `responsive_search` (default) or `responsive_display` |
+| Ad | `headlines`, `descriptions`, `final_urls` | Lists of text |
+| Ad | `path1`, `path2` | The path shown in a search ad |
+| Ad | `long_headline`, `business_name`, `call_to_action_text` | Display ads |
+| Ad | `square_marketing_images`, `logo_images`, `square_logo_images` | Display ads. Image IDs from `POST /media` |
+| Creative, media | `youtube_video_id` | A YouTube video's ID |
+| Media | `name` | The asset's name |
+| Audience | `membership_duration_days` | 1 to 540 |
+| Conversion event | `gbraid`, `wbraid`, `lead_id` | Google's other click and lead IDs |
+| Conversion event | `ad_user_data_consent`, `ad_personalization_consent` | `granted` or `denied` |
+
+## Webhook events
+
+`ads.lead.created` needs a [webhook on each form](#get-lead-events-from-google). `ads.review_status.changed` covers ads, with nothing to set up. Both payloads are in [Ads webhooks](/guides/ads/webhooks).
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Image | 5 MB |
+| Rows per page of `POST /query` | 10,000, set by Google |
+| Lead retention at Google | 60 days |
+| Customer list membership | 1 to 540 days |
+| Amounts | Up to 6 decimals |
+| Status values | `active` and `paused`. `archived` returns `400 validation.field_invalid` |
+
+Lists leave out campaigns, ad sets, and ads that were removed in Google Ads.
+
+## Errors and debugging
+
+The codes shared by every ads platform are on the [Ads API overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.platform_param` | Google refused a value. `meta.field` names the field, and `meta.platform_code` carries Google's code |
+| 400 | `validation.media_fetch_failed` | The image URL could not be read |
+| 403 | `platform.google_ads.permission_denied` | The Google login has no right to do this in the ad account |
+| 403 | `platform.google_ads.insufficient_scope` | A checkbox was not ticked on Google's screen. Reconnect the account |
+| 429 | `platform.google_ads.rate_limit` | Google's quota is reached. Wait, then retry |
+| 502 | `platform.google_ads.upstream_error` | Google failed to answer. Retry |
+
+## Scopes
+
+| Permission | What Google's screen asks for |
+|---|---|
+| `ads.read` | `https://www.googleapis.com/auth/adwords` |
+| `ads.write` | `https://www.googleapis.com/auth/adwords`, and `https://www.googleapis.com/auth/datamanager` for audiences and conversions |
+
+Google has one scope for reading and writing campaigns. SocialAPI limits an account you connect with `ads.read` only to reading: see [Permissions](/guides/permissions). Your API key needs the `ads:read` scope to read and `ads:write` to write.
+
+## Related
+
+- [Ads API overview](/guides/ads/overview): concepts, endpoints, and your first campaign
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): the fields shared by every ads platform
+- [Insights](/guides/ads/insights): reports and Google Ads queries
+- [Ads webhooks](/guides/ads/webhooks): lead and review events

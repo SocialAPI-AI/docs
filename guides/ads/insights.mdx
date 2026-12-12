@@ -1,0 +1,150 @@
+---
+title: "Ads insights"
+sidebarTitle: "Insights"
+description: "Read impressions, clicks, spend, and conversions by ad account, campaign, ad set, or ad, per day or in total, or run a Google Ads query."
+icon: "chart-line"
+tag: "Beta"
+---
+
+Ads insights report how one ad account performed between 2 dates: impressions, reach, clicks, spend, conversions, and the rates computed from them. You choose the level (the ad account, its campaigns, its ad sets, or its ads) and whether each row covers 1 day or the whole period. The figures are read from the ads platform at the time of the request.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+## Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/v1/accounts/{account_id}/ads/insights` | Read performance figures |
+| `POST` | `/v1/accounts/{account_id}/ads/query` | Run a Google Ads query |
+
+## Read insights
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/insights?level=campaign&since=2026-12-01&until=2026-12-07&breakdowns=country" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "data": [
+    {
+      "level": "campaign",
+      "object_id": "120210000000000001",
+      "object_name": "Spring menu",
+      "date_start": "2026-12-01",
+      "date_stop": "2026-12-07",
+      "impressions": "18420",
+      "reach": "12050",
+      "clicks": "368",
+      "spend": "152.40",
+      "ctr": "1.997828",
+      "cpc": "0.41413",
+      "cpm": "8.273616",
+      "breakdowns": { "country": "US" },
+      "raw": { "campaign_id": "120210000000000001" }
+    }
+  ]
+}
+```
+
+| Parameter | Required | Description |
+|---|---|---|
+| `since`, `until` | Yes | First and last day, `YYYY-MM-DD`, in the ad account's time zone. Both days are included |
+| `level` | No | `account` (default), `campaign`, `ad_set`, or `ad`. One row per object of that level |
+| `object_ids` | No | Comma-separated IDs of objects of that level. Without it, every object is reported |
+| `granularity` | No | `total` (default) for 1 row per object, or `day` for 1 row per object and day |
+| `metrics` | No | Comma-separated platform metric names to add, such as `inline_link_clicks` on Meta |
+| `breakdowns` | No | Comma-separated breakdown names. Each platform has its own: see [Breakdowns](#breakdowns) |
+
+| Field | Description |
+|---|---|
+| `level`, `object_id`, `object_name` | The object the row is about |
+| `date_start`, `date_stop` | The period the row covers. The same day twice with `granularity=day` |
+| `impressions` | Times the ads were shown |
+| `reach` | People who saw the ads at least once |
+| `clicks` | Clicks on the ads |
+| `spend` | Amount spent, in the ad account's currency |
+| `conversions` | Conversions the platform attributes to the ads |
+| `ctr` | Clicks per 100 impressions |
+| `cpc` | Cost per click, in the ad account's currency |
+| `cpm` | Cost per 1,000 impressions, in the ad account's currency |
+| `breakdowns` | The row's value for each breakdown you asked for |
+| `metrics` | The values of the extra metrics you asked for, keyed by name |
+| `raw` | The platform's own row |
+
+Every figure is a string that holds a decimal number. A figure the platform did not report for the row is absent, which is different from `"0"`.
+
+On Google Ads, `metrics` replaces the default set instead of adding to it: see [Google Ads insights](/platforms/google-ads#insights-and-queries).
+
+### Breakdowns
+
+| Platform | Breakdowns |
+|---|---|
+| Meta Ads | Any breakdown of Meta's insights, such as `country`, `age`, `gender`, or `publisher_platform` |
+| Google Ads | `date`, `device`, `ad_network_type`, `day_of_week`, `hour`, `week`, `month`, `quarter`, `year`, `slot` |
+| TikTok Ads | `country_code`, `age`, `gender`, `placement`, `platform`, `language`, `ac`, `interest_category` |
+
+## Run a Google Ads query
+
+`POST /query` runs a query in the Google Ads Query Language (GAQL) and returns the rows as Google sends them. Use it for Google reports that `/insights` does not cover, such as search terms. Meta Ads and TikTok Ads return `501 resource.not_supported`.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/query \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "SELECT search_term_view.search_term, metrics.clicks, metrics.cost_micros FROM search_term_view WHERE segments.date DURING LAST_7_DAYS"
+  }'
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "rows": [
+    {
+      "searchTermView": {
+        "resourceName": "customers/1234567890/searchTermViews/111~222~c291cmRvdWdo",
+        "searchTerm": "sourdough near me"
+      },
+      "metrics": { "clicks": "14", "costMicros": "5210000" }
+    }
+  ]
+}
+```
+
+- Rows keep Google's own names and units: amounts are in micros, so `"5210000"` is 5.21 in the ad account's currency.
+- A response with more rows carries `next_cursor`. Send the same `query` again with that value as `cursor`. Google sets the page size at 10,000 rows, so `page_size` has no effect.
+- A query Google refuses returns `400 validation.platform_param`, with Google's reason in `error.message`.
+- A missing `query` returns `400 validation.field_required`.
+
+## Errors and debugging
+
+The codes shared by every ads endpoint are on the [overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.date_invalid` | `since` or `until` is missing or is not `YYYY-MM-DD`, or `until` is before `since` |
+| 400 | `validation.field_invalid` | `level`, `granularity`, an `object_ids` entry, or a breakdown is not one the platform takes. `meta.field` names it |
+| 400, 422 | `validation.report_too_large` | The report has more rows than one response holds: over 10,000 on Meta (HTTP 400), over 5,000 on TikTok (HTTP 422). Shorten the period, use `granularity=total`, ask for fewer breakdowns, or filter with `object_ids` |
+| 502 | `platform.meta_ads.report_failed` | Meta could not build the report. Shorten the period, or retry |
+| 504 | `platform.meta_ads.report_timeout` | Meta had not finished the report after 5 minutes. Shorten the period, or retry later |
+
+## Scopes
+
+Both endpoints need the `ads:read` key scope and the `ads.read` permission.
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has `social_api_get_ad_insights` and `social_api_run_ads_query`.
+
+## Related
+
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): the objects the rows are about
+- [Conversions](/guides/ads/conversions): report the actions behind the `conversions` figure
+- [Ads API conventions](/guides/ads/conventions): currency, time zone, and IDs
+- [Analytics](/guides/analytics): the performance of your posts

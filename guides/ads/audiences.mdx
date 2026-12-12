@@ -1,0 +1,195 @@
+---
+title: "Ads audiences"
+sidebarTitle: "Audiences"
+description: "Create customer lists and lookalike audiences, add or remove up to 10,000 people per request, and target them on Meta, Google, and TikTok."
+icon: "users"
+tag: "Beta"
+---
+
+An audience is a list of people your ads can target. A customer list holds people you already know, whom the platform matches by email, phone, or another identifier. A lookalike holds people who resemble another audience. SocialAPI hashes every identifier with SHA-256 before it is sent to the ads platform.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+## Endpoints
+
+Every path starts with `/v1/accounts/{account_id}/ads`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/audiences` | List the ad account's audiences |
+| `POST` | `/audiences` | Create a customer list or a lookalike |
+| `GET` | `/audiences/{audience_id}` | Read an audience |
+| `PATCH` | `/audiences/{audience_id}` | Change an audience's name, description, or options |
+| `DELETE` | `/audiences/{audience_id}` | Delete an audience |
+| `POST` | `/audiences/{audience_id}/members` | Add people to a customer list |
+| `POST` | `/audiences/{audience_id}/members/remove` | Remove people from a customer list |
+
+## Create a customer list
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/audiences \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Newsletter subscribers",
+    "type": "customer_list"
+  }'
+```
+
+Response (HTTP 201), with `raw` trimmed:
+
+```json
+{
+  "id": "120210000000000021",
+  "name": "Newsletter subscribers",
+  "type": "customer_list",
+  "raw": { "id": "120210000000000021" }
+}
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `name` | Yes | The audience's name |
+| `type` | Yes | `customer_list` or `lookalike`. It cannot change later |
+| `description` | No | A description. Meta and Google. TikTok returns `400 validation.field_invalid` |
+| `source_audience_id` | For a lookalike | The audience to build from. It cannot change later |
+| `options` | No | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
+
+A response can also carry `approximate_size`, the size the platform reports, and `platform_status`, its own status of the audience. An audience created in another way, such as from website visitors, has `type: other`.
+
+## Add and remove members
+
+Send 1 to 10,000 people per request:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/audiences/120210000000000021/members \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "members": [
+      { "email": "maria@example.com", "phone": "+14155550123" },
+      { "first_name": "Jane", "last_name": "Doe", "country": "US", "postal_code": "94107" }
+    ]
+  }'
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "received": 2,
+  "raw": { "num_received": 2, "num_invalid_entries": 0 }
+}
+```
+
+`received` is the number of people the platform received. The platform then matches them to its users, which takes time, so `approximate_size` grows later.
+
+To take people off the list, send the same body to `/audiences/{audience_id}/members/remove`.
+
+| Field of a member | Description |
+|---|---|
+| `email` | Email address |
+| `phone` | Phone number with its country code, such as `+14155550123` |
+| `first_name`, `last_name` | Names |
+| `external_id` | Your own ID of the person. Used by Meta |
+| `country` | Two-letter country code, such as `US` |
+| `postal_code` | Postal code |
+
+With plain values, each member needs an `email`, a `phone`, an `external_id`, or a `first_name` with a `last_name`. A member without any of them returns `400 validation.identifier_required`, and the request adds nobody. `error.meta.index` is the position of the member in `members`, starting at 0.
+
+What the platforms match on:
+
+| Platform | Identifiers |
+|---|---|
+| Meta Ads | Every field above |
+| Google Ads | `email`, `phone`, or `first_name`, `last_name`, `country`, and `postal_code` together |
+| TikTok Ads | `email` and `phone` |
+
+On Google Ads and TikTok Ads, a member with none of that platform's identifiers is skipped and not counted in `received`. A request in which every member is skipped returns `400 validation.field_required` on Google and `400 validation.field_invalid` on TikTok.
+
+### Send hashed identifiers
+
+By default you send plain values. SocialAPI trims, lowercases, and hashes them, and keeps only the digits of a phone number.
+
+To hash them yourself, set `hashed` to `true` and send `email`, `phone`, `first_name`, `last_name`, and `external_id` as SHA-256 hexadecimal digests. `country` and `postal_code` stay plain. `hashed` applies to the whole request.
+
+```json
+{
+  "hashed": true,
+  "members": [
+    { "email": "10ef04a5a1acd81d18a0c61fdd354a063da07223720a1d8760aa5c2afa5e8ee0" }
+  ]
+}
+```
+
+A value that is not a SHA-256 digest returns `400 validation.hash_invalid`, and `error.meta.field` names it. Normalize each value the way the platform asks before you hash it: a digest of `Maria@Example.com ` does not match the digest of `maria@example.com`.
+
+## Create a lookalike
+
+A lookalike needs a source audience from the same ad account. Meta Ads and TikTok Ads support lookalikes. Google Ads returns `501 resource.not_supported`.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/audiences \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Like our subscribers",
+    "type": "lookalike",
+    "source_audience_id": "120210000000000021"
+  }'
+```
+
+Response (HTTP 201), with `raw` trimmed:
+
+```json
+{
+  "id": "120210000000000022",
+  "name": "Like our subscribers",
+  "type": "lookalike",
+  "source_audience_id": "120210000000000021",
+  "raw": { "id": "120210000000000022" }
+}
+```
+
+The size and the similarity are set in `options`: see [Meta Ads options](/platforms/meta-ads#options) and [TikTok Ads options](/platforms/tiktok-ads#options).
+
+## Use an audience in an ad set
+
+Send the audience in the ad set's `options`:
+
+| Platform | `options` on the ad set |
+|---|---|
+| Meta Ads | `{"targeting": {"custom_audiences": [{"id": "120210000000000021"}]}}` |
+| TikTok Ads | `{"audience_ids": ["120210000000000021"]}` |
+
+On Google Ads, attach the customer list to the ad group in the Google Ads interface.
+
+## Errors and debugging
+
+The codes shared by every ads endpoint are on the [overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.members_invalid` | `members` is empty or holds more than 10,000 people |
+| 400 | `validation.identifier_required` | A member has no identifier. `meta.index` gives its position |
+| 400 | `validation.hash_invalid` | `hashed` is `true` and a value is not a SHA-256 digest |
+| 400 | `validation.field_required` | `name` is missing, or `source_audience_id` is missing on a lookalike |
+| 400 | `validation.field_immutable` | A `PATCH` names `type` or `source_audience_id` |
+| 403 | `platform.google_ads.insufficient_scope` | The Google connection does not cover customer lists: see [Google Ads permissions](/platforms/google-ads#scopes) |
+| 422 | `validation.audience_too_small` | TikTok needs at least 1,000 people on a list: see [TikTok Ads audiences](/platforms/tiktok-ads#audiences) |
+
+## Scopes
+
+Reading needs the `ads:read` key scope and the `ads.read` permission. Creating, changing, deleting, and changing members need `ads:write` and `ads.write`.
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has `social_api_list_ad_audiences`, `social_api_get_ad_audience`, `social_api_create_ad_audience`, `social_api_update_ad_audience`, `social_api_delete_ad_audience`, `social_api_add_ad_audience_members`, and `social_api_remove_ad_audience_members`.
+
+## Related
+
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): the ad set that targets an audience
+- [Leads](/guides/ads/leads): collect contacts from your ads
+- [Conversions](/guides/ads/conversions): report what customers do after an ad

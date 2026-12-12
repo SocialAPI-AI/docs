@@ -1,0 +1,252 @@
+---
+title: "TikTok Ads API"
+sidebarTitle: "TikTok Ads"
+description: "Connect a TikTok ad account to run campaigns, turn TikTok posts into Spark Ads, read insights and leads, and send conversion events."
+icon: "tiktok"
+tag: "Beta"
+---
+
+SocialAPI connects a TikTok ad account through TikTok's authorization screen for advertisers. It creates and changes campaigns, ad groups, and ads, both manual and Upgraded Smart+. It boosts TikTok posts as Spark Ads, reports insights, manages audiences, reads leads, and sends conversion events. SocialAPI's own TikTok app connects the account, so you register nothing.
+
+<Note>
+  TikTok Ads is in beta: your SocialAPI account needs access before you can connect. See [Beta access](/guides/ads/beta-access).
+</Note>
+
+## At a glance
+
+| Field | Value |
+|---|---|
+| Platform slug | `tiktok_ads` |
+| Auth | OAuth 2.0 (TikTok advertiser authorization) |
+| Platform API | TikTok Marketing API v1.3. Events API 2.0 for conversions |
+| Connected account | 1 ad account (advertiser) |
+| Status | Beta |
+
+## Capabilities
+
+| Feature | Status | Condition |
+|---|---|---|
+| Connect and choose an ad account | Yes | 1 ad account per connection |
+| Ad account, campaigns, ad sets, and ads | Yes | Ad sets are TikTok ad groups. Manual and Upgraded Smart+ campaigns |
+| Creatives | No | TikTok has no separate creatives: send `creative` with the ad. `/creatives` returns `501 resource.not_supported` |
+| Media | Yes | Images and videos, by URL or upload |
+| Boost a post | Yes | TikTok posts, as Spark Ads. Needs the post owner's authorization |
+| Insights | Yes | Up to 5,000 rows per request |
+| Targeting search | Partial | `interest`, `behavior`, and `location`. `demographic`, `keyword`, and `topic` return `501 resource.not_supported` |
+| Audiences | Yes | Customer lists, lookalikes, and adding or removing members |
+| Lead forms and leads | Yes | Listing leads needs `form_id` |
+| Conversions | Yes | Web, app, offline, and CRM events |
+| Query language | No | `POST /query` returns `501 resource.not_supported` |
+| `ads.lead.created` event | Yes | For the ad account's instant forms |
+| `ads.review_status.changed` event | Yes | For ads and ad groups |
+
+The 3 ads platforms are compared in [Platform support](/guides/ads/overview#platform-support).
+
+## Connect an account
+
+One connected account is one TikTok ad account. The person who connects needs access to it in TikTok Ads Manager.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/connect \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "platform": "tiktok_ads",
+    "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+    "redirect_uri": "https://app.example.com/oauth/callback"
+  }'
+```
+
+Open `auth_url` from the response. On TikTok's screen, the person selects the ad accounts to share. When they share more than one, you choose one: see [Connect an ad account](/guides/ads/overview#connect-an-ad-account).
+
+- `tiktok` and `tiktok_ads` are separate connections. A `tiktok` account publishes posts and reads comments. A `tiktok_ads` account runs ads.
+- A login that shares no ad account returns `400 platform.tiktok_ads.no_ad_accounts`.
+- Disconnecting in SocialAPI stops every request and event for the account. The authorization stays listed on TikTok until the person removes it there.
+
+## Campaigns
+
+The fields are in [Campaigns, ad sets, and ads](/guides/ads/campaigns). On TikTok:
+
+- `objective` is TikTok's name, such as `TRAFFIC`, `WEB_CONVERSIONS`, `LEAD_GENERATION`, or `ENGAGEMENT`. It cannot change later.
+- `start_time` and `end_time` go on the ad set. On a campaign, they return `400 validation.field_invalid`.
+- A campaign without a budget has no campaign-level limit, and each ad set's budget applies. You cannot add a budget to it later.
+- A budget cannot switch between daily and lifetime later.
+
+### Upgraded Smart+ campaigns
+
+Set `options.smart_plus` to `true` to create an Upgraded Smart+ campaign. Its ad sets and ads follow the campaign, so they need no option of their own.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/campaigns \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Bakery leads",
+    "objective": "LEAD_GENERATION",
+    "daily_budget": "50.00",
+    "options": { "smart_plus": true }
+  }'
+```
+
+The response (HTTP 201) is the campaign, with `status: paused`.
+
+From January 1, 2027, TikTok creates campaigns with the objectives `PRODUCT_SALES`, `WEB_CONVERSIONS`, `APP_PROMOTION`, and `LEAD_GENERATION` as Upgraded Smart+ only. From that date, creating a manual campaign, ad set, ad, or boost with one of them returns `422 validation.manual_creation_ended`. Search campaigns, created with `options.is_search_campaign` set to `true`, stay manual.
+
+## Ad sets
+
+An ad set is a TikTok ad group.
+
+- Without `options.placements`, the ad set runs on TikTok. Without `start_time`, it starts at once. Without `bid_amount`, it has no bid limit.
+- A `lifetime_budget` needs `end_time`.
+- `campaign_id`, `optimization_goal`, and `billing_event` cannot change later.
+
+| Targeting field | Form |
+|---|---|
+| `locations`, `interests` | IDs from [targeting search](/guides/ads/campaigns#search-targeting) |
+| `behaviors` | `video:<id>` or `creator:<id>`, as targeting search returns them |
+| `age_min`, `age_max` | Years. TikTok targets age bands (13 to 17, 18 to 24, 25 to 34, 35 to 44, 45 to 54, 55 and over), and every band the range touches is included |
+| `genders` | `male` or `female` |
+| `languages` | Language codes, such as `en` |
+
+`demographics`, `keywords`, and `topics` return `400 validation.field_invalid`.
+
+## Ads
+
+An ad carries its content in `creative`. Sending `creative_id` returns `400 validation.field_invalid`. This is a body for `POST /ads`:
+
+```json
+{
+  "ad_set_id": "1780000000000002",
+  "name": "Sourdough video",
+  "creative": {
+    "body": "Fresh sourdough, every morning",
+    "link_url": "https://www.example.com/order",
+    "call_to_action": "ORDER_NOW",
+    "media_ids": ["v10033g50000c0example", "ad-site-i18n-sg/202612125d0dexample"],
+    "options": {
+      "identity_type": "CUSTOMIZED_USER",
+      "identity_id": "7300000000000000001"
+    }
+  }
+}
+```
+
+- `body` is the ad's text. TikTok ads have no headline, so `title` is not used.
+- `options.identity_type` and `options.identity_id` name the TikTok identity the ad is shown as.
+- **Video ad:** `media_ids` holds the video, then its cover image.
+- **Image ad:** `media_ids` holds the images, with `options.ad_format` in `creative` set to `SINGLE_IMAGE` or `CAROUSEL_ADS`.
+- **Existing TikTok post:** set `post_id` to the post's ID.
+
+TikTok ads carry no `review_status` field. Read TikTok's own status in `platform_status`, or subscribe to [`ads.review_status.changed`](/guides/ads/webhooks).
+
+## Boost a TikTok post
+
+[`POST /boosts`](/guides/ads/campaigns#boost-a-post) turns a TikTok post into a Spark Ad. TikTok needs the post owner's authorization, in one of 2 forms:
+
+- **An authorization code.** The post owner turns on ad authorization for the post in the TikTok app and gives you the code. Send it as `options.auth_code`.
+- **A linked TikTok account.** When the TikTok account is linked to the ad account in TikTok Ads Manager, send its identity as `options.identity_id`. `options.identity_type` is `TT_USER` by default. For an account authorized through Business Center, send `BC_AUTH_TT` with `options.identity_authorized_bc_id`.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/boosts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "platform_post_id": "7412345678901234567",
+    "daily_budget": "30.00",
+    "targeting": { "locations": ["6252001"], "age_min": 18 },
+    "options": { "auth_code": "#AbCdEf1234567890" }
+  }'
+```
+
+The response (HTTP 201) holds the IDs of the campaign, the ad set, and the ad: see [Boost a post](/guides/ads/campaigns#boost-a-post). The default objective is `ENGAGEMENT`, which optimizes for followers. Other ad group fields go in `options.adgroup`, and other ad fields in `options.ad`.
+
+## Options
+
+SocialAPI passes `options` on to TikTok under TikTok's own names, so `options` takes the fields TikTok's Marketing API has for the object. A key that has its own field in SocialAPI returns `400 validation.option_reserved`:
+
+| Object | Reserved keys |
+|---|---|
+| Campaign | `advertiser_id`, `campaign_id`, `campaign_name`, `objective_type`, `operation_status`, `request_id`, `budget` |
+| Ad set | `advertiser_id`, `campaign_id`, `adgroup_id`, `adgroup_name`, `operation_status`, `request_id`, `budget`, `bid_price`, `conversion_bid_price`, `schedule_start_time`, `schedule_end_time` |
+| Ad | `advertiser_id`, `adgroup_id`, `ad_id`, `smart_plus_ad_id`, `ad_name`, `operation_status`, `creatives`, `request_id` |
+
+These are the keys this page refers to, with their defaults:
+
+| Object | Key | Value |
+|---|---|---|
+| Campaign | `smart_plus` | `true` for an Upgraded Smart+ campaign |
+| Campaign | `is_search_campaign` | `true` for a Search campaign |
+| Ad set | `audience_ids`, `excluded_audience_ids` | Audiences to include or exclude |
+| Creative | `identity_type`, `identity_id`, `ad_format` | See [Ads](#ads) |
+| Boost | `auth_code`, `identity_id`, `identity_type`, `identity_authorized_bc_id` | See [Boost a TikTok post](#boost-a-tiktok-post) |
+| Boost | `adgroup`, `ad` | Objects with other TikTok fields of the ad group and the ad |
+| Lookalike audience | `location_ids` | Default: the ad account's country |
+| Lookalike audience | `audience_size` | Default `BALANCED` |
+| Lookalike audience | `include_source` | Default `false` |
+| Lookalike audience | `mobile_os`, `placements` | Defaults `ALL` and `["TikTok"]` |
+| Conversion event | `page_url`, `page_referrer`, `app`, `lead_id`, `test_event_code` | See [Conversions](#conversions) |
+
+## Audiences
+
+TikTok matches members by `email` and `phone`. Members with neither are skipped, and `received` counts the others.
+
+A TikTok customer list needs at least 1,000 people. Put 1,000 or more members with an `email` or a `phone` in the first request to a new list. A request that leaves a list with fewer returns `422 validation.audience_too_small`, with the minimum in `meta.minimum`.
+
+A TikTok audience has no `description`: sending one returns `400 validation.field_invalid`.
+
+## Leads
+
+`GET /leads` needs `form_id`, and returns the newest leads first. A lead's ID has the form `<form id>_<lead id>`. TikTok prepares a form's leads for each request, so a form with many leads takes longer to answer. A `503` error means they are not ready: retry after a minute.
+
+## Conversions
+
+`destination_id` and the options depend on `action_source`. The other fields are in [Conversions](/guides/ads/conversions).
+
+| `action_source` | `destination_id` | Required in `options` |
+|---|---|---|
+| `website` (default) | Pixel Code | `page_url` |
+| `app` | The app's ID in TikTok Events Manager | `app.app_id`, the app's ID in its store |
+| `physical_store`, `system_generated` | Offline Event Set ID | None |
+| `crm` | CRM Event Set ID | `lead_id` |
+
+Set `options.test_event_code` to the test code from TikTok Events Manager to send an event as a test.
+
+## Webhook events
+
+Both [ads events](/guides/ads/webhooks) are sent for TikTok, with nothing to set up. In `ads.review_status.changed`, `object_type` is `ad`, or `ad_set` for an ad group.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Insights | 5,000 rows per request. More returns `422 validation.report_too_large` |
+| `object_ids` in insights | 100. Not available with `level=account` |
+| `q` in targeting search | 100 characters |
+| Customer list | At least 1,000 people |
+| Status values | `active` and `paused`. `archived` returns `400 validation.field_invalid` |
+
+## Errors and debugging
+
+The codes shared by every ads platform are on the [Ads API overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.option_reserved` | `options` names a key that has its own field |
+| 403 | `platform.tiktok_ads.40001` | The authorization does not cover this ad account or action |
+| 422 | `platform.tiktok_ads.<code>` | TikTok refused the request. `error.message` carries TikTok's reason |
+| 422 | `validation.audience_too_small` | The request leaves a customer list with fewer than 1,000 people |
+| 422 | `validation.manual_creation_ended` | From January 1, 2027: the objective needs an Upgraded Smart+ campaign |
+| 502, 503 | `platform.tiktok_ads.<code>` | TikTok failed to answer. Retry |
+
+`meta.tiktok_request_id` is TikTok's ID of the failed request. Include it when you write to support.
+
+## Scopes
+
+TikTok's screen shows the permissions of SocialAPI's app and has no separate scopes to choose. The connected account's permissions, `ads.read` and `ads.write`, decide what SocialAPI does: see [Permissions](/guides/permissions). Your API key needs the `ads:read` scope to read and `ads:write` to write.
+
+## Related
+
+- [Ads API overview](/guides/ads/overview): concepts, endpoints, and your first campaign
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): the fields shared by every ads platform
+- [Ads webhooks](/guides/ads/webhooks): lead and review events
+- [TikTok](/platforms/tiktok): publish the posts you boost

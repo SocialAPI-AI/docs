@@ -1,0 +1,143 @@
+---
+title: "Ads API conventions"
+sidebarTitle: "Conventions"
+description: "How the Ads API writes money, status, review status, options, IDs, dates, and pages of results on Meta Ads, Google Ads, and TikTok Ads."
+icon: "ruler"
+tag: "Beta"
+---
+
+Every ads endpoint writes money, status, IDs, and dates the same way on Meta Ads, Google Ads, and TikTok Ads. SocialAPI converts each value to the form the platform takes. Settings that exist on one platform only go in `options`, and the platform's own fields come back in `raw`.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+## Read the ad account
+
+Read the ad account first. Its `currency` applies to every amount, and its `timezone` applies to every insights date.
+
+```bash
+curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/account \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "id": "act_1029384756",
+  "name": "Acme Bakery",
+  "currency": "USD",
+  "timezone": "America/New_York",
+  "status": "active",
+  "platform_status": "ACTIVE",
+  "raw": { "id": "act_1029384756" }
+}
+```
+
+| Field | Description |
+|---|---|
+| `id` | The platform's ID of the ad account |
+| `name` | The ad account's name on the platform |
+| `currency` | ISO 4217 currency code of every amount on this ad account |
+| `timezone` | IANA time zone that insights dates are cut in |
+| `status` | `active` when the ad account can deliver ads. Any other value means the platform has limited or closed it |
+| `platform_status` | The platform's own status, such as `ACTIVE` on Meta |
+
+## Money
+
+An amount is a string that holds a decimal number in the ad account's currency: `"12.50"` is 12 dollars and 50 cents on a USD account, and `"1500"` is 1,500 yen on a JPY account.
+
+- An amount you send has 1 to 12 digits, then optionally a point and 1 to 6 decimals. Any other form, such as `"$12.50"` or `"1,500"`, returns `400 validation.money_invalid`.
+- Meta takes 2 decimals, or none for a currency without cents such as JPY. More returns `400 validation.money_precision`.
+- A campaign or an ad set takes `daily_budget` or `lifetime_budget`. Sending both returns `400 validation.budget_conflict`.
+- An unset budget is absent from the response.
+
+## Status
+
+`status` has the same 4 values on every platform. `platform_status` carries the platform's own value.
+
+| `status` | Meaning |
+|---|---|
+| `active` | Switched on. An ad delivers only when its ad set and its campaign are `active` too |
+| `paused` | Switched off. Nothing is delivered or spent |
+| `archived` | Put away. Meta only |
+| `deleted` | Deleted on the platform |
+
+- **Creating** takes `active` or `paused`. Without `status`, the object is created `paused`, so a new campaign spends nothing until you activate it.
+- **Changing** takes `active`, `paused`, or `archived`. On Google Ads and TikTok Ads, `archived` returns `400 validation.field_invalid`.
+- **Deleting** uses the `DELETE` endpoint, which returns HTTP 204 with no body.
+- Any other value returns `400 validation.status_invalid`.
+
+Activate a campaign with `PATCH`:
+
+```bash
+curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/campaigns/120210000000000001 \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "active"}'
+```
+
+The response (HTTP 200) is the campaign with its new `status`. `PATCH` changes only the fields you send.
+
+## Review status
+
+Platforms review ads before and during delivery. `review_status` reports the outcome, and `review_feedback` carries the platform's reason when it gives one.
+
+| `review_status` | Meaning |
+|---|---|
+| `pending` | The platform is reviewing the ad |
+| `approved` | The ad passed review |
+| `rejected` | The ad cannot deliver. Read `review_feedback`, change the ad, and the platform reviews it again |
+| `limited` | The ad delivers with limits, for example in some places only |
+
+`review_status` is absent when the platform reports none on the object. TikTok Ads reports it through the [`ads.review_status.changed`](/guides/ads/webhooks#ads-review_status-changed) event only.
+
+## Options and raw
+
+`options` is an object of platform-only settings that you send when you create or change something. Each platform page lists the keys it takes: [Meta Ads](/platforms/meta-ads#options), [Google Ads](/platforms/google-ads#options), and [TikTok Ads](/platforms/tiktok-ads#options).
+
+```json
+{
+  "name": "Spring menu",
+  "objective": "OUTCOME_TRAFFIC",
+  "daily_budget": "25.00",
+  "options": { "bid_strategy": "LOWEST_COST_WITHOUT_CAP" }
+}
+```
+
+`raw` is an object in every response that carries one ads object. It holds the platform's own fields, under the platform's own names. Its content belongs to the platform and changes with the platform's API versions, so read a named field when one holds the value you need.
+
+## IDs
+
+Campaign, ad set, ad, creative, audience, form, and lead IDs are the platform's own IDs, written as strings. Pass them back exactly as you received them. `account_id` in the path is the SocialAPI ID of the connected ad account, which starts with `acc_`.
+
+An ID that belongs to another ad account returns `404 resource.not_found`, the same as an ID that does not exist.
+
+## Dates and times
+
+- `start_time`, `end_time`, `event_time`, `created_at`, and the `since` parameter of `/leads` are RFC 3339 times, such as `2026-12-20T08:00:00Z`.
+- `since` and `until` of `/insights` are dates, such as `2026-12-01`, in the ad account's `timezone`. Both days are included.
+- An `end_time` that is not after `start_time` returns `400 validation.schedule_invalid`.
+
+## Pages of results
+
+Lists take `limit` and `cursor`, and return `data` and `pagination`. This list of campaigns is trimmed to a few fields:
+
+```json
+{
+  "data": [
+    { "id": "120210000000000001", "name": "Spring menu", "status": "paused", "platform_status": "PAUSED" }
+  ],
+  "pagination": { "limit": 20, "has_more": true, "next_cursor": "QVFIUk1" }
+}
+```
+
+`limit` is 20 by default. A `limit` over 100 returns 100 items per page, and a `limit` under 1 returns `400 validation.field_invalid`. Pass `next_cursor` as `cursor` to read the next page. The last page has `has_more: false` and no `next_cursor`: see [Pagination](/guides/pagination). `/insights` and `/targeting/search` return `data` with no `pagination`.
+
+## Related
+
+- [Ads API overview](/guides/ads/overview): concepts, endpoints, and shared errors
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): where budgets, status, and options are used
+- [Insights](/guides/ads/insights): reports by date in the ad account's time zone
+- [Errors](/guides/errors): the error format and how to handle it

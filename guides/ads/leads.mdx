@@ -1,0 +1,126 @@
+---
+title: "Ads leads"
+sidebarTitle: "Leads"
+description: "List the lead forms behind your ads, read the leads people submit on Meta, Google, and TikTok, and get an event for each new lead."
+icon: "address-card"
+tag: "Beta"
+---
+
+A lead is one submission of a form shown in an ad: an instant form on Meta and TikTok, or a lead form asset on Google. You create the form in the ads platform, use it in a campaign, and read its leads through SocialAPI. A webhook event tells you when a new lead arrives.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+## Endpoints
+
+Every path starts with `/v1/accounts/{account_id}/ads`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/lead-forms` | List the lead forms the ad account can use |
+| `GET` | `/lead-forms/{form_id}` | Read a form and its questions |
+| `GET` | `/leads` | List leads |
+| `GET` | `/leads/{lead_id}` | Read one lead |
+
+## Read a form
+
+```bash
+curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/lead-forms/1203405060708090 \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "id": "1203405060708090",
+  "name": "Catering quote",
+  "platform_status": "ACTIVE",
+  "questions": [
+    { "key": "email", "label": "Email", "type": "EMAIL" },
+    { "key": "event_date", "label": "When is your event?", "type": "CUSTOM" }
+  ],
+  "created_at": "2026-11-20T10:00:00Z",
+  "raw": { "id": "1203405060708090" }
+}
+```
+
+On TikTok Ads, `questions` comes back only when you read one form, not in the list.
+
+## List leads
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/leads?form_id=1203405060708090&since=2026-12-01T00:00:00Z" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "data": [
+    {
+      "id": "1203405060799999",
+      "form_id": "1203405060708090",
+      "ad_id": "120210000000000003",
+      "campaign_id": "120210000000000001",
+      "created_at": "2026-12-11T16:20:00Z",
+      "fields": [
+        { "name": "email", "values": ["maria@example.com"] },
+        { "name": "event_date", "values": ["June 14"] }
+      ],
+      "raw": { "id": "1203405060799999" }
+    }
+  ],
+  "pagination": { "limit": 20, "has_more": false }
+}
+```
+
+| Parameter | Required | Description |
+|---|---|---|
+| `form_id` | On Meta and TikTok | The form to read. On Google, leaving it out lists the leads of every form |
+| `since` | No | Only leads submitted since this time, in RFC 3339 |
+| `limit`, `cursor` | No | [Pages of results](/guides/ads/conventions#pages-of-results) |
+
+| Field | Description |
+|---|---|
+| `id`, `form_id` | The lead and the form it came from |
+| `ad_id`, `campaign_id` | The ad and campaign that showed the form. Absent when the platform does not name them |
+| `created_at` | When the person submitted the form |
+| `fields[]` | One entry per answer. `name` is the question, and `values` the answers |
+
+Each request reads the leads from the ads platform.
+
+## Get an event for each new lead
+
+Subscribe a [webhook endpoint](/guides/webhooks) to `ads.lead.created`. The event carries the IDs of the lead and its form, not the answers. Read the answers with `GET /leads/{lead_id}`, using the `account_id` and `lead_id` from the event. The payload and the setup per platform are in [Ads webhooks](/guides/ads/webhooks).
+
+## How long leads stay available
+
+Leads stay on the ads platform, so the platform decides how long you can read them. Google Ads keeps a lead for 60 days. Read each lead when its event arrives, or list leads with `since` on a schedule, and keep your own copy.
+
+## Errors and debugging
+
+The codes shared by every ads endpoint are on the [overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.field_required` | `form_id` is missing on Meta |
+| 400 | `validation.field_invalid` | `form_id` is missing or not valid on TikTok, or `since` is not an RFC 3339 time |
+| 404 | `resource.not_found` | The form or the lead does not exist for this ad account |
+| 503 | `platform.tiktok_ads` codes | TikTok is still preparing the form's leads. Retry after a minute |
+
+## Scopes
+
+Every endpoint needs the `ads:read` key scope and the `ads.read` permission.
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has `social_api_list_ad_lead_forms`, `social_api_get_ad_lead_form`, `social_api_list_ad_leads`, and `social_api_get_ad_lead`.
+
+## Related
+
+- [Ads webhooks](/guides/ads/webhooks): the `ads.lead.created` payload and its setup
+- [Audiences](/guides/ads/audiences): target or exclude the people who became customers
+- [Conversions](/guides/ads/conversions): tell the platform which leads turned into sales

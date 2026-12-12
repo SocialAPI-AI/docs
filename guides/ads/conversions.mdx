@@ -1,0 +1,139 @@
+---
+title: "Ads conversions"
+sidebarTitle: "Conversions"
+description: "Report purchases, sign-ups, and other conversion events from your server to Meta, Google, and TikTok, up to 1,000 events per request."
+icon: "cart-shopping"
+tag: "Beta"
+---
+
+A conversion event is an action a person takes on your website, in your app, or in your store, such as a purchase. You send it from your server to the ads platform, which matches it to the person who saw the ad and uses it in its reports and its delivery. SocialAPI hashes the personal identifiers in each event with SHA-256 before it is sent to the platform.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+## Endpoint
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/v1/accounts/{account_id}/ads/conversions` | Report 1 to 1,000 conversion events |
+
+## Send a purchase
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/conversions \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "destination_id": "881122334455667",
+    "events": [
+      {
+        "event_name": "Purchase",
+        "event_time": "2026-12-11T18:42:00Z",
+        "event_id": "order-10482",
+        "action_source": "website",
+        "user_data": {
+          "email": "maria@example.com",
+          "phone": "+14155550123",
+          "client_ip_address": "203.0.113.24",
+          "client_user_agent": "Mozilla/5.0"
+        },
+        "custom_data": {
+          "value": "42.50",
+          "currency": "USD",
+          "order_id": "10482"
+        },
+        "options": { "event_source_url": "https://www.example.com/thanks" }
+      }
+    ]
+  }'
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "received": 1,
+  "raw": {
+    "events_received": 1,
+    "messages": [],
+    "fbtrace_id": "A1b2C3d4E5f6G7h8I9j0"
+  }
+}
+```
+
+`received` is the number of events the platform took. Matching them to ads happens on the platform afterwards.
+
+### Where events go
+
+| Platform | `destination_id` |
+|---|---|
+| Meta Ads | The ID of a dataset or pixel |
+| Google Ads | The numeric ID of a conversion action |
+| TikTok Ads | The Pixel Code for web events, or the ID of an app, offline, or CRM event source |
+
+### Event fields
+
+| Field | Required | Description |
+|---|---|---|
+| `event_name` | Yes | The platform's name of the action, such as `Purchase` on Meta. On Google, the conversion action decides what is counted, and `event_name` is required but not sent |
+| `event_time` | Yes | When it happened, in RFC 3339 |
+| `event_id` | No | Your ID of the event. Send the same value from the browser and the server so the platform counts the event once |
+| `action_source` | No | Where it happened: see the table below. Default `website` |
+| `user_data` | Yes | Who did it: see [User data](#user-data) |
+| `custom_data` | No | `value` (a [decimal string](/guides/ads/conventions#money)), `currency`, `order_id`, `content_ids`, `content_type`, and `num_items`. Google uses `value`, `currency`, and `order_id` |
+| `options` | TikTok web, app, and CRM events | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
+
+| Platform | `action_source` values |
+|---|---|
+| Meta Ads | Meta's own values, such as `website`, `app`, `physical_store`, `phone_call`, `chat`, `email`, `system_generated`, or `other` |
+| Google Ads | `website`, `app`, `physical_store`, `phone_call`, `chat`, `email`, `system_generated`, or `other` |
+| TikTok Ads | `website`, `app`, `physical_store`, `system_generated`, or `crm` |
+
+### User data
+
+| Field | Description |
+|---|---|
+| `email`, `phone`, `first_name`, `last_name`, `external_id` | Who the person is. SocialAPI hashes them |
+| `country`, `postal_code` | Two-letter country code and postal code |
+| `click_id` | The platform's click ID: `fbc` on Meta, `gclid` on Google, `ttclid` on TikTok |
+| `browser_id` | The platform's browser ID: `fbp` on Meta, `ttp` on TikTok |
+| `client_ip_address`, `client_user_agent` | The person's IP address and browser, not your server's |
+
+With plain values, each event needs an `email`, a `phone`, an `external_id`, or a `first_name` with a `last_name`. An event without any of them returns `400 validation.identifier_required`. Send `click_id` too when you have it: it ties the event to the click.
+
+To hash the identifiers yourself, set `hashed` to `true` next to `events`. The rules are those of [audience members](/guides/ads/audiences#send-hashed-identifiers). With `hashed` set to `true`, an event can carry a `click_id` and no identifier.
+
+## How errors apply to a request
+
+SocialAPI checks every event before it sends any. One event that fails the check stops the whole request, and `error.meta.index` is its position in `events`, starting at 0. Fix it and send the request again.
+
+On TikTok Ads, events of different sources in one request are sent to TikTok one source at a time. If TikTok refuses one source, the events of the sources before it are already reported. Send `event_id` on every event, so that a retry does not count an event twice.
+
+## Errors and debugging
+
+The codes shared by every ads endpoint are on the [overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.field_required` | `destination_id`, `event_name`, or `event_time` is missing. `meta.field` names it |
+| 400 | `validation.events_invalid` | `events` is empty or holds more than 1,000 events |
+| 400 | `validation.identifier_required` | An event has no identifier in `user_data` |
+| 400 | `validation.hash_invalid` | `hashed` is `true` and a value is not a SHA-256 digest |
+| 400 | `validation.money_invalid` | `custom_data.value` is not a decimal string |
+| 400 | `validation.field_invalid` | `destination_id`, `action_source`, or an option is not one the platform takes |
+| 403 | `platform.google_ads.insufficient_scope` | The Google connection does not cover conversions: see [Google Ads permissions](/platforms/google-ads#scopes) |
+
+## Scopes
+
+The endpoint needs the `ads:write` key scope and the `ads.write` permission.
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has `social_api_send_ad_conversions`.
+
+## Related
+
+- [Insights](/guides/ads/insights): read the `conversions` figure of your ads
+- [Audiences](/guides/ads/audiences): target the customers behind the events
+- [Leads](/guides/ads/leads): read leads, then report the ones that became sales
