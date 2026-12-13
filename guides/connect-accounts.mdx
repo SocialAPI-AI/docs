@@ -65,7 +65,7 @@ Store `account_id` against your user. The account is usable at once.
 | `redirect_uri` | string | No | Where SocialAPI sends the person after the consent screen. See [Redirect URI rules](#redirect-uri-rules). Without it, the person sees a SocialAPI page that says the account is connected (or why it failed). Platforms that connect without a consent screen ignore it |
 | `state` | string | No | Your own value, up to 512 characters, returned unchanged on the redirect. Use it to match the redirect to the session that started it |
 | `permissions` | array of strings | No | The [permissions](/guides/permissions#the-permissions) to request: `posts.read`, `posts.write`, `comments.read`, `comments.write`, `messages.read`, `messages.write`, `reviews.read`, `reviews.write`, `analytics.read`, `ads.read`, `ads.write`. Omit it to keep the brand's current selection for this platform, or to request every permission when the brand has none. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown` |
-| `select_account` | boolean | No | Set it to `true` to have the platform ask the person which account to use, instead of continuing with the account signed in on their browser. Google Business Profile, YouTube, and Google Ads show Google's account chooser. Instagram asks the person to log in again, except with Facebook Login. Every other platform accepts the field, and it changes nothing there. Default `false` |
+| `select_account` | boolean | No | Set it to `true` to have the platform ask the person which login to use, instead of continuing with the one signed in on their browser. Google Business Profile, YouTube, and Google Ads show Google's account chooser. Instagram asks the person to log in again, except with Facebook Login. Every other platform accepts the field, and it changes nothing there. The choice of a location, a Page, or an ad account after the login stays the same. Default `false` |
 | `metadata` | object | No | Platform-specific connect options, documented on each platform's page: `bot_token` for Telegram, `identifier`, `app_password`, and `auth_factor_token` for Bluesky, `key_id`, `issuer_id`, `private_key`, and `app_id` for [App Store Connect](/platforms/app-store-connect#connect-an-account), `connection_type` for [TikTok](/platforms/tiktok#creator-connection) and [LinkedIn](/platforms/linkedin#connect-an-account), and `connection_type: "facebook_login"` for [Instagram](/platforms/instagram#connect-through-facebook-login) |
 
 ### Response fields
@@ -251,7 +251,7 @@ The response has no `data` wrapper: every field is at the top level.
 
 ### Selection rules
 
-- **A pending connection expires 30 minutes after it is created** and works once. The first `select` that succeeds consumes it. On a Facebook or Instagram connection, some failed `select` calls consume it too: see [Choose Facebook Pages](#choose-facebook-pages). A second `select`, or a call after expiry, returns `404 resource.not_found`.
+- **A pending connection expires 30 minutes after it is created** and works once. The first `select` that succeeds consumes it. A `409 account.already_linked` consumes it too: start a new connection to choose again. On a Facebook or Instagram connection, other failed `select` calls also consume it: see [Choose Facebook Pages](#choose-facebook-pages). A second `select`, or a call after expiry, returns `404 resource.not_found`.
 - **A `400` keeps the pending connection.** On a Facebook or Instagram connection, only the three `400` codes listed in [Choose Facebook Pages](#choose-facebook-pages) keep it. Fix the request and send it again within the 30 minutes.
 - **A `platform_account_id` that is not in `profiles[]`** returns `400 validation.profile_not_in_set`.
 - **A body without `platform_account_id`** returns `400 validation.field_required`.
@@ -327,7 +327,7 @@ One connected account is one ad account. A login that offers a single ad account
 | Platform | Ad accounts offered | `platform_account_id` |
 |---|---|---|
 | Meta Ads | The ones the person shares on Meta's screen | `act_` followed by digits |
-| Google Ads | Every enabled account the login reaches, directly or through a manager account | The 10-digit customer ID, without dashes |
+| Google Ads | Every enabled account the login reaches, directly or through a manager account. Manager accounts themselves are not offered | The 10-digit customer ID, without dashes |
 | TikTok Ads | The ones the person shares on TikTok's screen | TikTok's ID of the ad account |
 
 Read them in `profiles[]` with `GET /v1/accounts/pending/{connection_id}`, then send the chosen `platform_account_id` to `POST /v1/accounts/pending/{connection_id}/select`. The request and its response are in [Connect an ad account](/guides/ads/overview#connect-an-ad-account). The [selection rules](#selection-rules) apply.
@@ -576,7 +576,7 @@ Send `url` to the person. They approve on the platform's consent screen, SocialA
 - `platform: "linkedin_page"` returns `400 validation.platform_invalid`. Use `linkedin`.
 - Telegram, Bluesky, and App Store Connect have no consent screen for an invite to open, so `POST /v1/invites` for them returns `400 validation.field_invalid` with `meta.field` set to `platform`. Connect them with [`POST /v1/accounts/connect`](#your-first-connection) and their credentials.
 - A Facebook invite connects every Page of the person's login that none of your other brands holds. The person cannot choose Pages. When `facebook_page_selection` is `true`, more Pages than [your plan allows per brand](/guides/plans#facebook-pages-per-brand) end the invite with `platform.facebook.page_cap`.
-- A Meta Ads, Google Ads, or TikTok Ads invite needs [beta access](/guides/ads/beta-access) to the platform, and completes when the person's login offers a single ad account. When the login offers more than one, start the connection with [`POST /v1/accounts/connect`](#your-first-connection) and a `redirect_uri` instead, and [choose the ad account](#choose-an-ad-account).
+- A Meta Ads, Google Ads, or TikTok Ads invite connects a login that offers a single ad account. Get [beta access](/guides/ads/beta-access) to the platform before you create the invite: without it, `POST /v1/invites` still returns a link, and the person sees a SocialAPI error page after they approve. When the login offers more than one ad account, start the connection with [`POST /v1/accounts/connect`](#your-first-connection) and a `redirect_uri` instead, and [choose the ad account](#choose-an-ad-account).
 - An expired, used, or revoked link shows the person a SocialAPI error page.
 - `GET /v1/invites?brand_id={brand_id}` lists the brand's invites, newest first, each with `id`, `platform`, `token`, `url`, `is_active`, `expires_at`, `created_at`, `permissions`, and `select_account`. A missing `brand_id` returns `400 validation.field_required`.
 - `DELETE /v1/invites/{invite_id}` revokes an invite and returns HTTP 204 with no body. An unknown or already used invite returns `404 resource.not_found`.
