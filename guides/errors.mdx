@@ -98,7 +98,7 @@ These codes apply to any endpoint. `error.meta.field` names the offending input 
 | 404 | `media.not_found` | The media item does not exist or is not yours. A `media_id` attachment on a post or DM also returns it when the upload has not finished |
 | 409 | `resource.conflict` | The request conflicts with current state. Duplicate post content and invite creation use it: see below |
 | 409 | `ambiguous_post_id` | The platform post ID you passed matches more than one post. Use the SocialAPI post ID |
-| 501 | `resource.not_supported` | The operation does not exist on this account's platform. `meta.platform` names it. See the [capability matrix](/platforms/overview). On X, also returned when X refuses the action for that resource or person, for example a DM to a person who does not accept DMs from the account: see [X comments](/platforms/twitter/comments) and [X direct messages](/platforms/twitter/messages) |
+| 501 | `resource.not_supported` | The operation does not exist on this account's platform. `meta.platform` names it. On an [ads endpoint](#ads), `meta.capability` names the missing capability. See the [capability matrix](/platforms/overview). On X, also returned when X refuses the action for that resource or person, for example a DM to a person who does not accept DMs from the account: see [X comments](/platforms/twitter/comments) and [X direct messages](/platforms/twitter/messages) |
 | 422 | `account.platform_unsupported` | The account's platform has no reviews, and the request was for reviews |
 | 4xx, 5xx | `http.<status>` | A routing or transport error. `http.404` is an unknown path. `GET /v1/inbox/media/{media_id}` also returns `http.404` (unknown media), `http.410` (media expired), and `http.503` (the media is not ready yet, or too many requests are waiting: send the request again, after the `Retry-After` delay when the response carries one, until you get 200 or 410) |
 
@@ -126,7 +126,7 @@ Allowances and billing periods are defined in [Plans and usage](/guides/plans).
 | 429 | `validation.interaction_limit_exhausted` | The interaction allowance for the billing period is used up |
 | 429 | `billing.post_limit` | `POST /v1/posts/import` holds more posts than the allowance has credits left. `error.message` gives the credits needed and remaining |
 | 403 | `billing.brands_limit` | Creating the brand would exceed your plan's brand allowance |
-| 403 | `billing.platform_not_available` | The platform slug is not one of the connectable platform slugs, such as `trustpilot`, or the platform is in beta and your account has no beta access |
+| 403 | `billing.platform_not_available` | The platform slug is not one of the connectable platform slugs, such as `trustpilot`, or the platform is in beta and your account has no beta access. For Meta Ads, Google Ads, and TikTok Ads, every [ads request](#ads) returns it too: see [Beta access](/guides/ads/beta-access) |
 | 413 | `billing.storage_quota` | The upload would exceed your plan's media storage |
 | 429 | `billing.export_limit` | You reached your plan's number of exports per billing period |
 | 429 | `billing.export_cooldown` | The account was exported within your plan's cooldown period |
@@ -174,6 +174,9 @@ A code marked **Redirect** has no HTTP status: it reaches your `redirect_uri` as
 | Redirect | `platform.google.no_locations` | The Google login has no Business Profile locations |
 | Redirect | `platform.google.insufficient_scope` | The person left the Business Profile permission unticked on Google's consent screen. Start a new connection and allow every permission |
 | Redirect | `platform.youtube.no_channels` | The Google login has no YouTube channels |
+| Redirect | `platform.meta_ads.no_ad_accounts` | The Facebook login shared no Meta ad account |
+| Redirect | `validation.no_ad_accounts` | The Google login reaches no enabled Google Ads account |
+| Redirect | `platform.tiktok_ads.no_ad_accounts` | The TikTok login shared no ad account |
 | 404 | `platform.youtube.no_uploads_playlist` | The YouTube channel has no uploads playlist |
 | Redirect | `platform.facebook.no_assignable_pages` | On a connection without a [selection step](/guides/connect-accounts#facebook-pages), every Page on the login already belongs to another brand |
 | Redirect | `platform.instagram.no_assignable_pages` | On a connection without a selection step, every Instagram account on the Facebook login already belongs to another brand, or you hold it through Instagram Login |
@@ -232,7 +235,7 @@ These codes come from `POST /v1/posts`, `POST /v1/posts/validate`, the post life
 | 409 | `resource.conflict` | The same account has a post with the same title and text that was created in the last 24 hours and is now `published`. Send `skip_duplicate_check: true` to publish the content again |
 | 409 | `post.state_invalid` | The post's status does not allow the call. Edit works on `draft`, `scheduled`, or `failed`. Publish works on `draft` or `scheduled`. Retry works on `failed` or `partial`. Delete does not work on a `publishing` post. `meta.state` is the current status |
 | 400 | `post.no_retryable_deliveries` | The post has no failed targets to retry |
-| 422 | `account.platform_unsupported` | `POST /v1/posts` or `PATCH /v1/posts/{post_id}` names a target account on Telegram or App Store Connect, which do not publish posts. `error.meta.account_id` names it. Remove that target |
+| 422 | `account.platform_unsupported` | `POST /v1/posts` or `PATCH /v1/posts/{post_id}` names a target account on Telegram, App Store Connect, Meta Ads, Google Ads, or TikTok Ads, which do not publish posts. `error.meta.account_id` names it. Remove that target |
 | 403 | `account.reconnection_required` | A publish that would go out now names a target account that must be reconnected: `POST /v1/posts` without `scheduled_at` or `queue_id`, `POST /v1/posts/{post_id}/publish`, or `POST /v1/posts/{post_id}/retry`. `error.meta.id` names the account. Nothing is published and the post keeps its status. [Reconnect the account](/guides/connect-accounts#reconnect-an-account), then send the request again |
 | 422 | `publishing.media.missing_source` | A media item has no source |
 | 422 | `publishing.media.invalid_source_type` | `source_type` is not `url`, `media_id`, or `platform_attachment_id` |
@@ -400,6 +403,67 @@ An action that fails when an Automation runs is not returned as an error. It is 
 | 400 | `validation.start_month_required`, `validation.start_month_invalid`, `validation.end_month_required`, `validation.end_month_invalid` | A Google search keywords month is missing or not formatted `YYYY-MM` |
 | 400 | `validation.page_size_invalid` | Google search keywords `limit` is negative or above 100 |
 | 400 | `validation.username_required` | `username` is missing from a Threads profile lookup |
+
+## Ads
+
+These codes come from the endpoints under `/v1/accounts/{account_id}/ads`, which are in beta. See [Ads API](/guides/ads/overview).
+
+### Access and support
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 403 | `billing.platform_not_available` | Your SocialAPI account has no [beta access](/guides/ads/beta-access) to this ads platform. Connecting an ad account and every ads request return it |
+| 422 | `account.not_ad_account` | The account in the path is not on Meta Ads, Google Ads, or TikTok Ads. `meta.platform` names its platform |
+| 403 | `account.permission_missing` | The ad account lacks the `ads.read` or `ads.write` [permission](/guides/permissions). `meta.permission` names it |
+| 501 | `resource.not_supported` | The ads platform has no such capability, for example a boost on Google Ads. `meta.platform` and `meta.capability` name both. See [Platform support](/guides/ads/overview#platform-support) |
+| 503 | `system.internal` | On `GET /v1/accounts/{account_id}/ads/lead-webhook`: lead webhooks are not available. Read leads with `GET /v1/accounts/{account_id}/ads/leads` |
+
+### Ads validation
+
+`meta.field` names the field when the error is about a single one.
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.field_required` | A required field is missing |
+| 400 | `validation.field_invalid` | A field holds a value the platform does not take |
+| 400 | `validation.field_immutable` | A `PATCH` names a field that cannot change, such as `campaign_id` on an ad set or `type` on an audience |
+| 400 | `validation.status_invalid` | `status` is not one of the values the request takes |
+| 400 | `validation.money_invalid` | An amount is a string that does not hold a decimal number. An amount sent as a number returns `validation.body_invalid` |
+| 400 | `validation.money_precision` | Meta Ads: an amount has more decimals than the ad account's currency takes |
+| 400 | `validation.budget_conflict` | `daily_budget` and `lifetime_budget` are both set |
+| 400 | `validation.schedule_invalid` | `end_time` is not after `start_time` |
+| 400 | `validation.creative_required`, `validation.creative_conflict` | An ad has no creative, or both `creative` and `creative_id` |
+| 400 | `validation.media_required` | A media upload has no source, or both `url` and `file` |
+| 400 | `validation.media_invalid` | Meta Ads: a creative mixes a video with other media |
+| 400 | `validation.media_fetch_failed` | Google Ads: the image at `url` could not be read, or is over 5 MB |
+| 400 | `validation.post_required` | A boost names no post, or both `post_id` and `platform_post_id` |
+| 400 | `validation.targeting_invalid` | Meta Ads: a targeting ID does not have [the required form](/platforms/meta-ads#targeting-ids) |
+| 400 | `validation.option_invalid` | Meta Ads: a key in `options` has the wrong type |
+| 400 | `validation.targeting_unsupported` | Meta Ads: an ad set has `keywords` or `topics`, which Meta does not take |
+| 400 | `validation.option_unsupported` | Meta Ads: `options` has a key that is not one of the [keys Meta Ads takes](/platforms/meta-ads#options) |
+| 400 | `validation.option_reserved` | TikTok Ads: `options` names a [reserved key](/platforms/tiktok-ads#options) |
+| 400 | `validation.date_invalid` | Insights `since` or `until` is missing or is not `YYYY-MM-DD`, or `until` is before `since` |
+| 400, 422 | `validation.report_too_large` | An insights report has over 10,000 rows on Meta Ads (HTTP 400) or over 5,000 rows on TikTok Ads (HTTP 422) |
+| 400 | `validation.members_invalid` | An audience request has no members or more than 10,000 |
+| 400 | `validation.events_invalid` | A conversions request has no events or more than 1,000 |
+| 400 | `validation.identifier_required` | An audience member or a conversion event has no identifier. `meta.index` gives its position |
+| 400 | `validation.hash_invalid` | `hashed` is `true` and a value is not a SHA-256 digest |
+| 422 | `validation.audience_too_small` | TikTok Ads: the request would leave a customer list under 1,000 people |
+| 422 | `validation.manual_creation_ended` | TikTok Ads, from January 1, 2027: the objective needs an Upgraded Smart+ campaign |
+| 400 | `validation.platform_param` | Google Ads refused a value. `meta.platform_code` carries Google's code |
+
+### Ads platform refusals
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 403 | `platform.google_ads.permission_denied` | The Google login has no right to do this in the ad account |
+| 403 | `platform.google_ads.insufficient_scope` | The connection has no access to customer data, which audiences and conversions need. Reconnect with `ads.write` and keep every checkbox ticked |
+| 503 | `platform.google_ads.upstream_error`, `platform.google_ads.unreachable`, `platform.google_ads.bad_response` | Google failed to answer, or its answer could not be read. Retry the request |
+| 422 | `platform.meta_ads.<code>`, `platform.tiktok_ads.<code>` | The platform refused the request. `error.message` carries its reason |
+| 403 | `platform.meta_ads.<code>`, `platform.tiktok_ads.40001` | The person who connected, or the authorization, has no right to do this in the ad account |
+| 404 | `platform.meta_ads.<code>` | Meta reports that the object does not exist, or that the person who connected cannot see it |
+| 503 | `platform.meta_ads.<code>`, `platform.tiktok_ads.<code>` | The platform failed to answer. Retry the request |
+| 503 | `platform.meta_ads.report_failed`, `platform.meta_ads.report_timeout` | Meta could not build the insights report, or had not finished it after 5 minutes. Shorten the period, or retry |
 
 ## Google Business Profile
 
@@ -663,4 +727,5 @@ For a `429` without `meta.retry_after_seconds` (a platform limit), wait and retr
 - [Plans and usage](/guides/plans) for allowances and past-due accounts
 - [Track post delivery](/guides/delivery) for target errors on a post
 - [Scoped API keys](/guides/scoped-keys) for `auth.insufficient_scope`
+- [Ads API](/guides/ads/overview) for ads platform support and limits
 - [Authentication](/guides/authentication) for API keys and OAuth 2.1 access tokens

@@ -22,6 +22,7 @@ Every path starts with `/v1/accounts/{account_id}/ads`.
 | `GET` | `/lead-forms/{form_id}` | Read a form and its questions |
 | `GET` | `/leads` | List leads |
 | `GET` | `/leads/{lead_id}` | Read one lead |
+| `GET` | `/lead-webhook` | Read the webhook URL and key for your Google lead forms. Google Ads only |
 
 ## Read a form
 
@@ -94,7 +95,40 @@ Each request reads the leads from the ads platform.
 
 ## Get an event for each new lead
 
-Subscribe a [webhook endpoint](/guides/webhooks) to `ads.lead.created`. The event carries the IDs of the lead and its form, not the answers. Read the answers with `GET /leads/{lead_id}`, using the `account_id` and `lead_id` from the event. The payload and the setup per platform are in [Ads webhooks](/guides/ads/webhooks).
+Subscribe a [webhook endpoint](/guides/webhooks) to `ads.lead.created`. The event carries the IDs of the lead and its form, not the answers. Read the answers with `GET /leads/{lead_id}`, using the `account_id` and `lead_id` from the event. The payload is in [Ads webhooks](/guides/ads/webhooks#ads-lead-created).
+
+On Meta Ads and TikTok Ads, the events need no setup once the ad account is connected. On Google Ads, you set a webhook on each lead form.
+
+### Set up a Google lead form
+
+Read the webhook URL and key of the connected Google Ads account:
+
+```bash
+curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/lead-webhook \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "url": "https://api.social-api.ai/v1/webhooks/ads/google_ads?account_id=acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+  "key": "4f1c2a9b7e6d5c3f8a0b1e2d4c6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f"
+}
+```
+
+| Field | Description |
+|---|---|
+| `url` | The webhook URL to enter on the lead form |
+| `key` | The webhook key to enter next to the URL. Keep it confidential |
+
+1. In Google Ads, paste `url` and `key` into the webhook settings of the lead form.
+2. Select **Send test data**. Google sends a test lead, and your endpoint receives one `ads.lead.created` event for it, the same as for a real lead. The event does not say that the lead is a test.
+3. Save the form, and repeat on each lead form of the ad account with the same `url` and `key`.
+
+The URL and the key belong to one connected account. When you disconnect the ad account and connect it again, both change: read them again and replace them on every lead form. The steps in Google Ads are in [Get lead events from Google](/platforms/google-ads#get-lead-events-from-google).
+
+On a Meta or TikTok ad account, `GET /lead-webhook` returns `501 resource.not_supported`, because their lead events need no setup.
 
 ## How long leads stay available
 
@@ -109,6 +143,8 @@ The codes shared by every ads endpoint are on the [overview](/guides/ads/overvie
 | 400 | `validation.field_required` | `form_id` is missing on Meta |
 | 400 | `validation.field_invalid` | `form_id` is missing or not valid on TikTok, or `since` is not an RFC 3339 time |
 | 404 | `resource.not_found` | The form or the lead does not exist for this ad account |
+| 501 | `resource.not_supported` | `GET /lead-webhook` on a Meta or TikTok ad account |
+| 503 | `system.internal` | `GET /lead-webhook`: lead webhooks are not available. Read leads with `GET /leads` |
 | 503 | `platform.tiktok_ads.api_error` | TikTok is still preparing the form's leads. Retry after a minute |
 
 ## Scopes
@@ -117,7 +153,7 @@ Every endpoint needs the `ads:read` key scope and the `ads.read` permission.
 
 ## Use from an AI agent
 
-The [MCP server](/integrations/overview) has `social_api_list_ad_lead_forms`, `social_api_get_ad_lead_form`, `social_api_list_ad_leads`, and `social_api_get_ad_lead`.
+The [MCP server](/integrations/overview) has `social_api_list_ad_lead_forms`, `social_api_get_ad_lead_form`, `social_api_list_ad_leads`, `social_api_get_ad_lead`, and `social_api_get_ad_lead_webhook`.
 
 ## Related
 

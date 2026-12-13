@@ -1,11 +1,11 @@
 ---
 title: "Webhook events"
-description: "Every webhook event SocialAPI sends: when it fires, which platforms emit it, and its payload and fields, across posts, inbox, and accounts."
+description: "Every webhook event SocialAPI sends: when it fires, which platforms emit it, and its payload and fields, across posts, inbox, accounts, and ads."
 ---
 
 A webhook event is one JSON body that SocialAPI sends to your [webhook endpoint](/guides/webhooks) when something happens on a connected account or on a post. This page lists every event you can subscribe to, when it fires, which platforms emit it, and its payload. Match on the `event` field, never on text inside `data`.
 
-`GET /v1/webhooks/events` returns the same list of event names with a description and a `category` for each (`posts`, `inbox`, or `accounts`). You subscribe to events by name when you [register an endpoint](/guides/webhooks#register-an-endpoint).
+`GET /v1/webhooks/events` returns the same list of event names with a description and a `category` for each (`posts`, `inbox`, `accounts`, or `ads`). You subscribe to events by name when you [register an endpoint](/guides/webhooks#register-an-endpoint).
 
 ## Event envelope
 
@@ -57,7 +57,7 @@ Webhook events carry `brand_id`, the [brand](/guides/concepts#brand) of the conn
 
 | Location of `brand_id` | Events |
 |---|---|
-| `data.brand_id` | `comment.received`, `dm.received`, `dm.sent`, `dm.referral`, `dm.postback`, `dm.deleted`, `dm.status.sent`, `dm.status.delivered`, `dm.status.read`, `dm.status.failed`, `mention.received` that a platform notification triggers, `review.received`, `review.updated`, `account.connected`, `account.disconnected`, `account.updated`, `page.removed`, `post.unpublished` |
+| `data.brand_id` | `comment.received`, `dm.received`, `dm.sent`, `dm.referral`, `dm.postback`, `dm.deleted`, `dm.status.sent`, `dm.status.delivered`, `dm.status.read`, `dm.status.failed`, `mention.received` that a platform notification triggers, `review.received`, `review.updated`, `account.connected`, `account.disconnected`, `account.updated`, `page.removed`, `post.unpublished`, `ads.lead.created`, `ads.review_status.changed` |
 | `data[].brand_id` | `mention.received` that [listing mentions](#mentions-you-list) triggers |
 | `data.targets[].brand_id` | `post.scheduled` |
 | `data.results[].brand_id` | `post.published`, `post.partial`, `post.failed` |
@@ -76,6 +76,7 @@ Which platforms emit an event is stated under each event as **Emitted for**. The
 - **Instagram, Facebook, Threads, WhatsApp, Telegram, Zalo, and Google Business Profile** send comments, direct messages, mentions, or reviews to SocialAPI as they happen, so those events arrive as webhook events. Each platform's page has a Capabilities table, and [Supported platforms](/platforms/overview) compares them.
 - **X / Twitter, YouTube, Bluesky, Pinterest, LinkedIn, and App Store Connect** push nothing to SocialAPI. They emit no comment, DM, or review events, and no mention event from the platform: read those with the inbox endpoints. Listing mentions on X, Bluesky, and a LinkedIn company Page sends `mention.received` (see [Mentions you list](#mentions-you-list)).
 - **TikTok** sends new comments to SocialAPI, so it emits `comment.received`. It has no DM events or review events. Listing TikTok mentions sends `mention.received` (see [Mentions you list](#mentions-you-list)). TikTok accounts also emit the `post.*` events for posts you publish through SocialAPI, `account.connected` when you connect an account, and `account.disconnected` when SocialAPI flags the account for reconnection. A TikTok [creator connection](/platforms/tiktok#creator-connection) emits no comment or mention events, and neither does a TikTok account connected before 2026-10-13 until it is reconnected. A creator connection also emits `account.disconnected` when the person removes SocialAPI's app.
+- **Meta Ads, Google Ads, and TikTok Ads** (Beta) emit the 2 [ads events](#ads) and the account events. They emit no post, comment, DM, mention, or review events.
 - **Trustpilot** is not available, so it emits no events.
 
 ## Posts
@@ -719,10 +720,10 @@ Fires when a connected account is removed or needs reconnecting. It has 2 forms.
 | `reason` | Platforms | Meaning |
 |---|---|---|
 | `all_pages_removed` | Facebook | The last remaining Page of the account was removed |
-| `access_revoked` | Instagram, Facebook, Threads, WhatsApp | The account's token or scopes were revoked, which fails every page at once. On WhatsApp it also means Meta no longer serves the number |
+| `access_revoked` | Instagram, Facebook, Threads, WhatsApp, Meta Ads, Google Ads, TikTok Ads | The account's token or scopes were revoked, which fails every page at once. On WhatsApp it also means Meta no longer serves the number |
 | `page_access_lost` | Facebook | A Page assigned to the account is no longer available after a reconnect |
 | `number_banned` | WhatsApp | Meta banned the number. Reconnecting is refused until the ban is lifted on appeal |
-| `posts_sync_auth_failed` | Every platform except Pinterest, LinkedIn member profiles, WhatsApp, X, Telegram, and App Store Connect | The platform refused a read of the account's posts because the login needs renewing |
+| `posts_sync_auth_failed` | Every platform except Pinterest, LinkedIn member profiles, WhatsApp, X, Telegram, App Store Connect, Meta Ads, Google Ads, and TikTok Ads | The platform refused a read of the account's posts because the login needs renewing |
 | `youtube_account_suspended` | YouTube | YouTube suspended or closed the account or its channel. Reconnecting does not clear it |
 
 **Emitted for:** the platforms listed in the table.
@@ -733,7 +734,7 @@ The event's `reason` can differ from the account's `reconnect_reason`. When a to
 
 Fires when something changes on the account. Branch on `change`.
 
-**Emitted for:** every platform except App Store Connect, Bluesky, Telegram, WhatsApp and Zalo for `permissions_reduced`. Google Business Profile for every other `change`.
+**Emitted for:** every platform except App Store Connect, Bluesky, Telegram, TikTok Ads, WhatsApp, and Zalo for `permissions_reduced`. Google Business Profile for every other `change`.
 
 | `change` | Meaning | Extra fields |
 |---|---|---|
@@ -755,7 +756,7 @@ Fires when something changes on the account. Branch on `change`.
 }
 ```
 
-`permissions_reduced` fires when X refused a media upload because the account's access lacks `media.write`, or when a reconnect granted less than the account had. It does not fire when you remove a permission with `PATCH /v1/accounts/{account_id}`. Reconnect the account to ask for the permissions again.
+`permissions_reduced` fires when X refused a media upload because the account's access lacks `media.write`, when a Google Ads request needed access to customer data that the account lacks, or when a reconnect granted less than the account had. It does not fire when you remove a permission with `PATCH /v1/accounts/{account_id}`. Reconnect the account to ask for the permissions again.
 
 ```json
 {
@@ -794,6 +795,70 @@ Fires when a Page of a multi-page account is found removed. SocialAPI deactivate
 | `platform_page_id` | The platform's Page ID |
 | `name` | The Page's name |
 | `reason` | `page_not_found` (SocialAPI found the Page gone during its periodic refresh) or `page_access_lost` (a reconnect no longer has access to the Page) |
+
+## Ads
+
+Ads events come from connected ad accounts. The Ads API is in beta: both events need [beta access](/guides/ads/beta-access) to the ad account's platform and the `ads.read` [permission](/guides/permissions) on the ad account. The setup per platform is in [Ads webhooks](/guides/ads/webhooks).
+
+### `ads.lead.created`
+
+Fires when a person submits a lead form of a connected ad account. The payload carries IDs only. Read the answers with `GET /v1/accounts/{account_id}/ads/leads/{lead_id}`.
+
+**Emitted for:** Meta Ads, TikTok Ads, and Google Ads. On Google Ads, each lead form needs a webhook: see [Get lead events from Google](/platforms/google-ads#get-lead-events-from-google).
+
+```json
+{
+  "event": "ads.lead.created",
+  "data": {
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "brand_id": "9b2f6c1e-3a4d-4e8b-b7c5-2f1a8d6e0c43",
+    "platform": "meta_ads",
+    "form_id": "1203405060708090",
+    "lead_id": "1203405060799999",
+    "created_at": "2026-12-11T16:20:00Z"
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `account_id` | The connected ad account |
+| `brand_id` | The brand of the ad account. See [Route events by brand](#route-events-by-brand) |
+| `platform` | `meta_ads`, `google_ads`, or `tiktok_ads` |
+| `form_id` | The platform's ID of the lead form |
+| `lead_id` | The ID of the lead, to pass to `GET /v1/accounts/{account_id}/ads/leads/{lead_id}` |
+| `created_at` | When the person submitted the form, in ISO 8601 |
+
+### `ads.review_status.changed`
+
+Fires when a platform reports a review outcome for an ad. The event can repeat with the same status, so compare it with the last status you stored.
+
+**Emitted for:** Meta Ads, Google Ads, and TikTok Ads.
+
+```json
+{
+  "event": "ads.review_status.changed",
+  "data": {
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "brand_id": "9b2f6c1e-3a4d-4e8b-b7c5-2f1a8d6e0c43",
+    "platform": "meta_ads",
+    "object_type": "ad",
+    "object_id": "120210000000000003",
+    "review_status": "rejected",
+    "review_feedback": "Personal attributes"
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `account_id` | The connected ad account |
+| `brand_id` | The brand of the ad account. See [Route events by brand](#route-events-by-brand) |
+| `platform` | `meta_ads`, `google_ads`, or `tiktok_ads` |
+| `object_type` | The kind of object that was reviewed: `ad` |
+| `object_id` | The platform's ID of the ad |
+| `review_status` | `pending`, `approved`, `rejected`, or `limited`: see [Review status](/guides/ads/conventions#review-status) |
+| `review_feedback` | The platform's reason. Omitted when the platform gives none |
 
 ## Interaction payload
 
@@ -840,4 +905,5 @@ Every inbound Instagram and Facebook event goes both to the webhook endpoints su
 - [Comments](/guides/comments): read and answer the comments behind `comment.received`.
 - [Reviews](/guides/reviews): read and reply to the reviews behind `review.received`.
 - [Track post delivery](/guides/delivery): the post statuses and target errors behind the `post.*` events.
+- [Ads webhooks](/guides/ads/webhooks): set up the events of connected ad accounts.
 - [Supported platforms](/platforms/overview): the capability matrix for each platform.
