@@ -65,7 +65,7 @@ Response (HTTP 202): the usual connect response, described in [Connect accounts]
 | `messages.write` | Sending and reacting to messages, typing indicators and seen receipts, and private replies to comments |
 | `reviews.read` | Reading reviews and the `review.*` webhooks |
 | `reviews.write` | Replying to reviews |
-| `analytics.read` | The analytics overview, account, brand, and post analytics, live post metrics, and platform insights |
+| `analytics.read` | The analytics overview, account, brand, and post analytics, best times to post, live post metrics, and platform insights |
 
 ## Permissions per platform
 
@@ -89,7 +89,7 @@ An account can use a permission only on a platform that supports it. The other n
 | App Store Connect | `reviews.read`, `reviews.write` | No selection step |
 
 - **Follows the selection.** The consent screen asks for the platform scopes of the permissions you selected. A platform scope that serves more than one permission can make the screen show more than you selected: Instagram asks for comments and for messages as 1 scope each, covering reading and writing. Facebook asks for messages as 1 scope, and asks for `pages_read_user_content` for both `comments.read` and `comments.write`. Pinterest asks for `boards:read` and `pins:read` for both `posts.read` and `posts.write`. Threads asks for publishing and deleting as 1 pair of scopes shared by `posts.write` and `comments.write`. X asks for `tweet.write` once for `posts.write` and `comments.write`. The account stays limited to your selection: an Instagram account connected with `comments.read` alone cannot reply to comments.
-- **The same for every selection.** The platform shows its fixed list of scopes. Google Business Profile asks for 3 identity scopes and 1 scope, `business.manage`, that covers all of its permissions. YouTube asks for 1 scope that covers everything. TikTok (except a creator connection), WhatsApp, and Zalo ask for no scope that depends on your selection. The account is still limited to your selection, and an account connected with `reviews.read` alone cannot reply to reviews.
+- **The same for every selection.** The platform shows its fixed list of scopes. Google Business Profile asks for 3 identity scopes and 1 scope, `business.manage`, that covers all of its permissions. YouTube asks for 1 scope that covers everything except YouTube Analytics, which has a scope of its own: see [YouTube scopes](/platforms/youtube#scopes). TikTok (except a creator connection), WhatsApp, and Zalo ask for no scope that depends on your selection. The account is still limited to your selection, and an account connected with `reviews.read` alone cannot reply to reviews.
 - **No selection step.** Telegram, Bluesky, and App Store Connect connect without a consent screen, so SocialAPI alone enforces your selection.
 
 Each platform's page lists the scopes it requests, under Scopes.
@@ -123,7 +123,7 @@ An account without a permission also stops receiving what it covers:
 
 - **Webhooks and Automations.** Comments, mentions, messages, and reviews for a permission the account lacks are dropped: they do not reach your webhook endpoints, your Automations, or the inbox. With `messages.write` alone, the account still receives `dm.status.read` on Instagram, `dm.status.delivered` and `dm.status.read` on Facebook, and, on WhatsApp, every `dm.status.*` event and `dm.sent` for messages sent through SocialAPI. It receives no `dm.sent` and no `dm.status.sent` on Instagram or Facebook.
 - **Posts.** A post to an account without `posts.write` fails on its target with `account.permission_missing`, whether you publish it now or schedule it. For a scheduled post, the failure appears when the delivery runs.
-- **Analytics.** The account adds no new points to its stored analytics history.
+- **Analytics.** The account gets no new analytics history, and its history and best times return `403 account.permission_missing`.
 
 When an account loses a permission you did not remove yourself, you receive an [`account.updated` webhook](/guides/webhook-events#account-updated) with `change` set to `permissions_reduced`. Reconnect the account to ask for the permission again.
 
@@ -162,7 +162,7 @@ The response and every item of `GET /v1/invites` return `permissions` as you set
 
 ## Change an account's permissions
 
-`PATCH /v1/accounts/{account_id}` replaces an account's permissions. `permissions` is required: send a list, or `null` to give the account every permission, including ones added later.
+`PATCH /v1/accounts/{account_id}` replaces an account's permissions. Send `permissions` as a list, or `null` to give the account every permission, including ones added later. On an X account the same call takes `post_series_enabled`, alone or with `permissions`: see [Turn on post history for X](/platforms/twitter#turn-on-post-history).
 
 ```bash
 curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J \
@@ -186,7 +186,7 @@ Response (HTTP 200): the account, with its new `permissions` and `effective_perm
 }
 ```
 
-A request with no `permissions` field returns `400 validation.field_required`. A value that is neither a list of strings nor `null` returns `400 validation.body_invalid`. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown`. An ID that is not one of your accounts, or that a [brand-restricted key](/guides/scoped-keys) cannot reach, returns `404 account.not_found`.
+A request with neither `permissions` nor `post_series_enabled` returns `400 validation.field_required`. A value that is neither a list of strings nor `null` returns `400 validation.body_invalid`. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown`. An ID that is not one of your accounts, or that a [brand-restricted key](/guides/scoped-keys) cannot reach, returns `404 account.not_found`.
 
 ### Removing a permission deletes data
 
@@ -199,7 +199,7 @@ A request with no `permissions` field returns `400 validation.field_required`. A
 | `comments.read` | The account's comments, and every post `GET /v1/inbox/comments` lists for the account, including posts published through SocialAPI |
 | `messages.read` | The account's conversations and messages, with their attachments |
 | `posts.read` | Posts SocialAPI read from the platform, including their analytics history. Posts you published through SocialAPI are kept |
-| `analytics.read` | The account's stored analytics history |
+| `analytics.read` | The account's analytics history |
 | `posts.write`, `comments.write`, `messages.write`, `reviews.read`, `reviews.write` | Nothing. A post to the account fails on its target with `account.permission_missing`, and the other calls that need the permission fail with `403 account.permission_missing` |
 
 If the deletion fails, the call fails and the permissions stay unchanged. Connecting the account again with a narrower `permissions` list deletes the same data.
