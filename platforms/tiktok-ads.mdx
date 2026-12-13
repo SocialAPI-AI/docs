@@ -35,7 +35,7 @@ SocialAPI connects a TikTok ad account through TikTok's authorization screen for
 | Targeting search | Partial | `interest`, `behavior`, and `location`. `demographic`, `keyword`, and `topic` return `501 resource.not_supported` |
 | Audiences | Yes | Customer lists, lookalikes, and adding or removing members |
 | Lead forms and leads | Yes | Listing leads needs `form_id` |
-| Conversions | Yes | Web, app, offline, and CRM events |
+| Conversions | Yes | Web, offline, and CRM events. App events need TikTok's approval |
 | Query language | No | `POST /query` returns `501 resource.not_supported` |
 | `ads.lead.created` event | Yes | For the ad account's instant forms |
 | `ads.review_status.changed` event | Yes | For ads |
@@ -74,7 +74,7 @@ The fields are in [Campaigns, ad sets, and ads](/guides/ads/campaigns). On TikTo
 
 ### Upgraded Smart+ campaigns
 
-Set `options.smart_plus` to `true` to create an Upgraded Smart+ campaign. Its ad sets and ads follow the campaign, so they need no option of their own.
+Set `options.smart_plus` to `true` to create an Upgraded Smart+ campaign. Its ad sets and ads are created as Upgraded Smart+ too, so they need no `smart_plus` option.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/campaigns \
@@ -89,6 +89,8 @@ curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/
 ```
 
 The response (HTTP 201) is the campaign, with `status: paused`.
+
+TikTok needs these fields on an ad set of an Upgraded Smart+ campaign: `optimization_goal`, `billing_event`, `targeting.locations`, and `options.promotion_type`, such as `LEAD_GENERATION`. When the campaign or the ad set has a `daily_budget`, the ad set also needs `end_time`.
 
 From January 1, 2027, TikTok creates campaigns with the objectives `PRODUCT_SALES`, `WEB_CONVERSIONS`, `APP_PROMOTION`, and `LEAD_GENERATION` as Upgraded Smart+ only. From that date, creating a manual campaign, ad set, ad, or boost with one of them returns `422 validation.manual_creation_ended`. Search campaigns, created with `options.is_search_campaign` set to `true`, stay manual.
 
@@ -124,7 +126,7 @@ An ad carries its content in `creative`. Sending `creative_id` returns `400 vali
     "call_to_action": "ORDER_NOW",
     "media_ids": ["v10033g50000c0example", "ad-site-i18n-sg/202612125d0dexample"],
     "options": {
-      "identity_type": "CUSTOMIZED_USER",
+      "identity_type": "TT_USER",
       "identity_id": "7300000000000000001"
     }
   }
@@ -132,10 +134,10 @@ An ad carries its content in `creative`. Sending `creative_id` returns `400 vali
 ```
 
 - `body` is the ad's text. TikTok ads have no headline, so `title` is not used.
-- `options.identity_type` and `options.identity_id` name the TikTok identity the ad is shown as.
+- `options.identity_type` and `options.identity_id` name the TikTok account the ad is shown as. Use `TT_USER` for a TikTok account linked to the ad account, or `BC_AUTH_TT` with `options.identity_authorized_bc_id` for an account authorized through Business Center. TikTok refuses `CUSTOMIZED_USER` for ads that run on TikTok.
 - **Video ad:** `media_ids` holds the video, then its cover image.
-- **Image ad:** `media_ids` holds the images, with `options.ad_format` in `creative` set to `SINGLE_IMAGE` or `CAROUSEL_ADS`.
-- **Existing TikTok post:** set `post_id` to TikTok's ID of the post, not its SocialAPI ID.
+- **Image ad:** `media_ids` holds 1 to 35 images. In the `options` of `creative`, set `ad_format` to `CAROUSEL_ADS` and `music_id` to a TikTok music ID. `SINGLE_IMAGE` runs only on an ad set whose `options.placements` leaves TikTok out. In an Upgraded Smart+ campaign, use a video or an existing photo post instead of images.
+- **Existing TikTok post:** set `post_id` to TikTok's ID of the post, not its SocialAPI ID. In the `options` of `creative`, set `ad_format` to `SINGLE_VIDEO`, or to `CAROUSEL_ADS` for a photo post, and name the identity of the account that published the post. To create the campaign and the ad set at the same time, [boost the post](#boost-a-tiktok-post).
 
 TikTok ads carry no `review_status` field. Read TikTok's own status in `platform_status`, or subscribe to [`ads.review_status.changed`](/guides/ads/webhooks).
 
@@ -168,7 +170,7 @@ SocialAPI passes `options` on to TikTok under TikTok's own names, so `options` t
 |---|---|
 | Campaign | `advertiser_id`, `campaign_id`, `campaign_name`, `objective_type`, `operation_status`, `request_id`, `budget` |
 | Ad set | `advertiser_id`, `campaign_id`, `adgroup_id`, `adgroup_name`, `operation_status`, `request_id`, `budget`, `bid_price`, `conversion_bid_price`, `schedule_start_time`, `schedule_end_time` |
-| Ad | `advertiser_id`, `adgroup_id`, `ad_id`, `smart_plus_ad_id`, `ad_name`, `operation_status`, `creatives`, `request_id` |
+| Ad | `advertiser_id`, `adgroup_id`, `ad_id`, `smart_plus_ad_id`, `ad_name`, `operation_status`, `creatives`, `request_id`. The `options` of `creative` reserve the same keys |
 
 These are the keys this page refers to, with their defaults:
 
@@ -177,7 +179,7 @@ These are the keys this page refers to, with their defaults:
 | Campaign | `smart_plus` | `true` for an Upgraded Smart+ campaign |
 | Campaign | `is_search_campaign` | `true` for a Search campaign |
 | Ad set | `audience_ids`, `excluded_audience_ids` | Audiences to include or exclude |
-| Creative | `identity_type`, `identity_id`, `ad_format` | See [Ads](#ads) |
+| Creative | `identity_type`, `identity_id`, `identity_authorized_bc_id`, `ad_format`, `music_id` | See [Ads](#ads) |
 | Boost | `auth_code`, `identity_id`, `identity_type`, `identity_authorized_bc_id` | See [Boost a TikTok post](#boost-a-tiktok-post) |
 | Boost | `adgroup`, `ad` | Objects with other TikTok fields of the ad group and the ad |
 | Lookalike audience | `location_ids` | Country codes, such as `["US"]`. Default: the ad account's country |
@@ -214,6 +216,8 @@ A TikTok audience has no `description`: sending one returns `400 validation.fiel
 | `physical_store`, `system_generated` | Offline Event Set ID | None |
 | `crm` | CRM Event Set ID | `lead_id` |
 
+TikTok accepts app events only from ad accounts it has approved. To get the approval, contact your TikTok representative.
+
 Set `options.test_event_code` to the test code from TikTok Events Manager to send an event as a test.
 
 ## Webhook events
@@ -227,7 +231,7 @@ Both [ads events](/guides/ads/webhooks) are sent for TikTok, with nothing to set
 | Insights | 5,000 rows per request. More returns `422 validation.report_too_large` |
 | `object_ids` in insights | 100. Not available with `level=account` |
 | `q` in targeting search | 100 characters |
-| Customer list | At least 1,000 people |
+| Customer list | At least 1,000 people. TikTok takes 24 member requests per list in any 24 hours |
 | Status values | `active` and `paused`. `archived` returns `400 validation.field_invalid` |
 
 ## Errors and debugging
