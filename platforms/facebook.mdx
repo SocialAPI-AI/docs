@@ -40,7 +40,7 @@ An unsupported call returns `501 resource.not_supported`.
 | Reply to a mention | Yes | A public comment on the mention |
 | Reviews | No | SocialAPI does not read Facebook reviews: Meta deprecated Page recommendations in Graph API v22.0. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
 | Automations | Yes | Comment and DM triggers, multi-step flows, and up to 3 buttons on a `private_reply` or `send_dm` action. No `follows_account` filter and no Follow gate: `400 validation.filter_unsupported` |
-| Analytics | Yes | See [Analytics](/guides/analytics) |
+| Analytics | Yes | Followers, Page insights, and follower demographics day by day, and post insights with reactions by type. See [Daily insights](#daily-insights) |
 | Page insights | Yes | `GET /v1/platforms/facebook/accounts/{account_id}/summary` (trailing 30 days) and `GET /v1/platforms/facebook/accounts/{account_id}/insights/daily`. Needs `read_insights`: see [Page insights](#page-insights) |
 | Webhook events | Yes | See [Webhook events](#webhook-events) |
 
@@ -195,7 +195,7 @@ Response (HTTP 200):
 
 Both routes take an optional `page_id`, the `id` from `GET /v1/accounts/{account_id}/pages`. Without it they report on the account's default Page. Both are free, need the `accounts:read` scope on a scoped API key, and have no MCP tool.
 
-Both need the `read_insights` scope, requested since 2026-10-17 with the `analytics.read` permission. Post metrics in [Analytics](/guides/analytics) do not need it.
+Both need the `read_insights` scope, requested since 2026-10-17 with the `analytics.read` permission. Live post metrics in [Analytics](/guides/analytics#read-live-post-metrics) do not need it.
 
 When a Page insights call fails, check these in order:
 
@@ -205,6 +205,34 @@ When a Page insights call fails, check these in order:
 4. **`403 account.permission_missing`.** The account does not have the `analytics.read` [permission](/guides/permissions).
 5. **`403 platform.facebook.insights_scope_missing`.** The Page was connected before 2026-10-17, its login declined `read_insights`, or the person who connected it does not hold the Analyze task on the Page. A reconnect fixes the first two; for the third, grant the Analyze task on Facebook, then reconnect.
 6. **`403 account.reconnection_required`, `401 platform.facebook.auth`.** The account needs [reconnecting](/guides/connect-accounts#reconnect-an-account).
+
+## Daily insights
+
+`GET /v1/accounts/{account_id}/analytics` returns each Page's insights day by day, under Facebook's own metric names. An account with several Pages returns their sum: add `page_id` for one Page. Filters, units, and response fields are in [Read daily history](/guides/analytics#read-daily-history).
+
+| Metric | Kind | Meaning |
+|---|---|---|
+| `page_follows` | `gauge` | Followers of the Page |
+| `page_daily_follows`, `page_daily_unfollows_unique` | `flow` | New follows, and people who unfollowed |
+| `page_media_view`, `page_total_media_view_unique` | `flow` | Views of the Page's content, and the people who viewed it |
+| `page_post_engagements` | `flow` | Reactions, comments, shares, and clicks on the Page's posts |
+| `page_video_views` | `flow` | Views of the Page's videos |
+| `page_follows_country`, `page_follows_city` | `gauge` | Followers by country code and by city, 1 reading per week. The `dimension` is the value. Facebook has no age or gender breakdown, and reports a value for 100 or more people only |
+
+`GET /v1/posts/{post_id}/analytics` follows a Page post for its first 30 days. These are running totals:
+
+| Post type | Metrics |
+|---|---|
+| Every Page post | `post_likes`, `post_comments`, `post_shares` |
+| Text, link, photo, and album posts | `post_media_view`, `post_total_media_view_unique`, `post_clicks`, `post_video_views`, and `post_reactions_by_type_total` with a `dimension` per reaction: `like`, `love`, `wow`, `haha`, `sorry`, `anger` |
+| Reels | `blue_reels_play_count`, `fb_reels_total_plays`, `fb_reels_replay_count`, `post_video_social_actions`, `post_video_followers`, `post_video_avg_time_watched`, `post_video_view_time`, and `post_video_likes_by_reaction_type` by reaction |
+| Videos | `total_video_views`, `total_video_views_organic`, `total_video_views_paid`, `total_video_complete_views`, `total_video_30s_views`, `total_video_avg_time_watched`, `total_video_view_total_time`, and `total_video_reactions_by_type_total` by reaction |
+
+- **Watch times:** `post_video_avg_time_watched`, `post_video_view_time`, `total_video_avg_time_watched`, and `total_video_view_total_time` are in milliseconds.
+- **Days:** Facebook cuts its days at midnight Pacific time (`day_tz` is `America/Los_Angeles`) and publishes a day after it ends. Post metrics use UTC days.
+- **How far back:** Facebook serves 2 years of Page insights, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
+- **Permissions:** everything except `page_follows` and the `post_likes`, `post_comments`, and `post_shares` counts needs the `read_insights` scope and the Analyze task on the Page. Reel and video insights also need `pages_manage_engagement`. Reconnect the account to grant a missing scope. Until then, these metrics have no series and the others keep working.
+- **Small Pages:** Facebook reports no insights for a Page with fewer than 100 likes.
 7. **`429 platform.facebook.rate_limit`, `429 platform.facebook.throttled`.** `rate_limit` is Facebook's own rate limit. `throttled` means Facebook refused the account or the Page with that limit, and SocialAPI refuses calls for it until the wait ends. Wait for the `Retry-After` header when it is present, then retry.
 8. **`403`, `404`, or `503 platform.facebook.<code>`, `503 platform.facebook.api_error`.** Facebook returned an error that has no step above, where `<code>` is Meta's error code: see [Platform errors](/guides/errors#platform-errors).
 
@@ -256,11 +284,11 @@ SocialAPI's Meta app requests these scopes at connect. You apply for no app revi
 | `business_management` | List Pages owned through a Business Portfolio | Every account |
 | `pages_read_engagement` | Read likes, comments, and shares on Page posts | Every account |
 | `pages_read_user_content` | Read posts and comments that people make on the Page | `comments.read`, `comments.write` |
-| `pages_manage_engagement` | Reply to, hide, delete, and like comments | `comments.write` |
+| `pages_manage_engagement` | Reply to, hide, delete, and like comments. Reel and video insights | `comments.write` |
 | `pages_manage_metadata` | Subscribe the Page to webhook events | Every account |
 | `pages_messaging` | Send and receive Messenger DMs | `messages.read`, `messages.write` |
 | `pages_manage_posts` | Create, edit, and delete Page posts | `posts.write` |
-| `read_insights` | [Page insights](#page-insights). A login that declines it keeps `analytics.read` | `analytics.read` |
+| `read_insights` | [Page insights](#page-insights) and [daily insights](#daily-insights). A login that declines it keeps `analytics.read` | `analytics.read` |
 | `public_profile` | Identify the person who connected | Every account |
 
 Facebook asks for messages as 1 scope, covering both reading and writing, so the consent screen shows the broader scope. The account stays limited to the permissions you selected: an account connected with `messages.read` alone cannot send messages.

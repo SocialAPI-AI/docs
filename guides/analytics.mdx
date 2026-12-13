@@ -1,24 +1,41 @@
 ---
 title: Analytics
-description: Summarise how your posts performed across accounts, read daily follower and activity history for accounts, brands, and posts, fetch live post metrics from each platform, and refresh an account's posts with one request.
+description: Summarise how your posts performed across accounts, chart followers, reach, audience demographics, and inbox metrics day by day, follow each post for its first 30 days, find the best times to post, and fetch live post metrics.
 ---
 
-Analytics in SocialAPI has 3 parts: an overview of how your posts performed across accounts, stored daily history for accounts, brands, and posts, and live reads that fetch current figures from a platform. The overview and history never call a platform, so they answer fast and work when a token has expired. Live reads show the platform's current numbers.
+Analytics in SocialAPI has 4 parts: an overview of how your posts performed across accounts, daily history for accounts, brands, and posts, the best times to post for an account, and live reads that return a platform's current figures.
 
-Analytics requests cost no credits. An account needs the `analytics.read` [permission](/guides/permissions) for the overview, its history, its live post metrics, and its platform insights, and the `posts.read` permission for `POST /v1/accounts/{account_id}/sync`. Platform-specific insight endpoints, such as Instagram's account summary and Google Business Profile performance metrics, are on the platform pages linked in [Platform insights](#platform-insights).
+Analytics requests cost no credits. An account needs the `analytics.read` [permission](/guides/permissions) for the overview, its history, its best times, its live post metrics, and its platform insights, and the `posts.read` permission for `POST /v1/accounts/{account_id}/sync`. How far back the overview, history, and best times go depends on your plan: see [History depth](#history-depth).
 
 ## Endpoints
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/v1/analytics/overview` | How the posts published in a range performed, across accounts |
-| `GET` | `/v1/accounts/{account_id}/analytics` | Stored daily history for one connected account |
-| `GET` | `/v1/brands/{brand_id}/analytics` | Stored daily history for a brand, summed across its accounts |
-| `GET` | `/v1/posts/{post_id}/analytics` | Stored daily history for one published post |
+| `GET` | `/v1/accounts/{account_id}/analytics` | Daily history for one connected account: followers, insights, demographics, and inbox metrics |
+| `GET` | `/v1/accounts/{account_id}/analytics/best-times` | The weekdays and hours one account's posts did best in |
+| `GET` | `/v1/brands/{brand_id}/analytics` | Daily history for a brand, summed across its accounts |
+| `GET` | `/v1/posts/{post_id}/analytics` | Daily history for one published post |
 | `GET` | `/v1/posts/{post_id}/metrics` | Live engagement figures for a published post |
 | `GET` | `/v1/posts/metrics` | Live engagement figures for up to 20 published posts in one call |
 | `POST` | `/v1/accounts/{account_id}/sync` | Start refreshing an account's posts and their counts |
 | `GET` | `/v1/accounts/{account_id}/sync` | Read the state of an account's post sync |
+
+## History depth
+
+Your plan sets how many days back the overview, daily history, and best times go, today (UTC) included:
+
+| Plan | History depth |
+|---|---|
+| Hobby | 7 days |
+| Side Hustle | 30 days |
+| Full Send | 90 days |
+| Empire | 1 year (365 days) |
+| Enterprise | 2 years (730 days) |
+
+A range that starts earlier is not an error. The response starts at the first day your plan covers, `from` is set to that day, and `coverage.history_cut_before` names it. For example, on the Hobby plan a request on 2026-12-13 for the last 30 days returns 2026-12-07 to 2026-12-13, with `"history_cut_before": "2026-12-07"`. One request can span at most 400 days, so read 2 years in 2 requests.
+
+`GET /v1/billing/plans` returns the value as `limits.analytics_history_days`: see [Plans and usage](/guides/plans#the-plan-catalog).
 
 ## Read an overview
 
@@ -77,14 +94,7 @@ Response (HTTP 200), with `top_posts` and `activity` trimmed to one entry:
         "metrics": { "engagements": 230, "likes": 190, "comments": 25, "shares": 10, "saves": 5, "views": 4100 }
       }
     ],
-    "best_times": {
-      "posts_considered": 6,
-      "cells": [
-        { "weekday": 2, "hour": 18, "posts": 2, "avg_engagements": 70 },
-        { "weekday": 4, "hour": 9, "posts": 3, "avg_engagements": 105 },
-        { "weekday": 4, "hour": 19, "posts": 1, "avg_engagements": 37 }
-      ]
-    },
+    "best_times": { "posts_considered": 6, "min_posts": 10, "cells": [] },
     "activity": [
       {
         "metric": "replies_sent",
@@ -98,7 +108,8 @@ Response (HTTP 200), with `top_posts` and `activity` trimmed to one entry:
         ]
       }
     ],
-    "accounts_excluded": 0
+    "accounts_excluded": 0,
+    "coverage": { "subjects_total": 2, "subjects_counted": 2, "days_total": 3, "days_counted": 2 }
   }
 }
 ```
@@ -108,39 +119,82 @@ Response (HTTP 200), with `top_posts` and `activity` trimmed to one entry:
 | `from`, `to`, `tz` | The range and time zone SocialAPI used, including the defaults |
 | `metrics_synced_at` | The most recent counter refresh among the posts in range. Absent when none has been refreshed yet |
 | `totals` | `posts`, `engagements`, `likes`, `comments`, `shares`, `saves`, and `views` for the posts published in range |
-| `previous` | The same figures for the range of equal length that ends the day before `from`. Compare it with `totals` for the change |
+| `previous` | The same figures for the range of equal length that ends the day before `from`. Compare it with `totals` for the change. Posts from before your plan's [history depth](#history-depth) are left out of it |
 | `by_day` | Every day of the range, oldest first, with the posts published that day and the engagements they have earned since. A day with no posts is `0` |
 | `by_platform` | One entry per platform, with the `totals` fields, highest `engagements` first |
 | `by_format` | One entry per media type, with `posts` and `engagements`, highest `engagements` first. `media_type` is the platform's own kind, lowercased (`image`, `video`, `reel`, `carousel_album`), or `unknown` when the platform did not say |
 | `top_posts` | Up to 10 posts in the order `sort` asks for. A tie goes to the newer post. `post_id` is the SocialAPI post ID. `thumbnail` is the platform's link and expires |
-| `best_times.posts_considered` | How many posts the cells are drawn from |
-| `best_times.cells[]` | One entry per weekday and hour in which a post was published: `weekday` (`1` Monday to `7` Sunday), `hour` (`0` to `23`), `posts`, and `avg_engagements`. Hours with no post do not appear |
-| `activity` | Daily counts of the replies, DMs, and moderation SocialAPI performed for the accounts in scope, in the same series shape as [stored history](#read-stored-history): `replies_sent`, `private_replies_sent`, `dms_sent`, `mentions_answered`, `reviews_answered`, `comments_moderated`, and `replies_failed` |
+| `best_times` | The same weekday by hour grid as [Find the best times to post](#find-the-best-times-to-post), for the posts in range. `cells` is empty when the range holds fewer than `min_posts` posts |
+| `activity` | Daily counts of the replies, DMs, and moderation SocialAPI performed for the accounts in scope, in the same series shape as [daily history](#read-daily-history): `replies_sent`, `private_replies_sent`, `dms_sent`, `mentions_answered`, `reviews_answered`, `comments_moderated`, and `replies_failed` |
 | `accounts_excluded` | How many accounts in scope were left out because they lack the `analytics.read` permission |
+| `coverage` | How much of the range the post figures rest on: `subjects_total` accounts in scope, `subjects_counted` of them published in the range, on `days_counted` of its `days_total` days. See [Coverage](#coverage) |
 
 - **Engagements:** `engagements` is `likes` + `comments` + `shares` + `saves`. `views` is reported apart, because only some platforms report it. See which platforms report each figure in [Read live post metrics](#read-live-post-metrics).
-- **Counters:** the figures are the counters SocialAPI last synced. The overview makes no platform call and costs no credits. To refresh an account's counters first, call [`POST /v1/accounts/{account_id}/sync`](#refresh-an-accounts-posts).
-- **Posts counted:** every published target in range, including posts published outside SocialAPI that account sync imported. A post published to 2 accounts counts as 2 posts and can appear twice in `top_posts`. Posts whose `hidden` field is `true` are left out. Posts of accounts you disconnected stay in.
-- **Time zone:** `from`, `to`, `by_day`, and `best_times` are cut in `tz`, and today is today in `tz`. `activity` days are UTC, as in stored history.
-- **Best times:** `best_times` describes when your past posts did well. It does not say when your audience is online.
+- **Counters:** the figures are as of `metrics_synced_at`. To refresh an account's counters first, call [`POST /v1/accounts/{account_id}/sync`](#refresh-an-accounts-posts).
+- **Posts counted:** every published target in range, including posts published outside SocialAPI that appear in `GET /v1/posts`. A post published to 2 accounts counts as 2 posts and can appear twice in `top_posts`. Posts whose `hidden` field is `true` are left out. Posts of accounts you disconnected stay in.
+- **Comparing periods:** ask for a range of at most half your history depth to get a complete `previous`. With a 30-day depth, compare 15 days with the 15 days before.
+- **Time zone:** `from`, `to`, `by_day`, and `best_times` are cut in `tz`, and today is today in `tz`. `activity` days are UTC, as in daily history.
 - **Excluded accounts:** an account without `analytics.read` is left out of every figure and counted in `accounts_excluded`. Check it before you compare 2 overviews.
 - **Brand-restricted keys:** a [brand-restricted key](/guides/scoped-keys) sees its own brands only. An `account_id` or `brand_id` outside them returns `404`.
 
-A `tz` that is not an IANA time zone name returns `400 validation.tz_invalid`, and an unknown `sort` returns `400 validation.sort_invalid`. The range rules are those of stored history: `400 validation.from_invalid`, `validation.to_invalid`, `validation.range_inverted`, or `validation.range_too_wide` past 400 days. An unknown account returns `404 account.not_found` and an unknown brand returns `404 resource.not_found`.
+A `tz` that is not an IANA time zone name returns `400 validation.tz_invalid`, and an unknown `sort` returns `400 validation.sort_invalid`. The range rules are those of daily history: `400 validation.from_invalid`, `validation.to_invalid`, `validation.range_inverted`, or `validation.range_too_wide` past 400 days. An unknown account returns `404 account.not_found` and an unknown brand returns `404 resource.not_found`.
 
-## Read stored history
+## Find the best times to post
 
-All 3 history endpoints take the same query parameters and return the same shape.
+`GET /v1/accounts/{account_id}/analytics/best-times` scores each weekday and hour by the average engagements of the posts the account published in it, over the last 90 days or your plan's [history depth](#history-depth) when that is shorter. The only parameter is `tz`, an IANA time zone (default `UTC`).
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/analytics/best-times?tz=Europe/Paris" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `cells` trimmed to 3 of its entries:
+
+```json
+{
+  "data": {
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "from": "2026-09-15",
+    "to": "2026-12-13",
+    "tz": "Europe/Paris",
+    "posts_considered": 42,
+    "min_posts": 10,
+    "cells": [
+      { "weekday": 2, "hour": 18, "posts": 6, "avg_engagements": 70.5 },
+      { "weekday": 4, "hour": 9, "posts": 5, "avg_engagements": 118.4 },
+      { "weekday": 4, "hour": 19, "posts": 1, "avg_engagements": 37 }
+    ],
+    "coverage": { "subjects_total": 1, "subjects_counted": 1, "days_total": 90, "days_counted": 31 }
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `posts_considered` | How many posts the grid is based on |
+| `min_posts` | How many posts a grid needs (10). Below it, `cells` is empty |
+| `cells[]` | One entry per weekday and hour in which a post was published: `weekday` (`1` Monday to `7` Sunday), `hour` (`0` to `23`), `posts`, and `avg_engagements`, the average `likes` + `comments` + `shares` + `saves` of those posts. Hours with no post do not appear |
+| `coverage.days_counted` | On how many days of the range the account published |
+
+Weigh a cell by its `posts`: an average over 1 post says little. The grid describes how your past posts did, not when your audience is online. An unknown `tz` returns `400 validation.tz_invalid`, an unknown account `404 account.not_found`, and an account without `analytics.read` `403 account.permission_missing`.
+
+## Read daily history
+
+The account, brand, and post history endpoints take the same query parameters and return the same shape.
 
 | Parameter | Description |
 |---|---|
 | `from` | First day, `YYYY-MM-DD`, inclusive. Default: 29 days before `to`, so the default window is 30 days |
 | `to` | Last day, `YYYY-MM-DD`, inclusive. Default: today (UTC) |
-| `metrics` | Comma-separated metric names. Default: every stored metric |
-| `page_id` | Account endpoint only. Narrows the result to one Facebook Page of the account |
+| `metric` | One metric name. Repeat it for several: `metric=instagram_reach&metric=instagram_views`. Default: every metric with data |
+| `metrics` | The same filter as a comma-separated list. Names from both parameters are combined |
+| `dimension` | Returns only this value of the breakdown metrics, such as `FR` for an audience by country. Metrics without a breakdown are left out when it is set |
+| `page_id` | Account endpoint only. Narrows the result to one Page of the account |
+
+This request reads an Instagram account's reach and its followers by country:
 
 ```bash
-curl "https://api.social-api.ai/v1/posts/7c9e6679-7425-40de-944b-e07fc1f90ae7/analytics?from=2026-10-01&to=2026-10-03" \
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/analytics?from=2026-12-01&to=2026-12-03&metric=instagram_reach&metric=instagram_follower_demographics_country" \
   -H "Authorization: Bearer $SOCAPI_KEY"
 ```
 
@@ -149,72 +203,174 @@ Response (HTTP 200):
 ```json
 {
   "data": {
-    "from": "2026-10-01",
-    "to": "2026-10-03",
+    "from": "2026-12-01",
+    "to": "2026-12-03",
     "series": [
       {
-        "metric": "post_likes",
+        "metric": "instagram_follower_demographics_country",
         "kind": "gauge",
         "source": "sampled",
         "day_tz": "UTC",
+        "partition": true,
         "points": [
-          { "day": "2026-10-01", "value": 40, "subjects_counted": 2 },
-          { "day": "2026-10-02", "value": 52, "change": 12, "days_spanned": 1, "subjects_counted": 2 },
-          { "day": "2026-10-03", "value": 61, "change": 9, "days_spanned": 1, "subjects_counted": 2 }
+          { "day": "2026-12-02", "value": 12100, "subjects_counted": 1 },
+          { "day": "2026-12-02", "dimension": "FR", "value": 8400, "subjects_counted": 1 },
+          { "day": "2026-12-02", "dimension": "US", "value": 3700, "subjects_counted": 1 }
+        ]
+      },
+      {
+        "metric": "instagram_reach",
+        "kind": "flow",
+        "source": "reported",
+        "day_tz": "America/Los_Angeles",
+        "points": [
+          { "day": "2026-12-01", "value": 1840, "subjects_counted": 1 },
+          { "day": "2026-12-02", "value": 2215, "subjects_counted": 1 },
+          { "day": "2026-12-03", "value": 1976, "subjects_counted": 1 }
         ]
       }
-    ]
+    ],
+    "coverage": { "subjects_total": 1, "subjects_counted": 1, "days_total": 3, "days_counted": 3 }
   }
 }
 ```
 
 | Field | Description |
 |---|---|
-| `from`, `to` | The range SocialAPI used, including the defaults |
+| `from`, `to` | The range SocialAPI used, including the defaults and your plan's history depth |
 | `series[].metric` | The metric name |
 | `series[].kind` | `gauge` is a level you diff for growth. `flow` is a per-day count you sum for a period total |
-| `series[].source` | `reported` (the platform attributes the value to that day), `sampled` (SocialAPI read the value on that day), `owned` (SocialAPI counted its own actions), or `mixed` (a sum combines more than one) |
-| `series[].day_tz` | The time zone the days were cut on, or `mixed` |
+| `series[].source` | `reported` (the platform's own figure for that day), `sampled` (the total as it stood that day), `owned` (counted by SocialAPI), or `mixed` (a sum combines more than one) |
+| `series[].day_tz` | The time zone the days were cut on, `unknown` when the platform does not say (Google Business Profile), or `mixed` |
+| `series[].partition` | Breakdown metrics only. `true`: the values split one whole, so you can add them up. `false`: never add them up. See [Breakdowns](#breakdowns) |
 | `points[].day` | The day, oldest first |
-| `points[].value` | The figure for the day |
+| `points[].dimension` | Breakdown metrics only. The value this point counts, such as `FR`, `25-34`, or `love` |
+| `points[].value` | The figure for the day, a whole number. See [Units](#units) |
 | `points[].change` | The difference from the previous point. Present on a `gauge` only, and absent on the first point |
 | `points[].days_spanned` | How many days `change` covers. Larger than 1 when a day is missing. Divide `change` by it before you chart growth |
 | `points[].subjects_counted` | How many accounts, Pages, or post targets the value sums. At least 1 |
+| `coverage` | How much of the range has data. See [Coverage](#coverage) |
 
-Read `subjects_counted` before you chart a sum. A day on which fewer subjects reported adds up lower, and without the count a gap looks like a decline.
+A range longer than 400 days returns `400 validation.range_too_wide`. A `from` or `to` that is not `YYYY-MM-DD` returns `400 validation.from_invalid` or `400 validation.to_invalid`, and `to` before `from` returns `400 validation.range_inverted`. An unknown metric name returns no series for it. A range with no data returns `"series": []`.
 
-A range longer than 400 days returns `400 validation.range_too_wide`. A `from` or `to` that is not `YYYY-MM-DD` returns `400 validation.from_invalid` or `400 validation.to_invalid`, and `to` before `from` returns `400 validation.range_inverted`. A `metrics` name SocialAPI does not store returns no series for it. A range with no stored points returns `"series": []`.
+### Coverage
 
-### What SocialAPI stores
+`coverage` says how much of the requested range has data, so you can tell a gap from a drop.
 
-| Metric | Kind | Source | Endpoints | Meaning |
-|---|---|---|---|---|
-| `post_likes`, `post_comments`, `post_shares` | `gauge` | `sampled` | Post | The post's lifetime like, comment, and share counts, as read on that day. Days are UTC. The last reading of a day is kept |
-| `replies_sent` | `flow` | `owned` | Account, brand | Public replies to comments that SocialAPI sent for the account |
-| `mentions_answered` | `flow` | `owned` | Account, brand | Public replies to mentions |
-| `private_replies_sent` | `flow` | `owned` | Account, brand | Private replies to commenters |
-| `dms_sent` | `flow` | `owned` | Account, brand | DMs |
-| `reviews_answered` | `flow` | `owned` | Account, brand | Replies to reviews |
-| `replies_failed` | `flow` | `owned` | Account, brand | Replies, private replies, DMs, review replies, and mention replies that failed |
-| `comments_moderated` | `flow` | `owned` | Account, brand | Comments you hid, showed again, deleted, liked, or unliked |
-| `followers_count` | `gauge` | `sampled` | Account, brand | Followers of a TikTok, Bluesky, or Zalo account |
-| `instagram_followers_count` | `gauge` | `sampled` | Account, brand | Followers of an Instagram account |
-| `threads_followers_count` | `gauge` | `sampled` | Account, brand | Followers of a Threads account |
-| `linkedin_follower_count` | `gauge` | `sampled` | Account, brand | Followers of a LinkedIn Page or member profile |
-| `subscriber_count` | `gauge` | `sampled` | Account, brand | Subscribers of a YouTube channel |
-| `page_follows` | `gauge` | `sampled` | Account, brand | Followers of a Facebook Page. An account with several Pages returns their sum, or one Page with `page_id` |
-| `following_count` | `gauge` | `sampled` | Account, brand | Accounts that an Instagram, TikTok, or Bluesky account follows |
+| Field | Description |
+|---|---|
+| `subjects_total` | How many accounts, Pages, or post targets the response covers |
+| `subjects_counted` | How many of them have at least one point in the range |
+| `days_total` | How many days the range spans |
+| `days_counted` | How many of those days have at least one point |
+| `history_cut_before` | Present when your plan's [history depth](#history-depth) moved the start of the range. It is the first day served |
 
-- **Post history:** SocialAPI adds a point each time it syncs the post's account: when you connect it, and when you call `POST /v1/accounts/{account_id}/sync`. An account without `analytics.read` adds no points. On every platform except X, LinkedIn member profiles, WhatsApp, and Pinterest, post history also gains points without a sync call. History starts when SocialAPI first tracks the post, so a post that was published long ago has no earlier points. A post with 2 or more targets returns one series per metric, summed across its targets. Pinterest posts are not synced, so they have no history.
-- **Action counts:** SocialAPI counts the replies, DMs, and moderation actions you send through the API, MCP tools, and Automations, per account and per day (UTC). Today's count can be up to 24 hours behind. An account without `analytics.read` is not counted.
-- **Follower history:** SocialAPI keeps one point per day (UTC) for each connected account's follower count, with no request from you. An account without `analytics.read` adds no points. History starts on the first day SocialAPI tracks the account, so earlier days have no points. A day without a reading has no point, and `days_spanned` on the next point says how many days its `change` covers. A YouTube channel that hides its subscriber count has no `subscriber_count` points. A Threads account connected before 2026-10-17 has no follower points until you reconnect it. X, Pinterest, Google Business Profile, WhatsApp, and Telegram accounts have no follower history.
-- **Follower metric names:** each platform's follower count keeps its own metric name, so a brand with accounts on several platforms returns one follower series per name. Add the latest `value` of each series for a brand-wide total. `following_count` is the same name on every platform that has it.
-- **Reach and views:** reach and view history from the platforms is not stored. Read current figures from the platform insight endpoints below.
+`coverage` follows your filters: with `metric=instagram_reach`, it counts the days that have reach. A metric with no series, or a `days_counted` below `days_total`, has one of these causes:
 
-### Account, brand, and post history
+- **A missing permission on the platform.** See [Insights that need a permission](#insights-that-need-a-permission).
+- **Figures the platform has not published yet.** Platforms publish a day's insights 1 to 6 days late, so the last days of a range fill in later.
+- **A day before the account's first point.** Follower counts start when you connect the account. Daily insights can go back further: see [Metrics](#metrics).
+
+Also read `subjects_counted` on each point before you chart a sum. A day on which fewer accounts have a figure adds up lower, which is a gap and not a decline.
+
+### Breakdowns
+
+A breakdown metric splits a figure by one property: country, city, age, gender, reaction type. Each point carries its value in `dimension`, and `partition` says how to read the series:
+
+- **`partition: true`:** the values split one whole. Each day also has one point without a `dimension`, which is their total. Platforms list their top countries, cities, or industries only, so the total can be lower than the follower count.
+- **`partition: false`:** the values are shares, or count the same people more than once. Read each value on its own.
+
+Audience breakdowns have one reading per week. To chart one value, filter on it:
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/analytics?metric=instagram_follower_demographics_country&dimension=FR" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+### Units
+
+Every value is a whole number:
+
+| Figure | Unit | Example |
+|---|---|---|
+| Counts | As the platform gives them | `12430` followers |
+| Percentages, shares, and ratios | Hundredths of a percent | `7554` is 75.54%, and a ratio of 1.2 is `12000` |
+| Watch times on Facebook, Instagram, and TikTok | Milliseconds | `4118` is 4.118 seconds |
+| `youtube_estimated_minutes_watched` | Minutes | `320` |
+| `youtube_average_view_duration`, `first_response_median_seconds` | Seconds | `95` |
+
+An average or a median describes 1 account or 1 post. Read it where `subjects_counted` is 1.
+
+## Metrics
+
+Each platform's metrics keep the platform's own names, with a prefix such as `instagram_` where the name alone would be ambiguous. The full list for a platform is on its page:
+
+| Platform | Followers | Daily insights | Demographics | Post insights | Earliest day |
+|---|---|---|---|---|---|
+| [Instagram](/platforms/instagram#daily-insights) | `instagram_followers_count`, `following_count` | Reach, views, interactions, accounts engaged, net follows, profile link taps | Followers by country, city, age, gender | Views, reach, interactions, saves, follows, profile visits, Reel watch time, story insights | 90 days before you connect the account |
+| [Facebook](/platforms/facebook#daily-insights) | `page_follows` | Views, unique viewers, engagements, video views, new follows and unfollows | Followers by country and city | Views, unique viewers, clicks, reactions by type, Reel and video watch time | 2 years back |
+| [Threads](/platforms/threads#daily-insights) | `threads_followers_count` | Views, likes, replies, reposts, quotes, clicks | Followers by country, city, age, gender | Views, likes, replies, reposts, quotes, shares | 2024-04-13 |
+| [LinkedIn](/platforms/linkedin#daily-insights) | `linkedin_follower_count` | Page views, unique visitors, organic and paid follower gains (company Page) | Followers by country, metro area, seniority, industry, function (company Page) | Impressions, members reached, clicks, reactions by type | 12 months back |
+| [YouTube](/platforms/youtube#daily-insights) | `subscriber_count` | Views, minutes watched, average view duration and percentage | Viewers by age and gender, views by country | Views and watch time per day, audience retention | 2 years back |
+| [TikTok](/platforms/tiktok#daily-insights) | `followers_count`, `following_count` | Video views, profile views, engaged audience, new and lost followers, link and contact clicks | Audience by age, gender, country, city, and active hours | Views, reach, favorites, watch time | 60 days back |
+| [Google Business Profile](/platforms/google#daily-history) | None | Impressions, calls, website clicks, direction requests, bookings, orders | None | None | As far back as Google serves, about 18 months |
+| Bluesky | `followers_count`, `following_count` | None | None | None | The day you connect the account |
+| Zalo | `followers_count` | None | None | None | The day you connect the account |
+
+"Earliest day" is for daily insights, and your plan's [history depth](#history-depth) applies on top of it. Follower counts and demographics start when you connect the account. X, Pinterest, WhatsApp, and Telegram accounts have no follower or insight history.
+
+A brand with accounts on several platforms returns one follower series per metric name. Add the latest `value` of each series for a brand-wide total.
+
+### Post history
+
+`GET /v1/posts/{post_id}/analytics` follows a post for its first 30 days after publishing, one point per day. After that, its last point is its final figure. A post that was older than that when you connected the account can have no points.
+
+- **On every platform with post history:** `post_likes`, `post_comments`, and `post_shares`, the post's running totals. A count the platform does not publish is `0`.
+- **On platforms with post insights:** the platform's own metrics, such as `instagram_post_reach`, `post_media_view`, `threads_post_views`, `linkedin_post_impression_count`, or `tiktok_post_video_views`. They are running totals too: `change` is what the last day added.
+- **On YouTube:** `youtube_views` and `youtube_estimated_minutes_watched` are counts per day, so sum them.
+- **On X:** off until you turn it on for the account, because X bills post reads to your own X app. See [Turn on post history for X](/platforms/twitter#turn-on-post-history).
+- **On a LinkedIn member profile:** the `linkedin_post_*` metrics only.
+- **On Pinterest and Google Business Profile:** posts have no history.
+
+A post with 2 or more targets returns one series per metric, summed across its targets.
+
+### Inbox metrics
+
+| Metric | Kind | Endpoints | Meaning |
+|---|---|---|---|
+| `inbound_messages` | `flow` | Account, brand | DMs the account received that day |
+| `inbound_comments` | `flow` | Account, brand | Comments other people left that day |
+| `first_response_median_seconds` | `gauge` | Account, or a brand where 1 account has it | The median time from a person's first unanswered message or comment to your reply, over the replies sent that day. A conversation you have not answered, a failed send, and a private reply to a comment do not count |
+| `replies_sent` | `flow` | Account, brand | Public replies to comments sent through SocialAPI |
+| `mentions_answered` | `flow` | Account, brand | Public replies to mentions |
+| `private_replies_sent` | `flow` | Account, brand | Private replies to commenters |
+| `dms_sent` | `flow` | Account, brand | DMs |
+| `reviews_answered` | `flow` | Account, brand | Replies to reviews |
+| `replies_failed` | `flow` | Account, brand | Replies, private replies, DMs, review replies, and mention replies that failed |
+| `comments_moderated` | `flow` | Account, brand | Comments you hid, showed again, deleted, liked, or unliked |
+
+Days are UTC. Today's figures can be up to 24 hours behind. The counts of what you send cover the API, the MCP tools, and Automations. The inbound counts are complete on platforms that send comment and DM events: see [Webhook events](/guides/webhook-events). On the other platforms, such as YouTube and X, they cover the comments and DMs that your [inbox](/guides/inbox) calls return. A median cannot be added up, so a brand with 2 or more accounts that have `first_response_median_seconds` leaves it out: read it per account.
+
+### Insights that need a permission
+
+Every metric needs `analytics.read` on the account. Some also need a permission the person grants on the platform's consent screen. Without it, the other metrics keep working and these have no series. Reconnect the account and accept the permission to add them: see [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
+
+| Platform | Platform permission | What needs it |
+|---|---|---|
+| Instagram | `instagram_business_manage_insights`, or `instagram_manage_insights` on Facebook Login | Everything except `instagram_followers_count`, `following_count`, and the `post_*` counts |
+| Facebook | `read_insights`, and the Analyze task on the Page for the person who connected it | Everything except `page_follows` and the `post_*` counts |
+| Facebook | `pages_manage_engagement` | Reel and video insights |
+| Threads | `threads_manage_insights` | Every Threads metric |
+| LinkedIn | Company Page: `rw_organization_admin`, and the person who connected it must be an admin of the Page. Member profile: `r_member_postAnalytics` | Page views, follower gains, demographics, and post insights |
+| LinkedIn | `r_organization_social_feed` | Reactions by type on company Page posts |
+| YouTube | `yt-analytics.readonly` | Everything except `subscriber_count` and the `post_*` counts |
+| TikTok | `user.insights` | Daily insights and audience breakdowns |
+| TikTok | `video.list`, and `video.insights` for watch times | Post insights |
+
+### Account, brand, and post reads
 
 - **Account:** `GET /v1/accounts/{account_id}/analytics` returns the account's series and, for an account with Pages, the series of its Pages summed. Add `page_id` for one Page. An unknown account returns `404 account.not_found`, an unknown Page returns `404 resource.not_found`, and an account without `analytics.read` returns `403 account.permission_missing`.
-- **Brand:** `GET /v1/brands/{brand_id}/analytics` sums every account and Page in the brand per metric and day. The sum includes accounts you disconnected, so history does not disappear when an account disconnects. An account without `analytics.read` is left out of the sum. A brand-restricted key reads only its own brands. An unknown brand returns `404 resource.not_found`. `day_tz` is `mixed` when platforms cut days differently.
+- **Brand:** `GET /v1/brands/{brand_id}/analytics` sums every account and Page in the brand per metric and day. The sum includes accounts you disconnected, so history does not disappear when an account disconnects. An account without `analytics.read` is left out of the sum. A breakdown with `partition: false` is returned only when 1 account or Page of the brand has it. A brand-restricted key reads only its own brands. An unknown brand returns `404 resource.not_found`. `day_tz` is `mixed` when platforms cut days differently.
 - **Post:** `GET /v1/posts/{post_id}/analytics` takes the SocialAPI post ID (a UUID), not the platform's post ID. A post that does not exist, or one your key cannot see, returns `404 resource.not_found`. A target whose account lacks `analytics.read` is left out of the total, and a post with no target left returns `403 account.permission_missing`.
 
 ## Read live post metrics
@@ -262,7 +418,7 @@ Response (HTTP 200):
 }
 ```
 
-Each published target has `metrics` or, when its platform cannot report them, an `error`. The HTTP status stays 200 whatever the targets return. A target whose `status` is not `published` does not appear. The figures are written to the post, so `GET /v1/posts/{post_id}` shows the latest values and `metrics_synced_at`.
+Each published target has `metrics` or, when its platform cannot report them, an `error`. The HTTP status stays 200 whatever the targets return. A target whose `status` is not `published` does not appear. `GET /v1/posts/{post_id}` then returns the same values, with their `metrics_synced_at`.
 
 | Platform | Figures |
 |---|---|
@@ -274,7 +430,7 @@ Each published target has `metrics` or, when its platform cannot report them, an
 | X / Twitter | `likes`, `comments` (replies) |
 | Bluesky | `likes`, `comments` (replies), `shares` (reposts) |
 | Zalo | `shares`, `views`, `extra.views` |
-| LinkedIn | Not available: the target returns `501 resource.not_supported`. Account-level figures are in [LinkedIn insights](/platforms/linkedin#insights) |
+| LinkedIn | Not available: the target returns `501 resource.not_supported`. Read impressions, clicks, and reactions from [post history](#post-history), and current per-post counts from [LinkedIn insights](/platforms/linkedin#insights) |
 | Pinterest | Not available: the target returns `501 resource.not_supported` |
 | Google Business Profile | Local posts report no engagement counts, so every count is `0`. Use [performance metrics](/platforms/google#performance-metrics) |
 
@@ -364,7 +520,7 @@ TikTok and YouTube also have their own sync routes. See [TikTok](/platforms/tikt
 
 ## Platform insights
 
-These endpoints return live figures from one platform:
+These endpoints return live figures from one platform. For the same figures day by day, read [daily history](#read-daily-history).
 
 | Platform | What you get |
 |---|---|
@@ -382,11 +538,11 @@ These endpoints return live figures from one platform:
 | Scope | Grants |
 |---|---|
 | `accounts:read` | `GET /v1/accounts/{account_id}/analytics` and `GET /v1/brands/{brand_id}/analytics`, the platform account summaries, LinkedIn insights, Threads insights, and Threads profile lookups |
-| `posts:read` | `GET /v1/analytics/overview`, `GET /v1/posts/{post_id}/analytics`, `GET /v1/posts/{post_id}/metrics`, and `GET /v1/posts/metrics` |
-| `accounts:manage` | `POST /v1/accounts/{account_id}/sync` |
+| `posts:read` | `GET /v1/analytics/overview`, `GET /v1/accounts/{account_id}/analytics/best-times`, `GET /v1/posts/{post_id}/analytics`, `GET /v1/posts/{post_id}/metrics`, and `GET /v1/posts/metrics` |
+| `accounts:manage` | `POST /v1/accounts/{account_id}/sync`, and turning post history on for an X account with `PATCH /v1/accounts/{account_id}` |
 | `analytics:read` | The events log and exports, not history. Refused to brand-restricted keys |
 
-A brand-restricted key can read the overview and history for its own brands only. See [Scoped API keys](/guides/scoped-keys).
+A brand-restricted key can read the overview, history, and best times for its own brands only. See [Scoped API keys](/guides/scoped-keys).
 
 ## Exports
 
@@ -397,19 +553,20 @@ Analytics exports build a report of an account's videos and their metrics. Expor
 | Tool | What it does |
 |---|---|
 | `social_api_get_analytics_overview` | Summarises how the posts published in a range performed |
-| `social_api_get_account_analytics` | Reads an account's daily history |
+| `social_api_get_account_analytics` | Reads an account's daily history: followers, insights, demographics, and inbox metrics |
+| `social_api_get_account_best_times` | Finds the weekdays and hours an account's posts did best in |
 | `social_api_get_brand_analytics` | Reads a brand's daily history |
 | `social_api_get_post_analytics` | Reads a post's daily history |
 | `social_api_get_post_metrics` | Reads a post's live figures |
 | `social_api_get_posts_metrics` | Reads the live figures of up to 20 posts in one call |
 
-`POST /v1/accounts/{account_id}/sync` has no tool. See [MCP tools](/integrations/tools).
+The 3 history tools take `metrics` as a list and an optional `dimension`. `POST /v1/accounts/{account_id}/sync` has no tool. See [MCP tools](/integrations/tools).
 
 ## Related
 
 - [Track post delivery](/guides/delivery): post and target fields, including `metrics`
 - [Publish a post](/guides/publishing): create the posts you measure
-- [Plans and usage](/guides/plans): export allowances
+- [Plans and usage](/guides/plans): history depth and export allowances
 - [Account permissions](/guides/permissions): the `analytics.read` and `posts.read` permissions
 - [Scoped API keys](/guides/scoped-keys): scopes for analytics
 - [Errors](/guides/errors): every analytics error code

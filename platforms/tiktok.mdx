@@ -33,6 +33,7 @@ Each row that is not Yes states what the call returns. This table is for the def
 | Live post metrics | Yes | `GET /v1/posts/{post_id}/metrics`, for the account's 20 most recent posts. See [Sync videos](#sync-videos) |
 | Creator info | Yes | Whether the account can post, its longest video, and its interaction locks. See [Creator info](#creator-info) |
 | Account summary | Yes | Profile and counts. See [Account summary](#account-summary) |
+| Analytics | Yes | Followers, account insights, and audience breakdowns day by day, and video insights with reach and watch time. See [Daily insights](#daily-insights) |
 | Comments, replies, and comments on a post | Yes | See [TikTok comments](/platforms/tiktok/comments) |
 | Hide and unhide a comment | Conditional | Comments written by other people only. TikTok refuses to hide the connected account's own comment, with a `platform.tiktok.*` error |
 | Delete a comment | Conditional | Comments written by the connected account only. TikTok refuses to delete another person's comment, with a `platform.tiktok.*` error |
@@ -117,6 +118,7 @@ The response has the same shape as in [Connect an account](#connect-an-account),
 | List posts | Yes. Videos, with likes, comments, shares, and views |
 | Creator info | Yes. `privacy_level_options` lists every level TikTok allows for the account |
 | Account summary | Yes |
+| Analytics | Partial. `followers_count` and `following_count` day by day, and `post_likes`, `post_comments`, and `post_shares` per post. No other [daily insights](#daily-insights) |
 | Analytics export | Yes, including `include_transcript` and `include_vision` |
 | Comments, `comment.received`, and mentions | No. `GET /v1/inbox/comments` lists the posts with their comment counts. Every other comment call and every mention call returns `501 resource.not_supported`, and no `comment.received` event is sent |
 
@@ -197,6 +199,28 @@ Response (HTTP 200):
 
 When the account's authorization lacks a scope for these fields, TikTok refuses the call and SocialAPI returns `403` with the TikTok code in `platform.tiktok.<code>` (`40001`, `40118`, or `40125`). Reconnect the account to grant the scope.
 
+## Daily insights
+
+`GET /v1/accounts/{account_id}/analytics` returns the account's insights day by day, under TikTok's own metric names with a `tiktok_` prefix. Filters, units, and response fields are in [Read daily history](/guides/analytics#read-daily-history). This section is for the default connection: a [creator connection](#creator-connection) has the follower and following counts only.
+
+| Metric | Kind | Meaning |
+|---|---|---|
+| `followers_count`, `following_count` | `gauge` | Followers, and accounts the account follows |
+| `tiktok_likes_count`, `tiktok_video_count` | `gauge` | Likes on all of the account's videos, and public videos |
+| `tiktok_video_views`, `tiktok_unique_video_views`, `tiktok_profile_views` | `flow` | Video views, people who viewed a video, and profile views |
+| `tiktok_likes`, `tiktok_comments`, `tiktok_shares` | `flow` | Interactions by kind |
+| `tiktok_engaged_audience` | `flow` | People who interacted with the account's videos |
+| `tiktok_daily_new_followers`, `tiktok_daily_lost_followers` | `flow` | Followers gained and lost |
+| `tiktok_bio_link_clicks`, `tiktok_phone_number_clicks`, `tiktok_email_clicks`, `tiktok_address_clicks`, `tiktok_app_download_clicks`, `tiktok_lead_submissions` | `flow` | Clicks on the profile's links and contact buttons, and lead forms sent |
+| `tiktok_audience_ages`, `tiktok_audience_genders`, `tiktok_audience_countries`, `tiktok_audience_cities` | `gauge` | Share of the audience by value, in hundredths of a percent: `7554` is 75.54%. 1 reading per week. The `dimension` is the age range, gender, country, or city |
+| `tiktok_audience_activity` | `flow` | Followers active in each hour of a day, 1 reading per week. The `dimension` is the hour, in UTC. A follower active in several hours counts in each, so never add the hours up. For accounts with at least 100 followers |
+
+`GET /v1/posts/{post_id}/analytics` follows a video or photo post for its first 30 days with running totals: `post_likes`, `post_comments`, `post_shares`, `tiktok_post_video_views`, `tiktok_post_reach`, `tiktok_post_likes`, `tiktok_post_comments`, `tiktok_post_shares`, `tiktok_post_favorites`, `tiktok_post_total_time_watched`, and `tiktok_post_average_time_watched`. The 2 watch times are in milliseconds.
+
+- **Days:** TikTok cuts its days in UTC and publishes a day 24 to 48 hours late.
+- **How far back:** TikTok serves 60 days of account insights, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
+- **Permissions:** account insights and audience breakdowns need the `user.insights` scope, video insights need `video.list`, and the 2 watch times also need `video.insights`. An account connected without one of them has no series for its metrics, and the others keep working: reconnect the account to add it.
+
 ## Sync videos
 
 `GET /v1/posts?platform=tiktok&account_ids={account_id}` lists the account's TikTok posts: public videos and photo posts, including posts published outside SocialAPI. Each target carries `permalink`, `media_type` (`VIDEO` or `PHOTO`), and `metrics`.
@@ -223,7 +247,7 @@ The two endpoints that return counts use different keys for the view count:
 | `GET /v1/posts` and `GET /v1/posts/{post_id}` | `metrics.likes`, `metrics.comments`, `metrics.shares`. `metrics.saves` is always `0` | `metrics.extra.view_count`. Absent while the count is `0` |
 | `GET /v1/posts/{post_id}/metrics` | The same three keys, with `metrics.saves` always `0` | `metrics.views` and `metrics.extra.views`, with the same value. Absent while the count is `0` |
 
-TikTok updates likes, comments, shares, and views with a delay of 24 to 48 hours. The counts are TikTok's latest published figures, so a new post shows `0` until TikTok publishes them. Reach, saves, and watch time are not available. `GET /v1/posts/{post_id}/metrics` covers the account's 20 most recent posts. For an older post, the target returns `404 resource.not_found`. Examples are in [TikTok publishing](/platforms/tiktok/publishing#6-retrieve-posts).
+TikTok updates likes, comments, shares, and views with a delay of 24 to 48 hours. The counts are TikTok's latest published figures, so a new post shows `0` until TikTok publishes them. Reach, favorites, and watch time are in [daily insights](#daily-insights). `GET /v1/posts/{post_id}/metrics` covers the account's 20 most recent posts. For an older post, the target returns `404 resource.not_found`. Examples are in [TikTok publishing](/platforms/tiktok/publishing#6-retrieve-posts).
 
 ## Comments
 
@@ -276,9 +300,9 @@ SocialAPI's TikTok app asks the person for these scopes on TikTok's consent scre
 | `user.info.profile` | Bio, profile link, and verification |
 | `user.info.stats` | Follower, following, likes, and video counts |
 | `user.account.type` | Whether the account is a TikTok Business Account |
-| `user.insights` | TikTok's daily account insights. No SocialAPI endpoint returns them |
-| `video.list` | List the account's posts and their counts |
-| `video.insights` | TikTok's per-post insights, such as watch time. No SocialAPI endpoint returns them |
+| `user.insights` | Account insights and audience breakdowns: see [Daily insights](#daily-insights) |
+| `video.list` | List the account's posts, their counts, and their insights |
+| `video.insights` | Watch times per post: see [Daily insights](#daily-insights) |
 | `video.publish` | Publish videos and photo carousels as the account |
 | `video.upload` | Send a post to the account's TikTok drafts |
 | `comment.list` | Read comments and replies, and receive `comment.received` |
