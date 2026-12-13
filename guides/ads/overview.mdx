@@ -18,7 +18,7 @@ The Ads API manages paid ads on [Meta Ads](/platforms/meta-ads), [Google Ads](/p
 |---|---|
 | Ad account | The account on the ads platform that owns the campaigns and pays for them. One connected account in SocialAPI is one ad account |
 | Campaign | The top level of an ad structure. It holds the objective, such as traffic or leads, and can hold a budget and a schedule |
-| Ad set | A group of ads inside one campaign. It holds the targeting and, on Meta and TikTok, its own budget, schedule, and bid. Google and TikTok call it an ad group |
+| Ad set | A group of ads inside one campaign. It holds the targeting and a bid and, on Meta and TikTok, its own budget and schedule. Google and TikTok call it an ad group |
 | Ad | What people see. It belongs to one ad set and shows one creative |
 | Creative | The content of an ad: text, link, call to action, and media |
 | Boost | An ad made from a post that is already published. One request creates its campaign, ad set, and ad |
@@ -109,8 +109,7 @@ This example uses a Meta ad account. The steps are the same on Google Ads and Ti
       -H "Content-Type: application/json" \
       -d '{
         "name": "Spring menu",
-        "objective": "OUTCOME_TRAFFIC",
-        "daily_budget": "25.00"
+        "objective": "OUTCOME_TRAFFIC"
       }'
     ```
 
@@ -123,12 +122,13 @@ This example uses a Meta ad account. The steps are the same on Google Ads and Ti
       "objective": "OUTCOME_TRAFFIC",
       "status": "paused",
       "platform_status": "PAUSED",
-      "daily_budget": "25.00",
       "created_at": "2026-12-12T09:30:00Z",
       "updated_at": "2026-12-12T09:30:00Z",
       "raw": { "id": "120210000000000001" }
     }
     ```
+
+    This campaign has no budget, because the next step sets one on the ad set. On Google Ads, the campaign needs the budget: see [Create a campaign](/guides/ads/campaigns#create-a-campaign).
 
     The campaign is paused because the request has no `status`. Nothing is spent until you set the campaign, an ad set, and an ad to `active`.
   </Step>
@@ -142,7 +142,7 @@ This example uses a Meta ad account. The steps are the same on Google Ads and Ti
 Ad accounts connect through the same flow as every other platform that uses a consent screen: see [Connect accounts](/guides/connect-accounts). These rules are specific to ad accounts:
 
 - **One connection is one ad account.** A login that reaches a single ad account connects it at once. A login that reaches more returns to your `redirect_uri` with `status=selection_required` and a `connection_id`.
-- **You choose exactly one.** Read the candidates with `GET /v1/accounts/pending/{connection_id}`, then send the chosen ID to `POST /v1/accounts/pending/{connection_id}/select`:
+- **You choose exactly one.** Read the candidates with `GET /v1/accounts/pending/{connection_id}`, then send the `platform_account_id` of the one you choose to `POST /v1/accounts/pending/{connection_id}/select`:
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/accounts/pending/pc_4a8f2c1e9b3d7f06a5c2e8b4d1f3a7e2/select \
@@ -163,7 +163,7 @@ Response (HTTP 201):
 }
 ```
 
-- **A brand holds one ad account per ads platform.** To connect a second Meta ad account, start a new connection with another `brand_id`. A brand can hold a Meta, a Google, and a TikTok ad account at the same time.
+- **A brand holds one ad account per ads platform.** Choosing a different ad account for a brand that already has one returns `409 account.already_linked`. To connect a second Meta ad account, start a new connection with another `brand_id`. A brand can hold a Meta, a Google, and a TikTok ad account at the same time.
 - **The social account is a separate connection.** A connected Facebook Page or TikTok account gives no access to ads, and a connected ad account gives no access to posts or messages.
 
 The [selection rules](/guides/connect-accounts#selection-rules) on expiry and errors apply.
@@ -209,6 +209,7 @@ Ads errors use the standard [error format](/guides/errors). Every code below app
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 401 | `platform.{platform}.auth` | The platform ended the authorization. [Reconnect the account](/guides/connect-accounts#reconnect-an-account) |
+| 400 | `validation.body_invalid` | The body is not valid JSON, or a field has the wrong type, such as an amount sent as a number instead of a string |
 | 403 | `account.permission_missing` | The connected account lacks the permission in `meta.permission`: `ads.read` or `ads.write` |
 | 403 | `billing.platform_not_available` | Your SocialAPI account has no beta access to this ads platform |
 | 403 | `account.reconnection_required` | The account's `status` is `token_expired`. Reconnect it |

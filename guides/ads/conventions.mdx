@@ -48,7 +48,7 @@ Response (HTTP 200), with `raw` trimmed:
 
 An amount is a string that holds a decimal number in the ad account's currency: `"12.50"` is 12 dollars and 50 cents on a USD account, and `"1500"` is 1,500 yen on a JPY account.
 
-- An amount you send has 1 to 12 digits, then optionally a point and 1 to 6 decimals. Any other form, such as `"$12.50"` or `"1,500"`, returns `400 validation.money_invalid`.
+- An amount you send has 1 to 12 digits, then optionally a point and 1 to 6 decimals. Any other string, such as `"$12.50"` or `"1,500"`, returns `400 validation.money_invalid`. A JSON number without quotes returns `400 validation.body_invalid`.
 - Meta takes 2 decimals, or none for a currency without cents such as JPY. More returns `400 validation.money_precision`.
 - A campaign or an ad set takes `daily_budget` or `lifetime_budget`. Sending both returns `400 validation.budget_conflict`.
 - An unset budget is absent from the response.
@@ -61,7 +61,7 @@ An amount is a string that holds a decimal number in the ad account's currency: 
 |---|---|
 | `active` | Switched on. An ad delivers only when its ad set and its campaign are `active` too |
 | `paused` | Switched off. Nothing is delivered or spent |
-| `archived` | Put away. Meta only |
+| `archived` | Put away. Campaigns, ad sets, and ads have it on Meta only. A closed Google ad account has it too |
 | `deleted` | Deleted on the platform |
 
 - **Creating** takes `active` or `paused`. Without `status`, the object is created `paused`, so a new campaign spends nothing until you activate it.
@@ -78,7 +78,7 @@ curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J
   -d '{"status": "active"}'
 ```
 
-The response (HTTP 200) is the campaign with its new `status`. `PATCH` changes only the fields you send.
+The response (HTTP 200) is the campaign with its new `status`. `PATCH` changes only the fields you send. On Google Ads, the locations, keywords, and targeting you send are added to the existing ones: see [Google Ads ad sets](/platforms/google-ads#ad-sets).
 
 ## Review status
 
@@ -110,9 +110,9 @@ Platforms review ads before and during delivery. `review_status` reports the out
 
 ## IDs
 
-Campaign, ad set, ad, creative, audience, form, and lead IDs are the platform's own IDs, written as strings. Pass them back exactly as you received them. `account_id` in the path is the SocialAPI ID of the connected ad account, which starts with `acc_`.
+Campaign, ad set, ad, creative, audience, form, and lead IDs are the platform's own IDs, written as strings. Two kinds join 2 platform IDs: a Google ad ID is `<ad set id>~<ad id>`, and a TikTok lead ID is `<form id>_<lead id>`. Pass them back exactly as you received them. `account_id` in the path is the SocialAPI ID of the connected ad account, which starts with `acc_`.
 
-An ID that belongs to another ad account returns `404 resource.not_found`, the same as an ID that does not exist.
+An ID in the path that belongs to another ad account returns `404 resource.not_found`, the same as an ID that does not exist.
 
 ## Dates and times
 
@@ -122,7 +122,7 @@ An ID that belongs to another ad account returns `404 resource.not_found`, the s
 
 ## Pages of results
 
-Lists take `limit` and `cursor`, and return `data` and `pagination`. This list of campaigns is trimmed to a few fields:
+Lists take `limit` and `cursor`, and return `data` and `pagination`. This list of campaigns is trimmed to 4 fields:
 
 ```json
 {

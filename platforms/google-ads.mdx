@@ -61,7 +61,7 @@ Open `auth_url` from the response. On Google's screen, the person keeps every ch
 
 - The choice lists enabled accounts, including those under a manager account. The manager accounts themselves are left out because they hold no campaigns.
 - `platform_account_id` is the 10-digit customer ID without dashes, such as `1234567890`. The account's `username` shows it as `123-456-7890`.
-- A login that reaches no enabled account returns `400 validation.no_ad_accounts`.
+- A login that reaches no enabled account ends with `status=error` and `error=validation.no_ad_accounts` on your `redirect_uri`.
 
 <Warning>
   Disconnecting a Google Ads account withdraws the access that its Google login gave to SocialAPI. Other Google Ads accounts connected with the same login then need to be [reconnected](/guides/connect-accounts#reconnect-an-account).
@@ -112,6 +112,8 @@ An ad set is a Google ad group. `bid_amount` is the cost-per-click bid. This bod
 
 - `targeting` takes `keywords`, `interests`, and `topics`. Keywords in `targeting` are broad match. For another match type, use `options.keywords`.
 - A budget, a schedule, `optimization_goal`, `billing_event`, or another targeting field returns `400 validation.field_invalid`. Set the budget, the schedule, and the locations on the campaign.
+- On `PATCH`, the `targeting`, `options.keywords`, and `options.negative_keywords` you send are added to the ad set's existing ones. The same applies to `options.locations` and `options.negative_keywords` on a campaign. Remove one in Google Ads.
+- Responses carry no `targeting`. To read the keywords back, use [`POST /query`](/guides/ads/insights#run-a-google-ads-query).
 
 ## Ads
 
@@ -169,9 +171,9 @@ For any other report, send a query in the Google Ads Query Language to [`POST /q
 
 Google Ads audiences are customer lists (Customer Match). `options.membership_duration_days` sets how long a person stays on the list, from 1 to 540 days.
 
-A member needs an `email`, a `phone`, or all 4 of `first_name`, `last_name`, `country`, and `postal_code`. Others are skipped, and `received` counts the members that were sent.
+A member needs an `email`, a `phone`, or all 4 of `first_name`, `last_name`, `country`, and `postal_code`. Others are skipped, and `received` counts the members that SocialAPI sent to Google.
 
-Every audience request, including reading, needs the customer data permission that Google's screen asks for. Without it, the request returns `403 platform.google_ads.insufficient_scope`: reconnect the account and keep every checkbox ticked.
+Every audience request, including reading, needs an account connected with the `ads.write` permission, because Google's screen asks for access to customer data only then. Without that access, the request returns `403 platform.google_ads.insufficient_scope`: reconnect with `ads.write` and keep every checkbox ticked.
 
 ## Leads
 
@@ -207,7 +209,7 @@ An unknown key returns `400 validation.field_invalid`. These are the keys each o
 
 | Object | Key | Value |
 |---|---|---|
-| Campaign | `bidding_strategy` | `type`: `manual_cpc`, `maximize_conversions`, `maximize_conversion_value`, `target_cpa`, `target_roas`, or `maximize_clicks`. With it, `target_cpa` and `cpc_bid_ceiling` (decimal strings) or `target_roas` (a number) |
+| Campaign | `bidding_strategy` | `type`: `manual_cpc`, `maximize_conversions`, `maximize_conversion_value`, `target_cpa`, `target_roas`, or `maximize_clicks`. `target_cpa` (decimal string) applies to `target_cpa` and `maximize_conversions`, `target_roas` (number) to `target_roas` and `maximize_conversion_value`, and `cpc_bid_ceiling` (decimal string) to `maximize_clicks` |
 | Campaign | `bidding_strategy_id` | A shared bidding strategy |
 | Campaign | `network_settings` | Google's network settings object |
 | Campaign | `contains_eu_political_advertising` | `true` or `false`. On create only |
@@ -222,7 +224,7 @@ An unknown key returns `400 validation.field_invalid`. These are the keys each o
 | Ad | `path1`, `path2` | The path shown in a search ad |
 | Ad | `long_headline`, `business_name`, `call_to_action_text` | Display ads |
 | Ad | `square_marketing_images`, `logo_images`, `square_logo_images` | Display ads. Image IDs from `POST /media` |
-| Creative, media | `youtube_video_id` | A YouTube video's ID |
+| Creative | `youtube_video_id` | A YouTube video's ID |
 | Media | `name` | The asset's name |
 | Audience | `membership_duration_days` | 1 to 540 |
 | Conversion event | `gbraid`, `wbraid`, `lead_id` | Google's other click and lead IDs |
@@ -230,13 +232,13 @@ An unknown key returns `400 validation.field_invalid`. These are the keys each o
 
 ## Webhook events
 
-`ads.lead.created` needs a [webhook on each form](#get-lead-events-from-google). `ads.review_status.changed` covers ads, with nothing to set up. Both payloads are in [Ads webhooks](/guides/ads/webhooks).
+`ads.lead.created` needs a [webhook on each form](#get-lead-events-from-google). `ads.review_status.changed` covers ads, with nothing to set up on Google. Both payloads are in [Ads webhooks](/guides/ads/webhooks).
 
 ## Limits
 
 | Limit | Value |
 |---|---|
-| Image | 5 MB |
+| Image | 5 MB. A larger `file` returns `400 validation.field_invalid`, and a larger image at a `url` returns `400 validation.media_fetch_failed` |
 | Rows per page of `POST /query` | 10,000, set by Google |
 | Lead retention at Google | 60 days |
 | Customer list membership | 1 to 540 days |
@@ -252,9 +254,9 @@ The codes shared by every ads platform are on the [Ads API overview](/guides/ads
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 400 | `validation.platform_param` | Google refused a value. `meta.field` names the field, and `meta.platform_code` carries Google's code |
-| 400 | `validation.media_fetch_failed` | The image URL could not be read |
+| 400 | `validation.media_fetch_failed` | The image URL could not be read, or the image is over 5 MB |
 | 403 | `platform.google_ads.permission_denied` | The Google login has no right to do this in the ad account |
-| 403 | `platform.google_ads.insufficient_scope` | A checkbox was not ticked on Google's screen. Reconnect the account |
+| 403 | `platform.google_ads.insufficient_scope` | The connection has no access to customer data. Reconnect with `ads.write` and keep every checkbox ticked |
 | 429 | `platform.google_ads.rate_limit` | Google's quota is reached. Wait, then retry |
 | 502 | `platform.google_ads.upstream_error` | Google failed to answer. Retry |
 
@@ -265,7 +267,7 @@ The codes shared by every ads platform are on the [Ads API overview](/guides/ads
 | `ads.read` | `https://www.googleapis.com/auth/adwords` |
 | `ads.write` | `https://www.googleapis.com/auth/adwords`, and `https://www.googleapis.com/auth/datamanager` for audiences and conversions |
 
-Google has one scope for reading and writing campaigns. SocialAPI limits an account you connect with `ads.read` only to reading: see [Permissions](/guides/permissions). Your API key needs the `ads:read` scope to read and `ads:write` to write.
+Google has one scope for reading and writing campaigns. An account connected with only `ads.read` can read and cannot write: see [Permissions](/guides/permissions). Your API key needs the `ads:read` scope to read and `ads:write` to write.
 
 ## Related
 

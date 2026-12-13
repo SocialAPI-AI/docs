@@ -38,7 +38,7 @@ SocialAPI connects a TikTok ad account through TikTok's authorization screen for
 | Conversions | Yes | Web, app, offline, and CRM events |
 | Query language | No | `POST /query` returns `501 resource.not_supported` |
 | `ads.lead.created` event | Yes | For the ad account's instant forms |
-| `ads.review_status.changed` event | Yes | For ads and ad groups |
+| `ads.review_status.changed` event | Yes | For ads |
 
 The 3 ads platforms are compared in [Platform support](/guides/ads/overview#platform-support).
 
@@ -60,7 +60,7 @@ curl -X POST https://api.social-api.ai/v1/accounts/connect \
 Open `auth_url` from the response. On TikTok's screen, the person selects the ad accounts to share. When they share more than one, you choose one: see [Connect an ad account](/guides/ads/overview#connect-an-ad-account).
 
 - `tiktok` and `tiktok_ads` are separate connections. A `tiktok` account publishes posts and reads comments. A `tiktok_ads` account runs ads.
-- A login that shares no ad account returns `400 platform.tiktok_ads.no_ad_accounts`.
+- A login that shares no ad account ends with `status=error` and `error=platform.tiktok_ads.no_ad_accounts` on your `redirect_uri`.
 - Disconnecting in SocialAPI stops every request and event for the account. The authorization stays listed on TikTok until the person removes it there.
 
 ## Campaigns
@@ -69,7 +69,7 @@ The fields are in [Campaigns, ad sets, and ads](/guides/ads/campaigns). On TikTo
 
 - `objective` is TikTok's name, such as `TRAFFIC`, `WEB_CONVERSIONS`, `LEAD_GENERATION`, or `ENGAGEMENT`. It cannot change later.
 - `start_time` and `end_time` go on the ad set. On a campaign, they return `400 validation.field_invalid`.
-- A campaign without a budget has no campaign-level limit, and each ad set's budget applies. You cannot add a budget to it later.
+- A manual campaign without a budget has no campaign-level limit, and each ad set's budget applies. You cannot add a budget to it later.
 - A budget cannot switch between daily and lifetime later.
 
 ### Upgraded Smart+ campaigns
@@ -96,7 +96,7 @@ From January 1, 2027, TikTok creates campaigns with the objectives `PRODUCT_SALE
 
 An ad set is a TikTok ad group.
 
-- Without `options.placements`, the ad set runs on TikTok. Without `start_time`, it starts at once. Without `bid_amount`, it has no bid limit.
+- In a manual campaign, an ad set without `options.placements` runs on TikTok. Without `start_time`, its schedule starts now, and it delivers once it is `active`. Without `bid_amount`, it has no bid limit.
 - A `lifetime_budget` needs `end_time`.
 - `campaign_id`, `optimization_goal`, and `billing_event` cannot change later.
 
@@ -108,7 +108,7 @@ An ad set is a TikTok ad group.
 | `genders` | `male` or `female` |
 | `languages` | Language codes, such as `en` |
 
-`demographics`, `keywords`, and `topics` return `400 validation.field_invalid`.
+`demographics`, `keywords`, and `topics` return `400 validation.field_invalid`. For a Search campaign, send the keywords in `options.search_keywords`.
 
 ## Ads
 
@@ -135,7 +135,7 @@ An ad carries its content in `creative`. Sending `creative_id` returns `400 vali
 - `options.identity_type` and `options.identity_id` name the TikTok identity the ad is shown as.
 - **Video ad:** `media_ids` holds the video, then its cover image.
 - **Image ad:** `media_ids` holds the images, with `options.ad_format` in `creative` set to `SINGLE_IMAGE` or `CAROUSEL_ADS`.
-- **Existing TikTok post:** set `post_id` to the post's ID.
+- **Existing TikTok post:** set `post_id` to TikTok's ID of the post, not its SocialAPI ID.
 
 TikTok ads carry no `review_status` field. Read TikTok's own status in `platform_status`, or subscribe to [`ads.review_status.changed`](/guides/ads/webhooks).
 
@@ -158,11 +158,11 @@ curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/
   }'
 ```
 
-The response (HTTP 201) holds the IDs of the campaign, the ad set, and the ad: see [Boost a post](/guides/ads/campaigns#boost-a-post). The default objective is `ENGAGEMENT`, which optimizes for followers. Other ad group fields go in `options.adgroup`, and other ad fields in `options.ad`.
+The response (HTTP 201) holds the IDs of the campaign, the ad set, and the ad: see [Boost a post](/guides/ads/campaigns#boost-a-post). The default objective is `ENGAGEMENT`, which optimizes for followers. With another objective, also set `optimization_goal` and `billing_event` in `options.adgroup`. Other ad group fields go in `options.adgroup`, and other ad fields in `options.ad`.
 
 ## Options
 
-SocialAPI passes `options` on to TikTok under TikTok's own names, so `options` takes the fields TikTok's Marketing API has for the object. A key that has its own field in SocialAPI returns `400 validation.option_reserved`:
+SocialAPI passes `options` on to TikTok under TikTok's own names, so `options` takes the fields TikTok's Marketing API has for the object. These keys return `400 validation.option_reserved`. Set them with the matching request field:
 
 | Object | Reserved keys |
 |---|---|
@@ -180,7 +180,7 @@ These are the keys this page refers to, with their defaults:
 | Creative | `identity_type`, `identity_id`, `ad_format` | See [Ads](#ads) |
 | Boost | `auth_code`, `identity_id`, `identity_type`, `identity_authorized_bc_id` | See [Boost a TikTok post](#boost-a-tiktok-post) |
 | Boost | `adgroup`, `ad` | Objects with other TikTok fields of the ad group and the ad |
-| Lookalike audience | `location_ids` | Default: the ad account's country |
+| Lookalike audience | `location_ids` | Country codes, such as `["US"]`. Default: the ad account's country |
 | Lookalike audience | `audience_size` | Default `BALANCED` |
 | Lookalike audience | `include_source` | Default `false` |
 | Lookalike audience | `mobile_os`, `placements` | Defaults `ALL` and `["TikTok"]` |
@@ -190,7 +190,12 @@ These are the keys this page refers to, with their defaults:
 
 TikTok matches members by `email` and `phone`. Members with neither are skipped, and `received` counts the others.
 
-A TikTok customer list needs at least 1,000 people. Put 1,000 or more members with an `email` or a `phone` in the first request to a new list. A request that leaves a list with fewer returns `422 validation.audience_too_small`, with the minimum in `meta.minimum`.
+A TikTok customer list needs at least 1,000 people. SocialAPI compares that minimum with the list's `approximate_size`, which counts the people TikTok has matched and starts at 0:
+
+- **Adding.** `approximate_size` plus the members in the request has to reach 1,000. Put 1,000 or more members with an `email` or a `phone` in each request until `approximate_size` itself reaches 1,000.
+- **Removing.** `approximate_size` minus the members in the request has to stay at 1,000 or more.
+
+Any other request returns `422 validation.audience_too_small`, with the minimum in `meta.minimum`.
 
 A TikTok audience has no `description`: sending one returns `400 validation.field_invalid`.
 
@@ -213,7 +218,7 @@ Set `options.test_event_code` to the test code from TikTok Events Manager to sen
 
 ## Webhook events
 
-Both [ads events](/guides/ads/webhooks) are sent for TikTok, with nothing to set up. In `ads.review_status.changed`, `object_type` is `ad`, or `ad_set` for an ad group.
+Both [ads events](/guides/ads/webhooks) are sent for TikTok, with nothing to set up on TikTok. `ads.review_status.changed` covers ads, with `object_type: ad`.
 
 ## Limits
 
@@ -231,10 +236,10 @@ The codes shared by every ads platform are on the [Ads API overview](/guides/ads
 
 | HTTP | Code | When it occurs |
 |---|---|---|
-| 400 | `validation.option_reserved` | `options` names a key that has its own field |
+| 400 | `validation.option_reserved` | `options` names a [reserved key](#options) |
 | 403 | `platform.tiktok_ads.40001` | The authorization does not cover this ad account or action |
 | 422 | `platform.tiktok_ads.<code>` | TikTok refused the request. `error.message` carries TikTok's reason |
-| 422 | `validation.audience_too_small` | The request leaves a customer list with fewer than 1,000 people |
+| 422 | `validation.audience_too_small` | The request would leave a customer list under 1,000 people: see [Audiences](#audiences) |
 | 422 | `validation.manual_creation_ended` | From January 1, 2027: the objective needs an Upgraded Smart+ campaign |
 | 502, 503 | `platform.tiktok_ads.<code>` | TikTok failed to answer. Retry |
 

@@ -51,7 +51,7 @@ The response (HTTP 201) is the campaign, with `status: paused`: see [Create your
 | `objective` | See below | What the campaign is for, in the platform's own words: `OUTCOME_TRAFFIC` on Meta, `SEARCH` on Google (the advertising channel type), `TRAFFIC` on TikTok. Google uses `SEARCH` when you omit it. Meta and TikTok need it |
 | `status` | No | `active` or `paused`. Default `paused` |
 | `daily_budget`, `lifetime_budget` | On Google | One of the two, as a [decimal string](/guides/ads/conventions#money) |
-| `start_time`, `end_time` | No | When the campaign runs. On TikTok, set them on the ad set: on a campaign they return `400 validation.field_invalid` |
+| `start_time`, `end_time` | No | When the campaign runs. On Google, a `lifetime_budget` needs both. On TikTok, set them on the ad set: on a campaign they return `400 validation.field_invalid` |
 | `options` | No | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
 
 ## Create an ad set
@@ -75,7 +75,10 @@ curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/
       "age_min": 25,
       "age_max": 54
     },
-    "options": { "bid_strategy": "LOWEST_COST_WITHOUT_CAP" }
+    "options": {
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "targeting": { "targeting_automation": { "advantage_audience": 0 } }
+    }
   }'
 ```
 
@@ -109,7 +112,7 @@ Response (HTTP 201), with `raw` trimmed:
 | `campaign_id` | Yes | The campaign the ad set belongs to. It cannot change later |
 | `name` | Yes | The ad set's name |
 | `status` | No | `active` or `paused`. Default `paused` |
-| `daily_budget`, `lifetime_budget` | No | One of the two. Google sets budgets on the campaign only |
+| `daily_budget`, `lifetime_budget` | No | One of the two. On Meta, leave both out when the campaign has a budget. Google sets budgets on the campaign only |
 | `bid_amount` | No | The bid, as a [decimal string](/guides/ads/conventions#money) |
 | `optimization_goal`, `billing_event` | No | The platform's own values. Google sets bidding on the campaign |
 | `targeting` | No | Who sees the ads: see [Targeting fields](#targeting-fields) |
@@ -117,6 +120,8 @@ Response (HTTP 201), with `raw` trimmed:
 | `options` | No | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
 
 A field marked No can still be needed by the platform for a given objective. The platform's reason is then in `error.message`.
+
+This example sets `advantage_audience` because Meta needs it on an ad set with an age, a gender, an interest, or another detailed choice: see [Audience expansion](/platforms/meta-ads#audience-expansion).
 
 ### Targeting fields
 
@@ -232,11 +237,11 @@ A creative is the content of an ad. These fields go in an ad's `creative` object
 | `link_url` | Where the ad leads |
 | `call_to_action` | The button, in the platform's own words, such as `ORDER_NOW` |
 | `media_ids` | IDs from [`POST /media`](#upload-media) |
-| `post_id` | The platform's ID of an existing post to use as the ad. Meta and TikTok |
+| `post_id` | The platform's ID of an existing post to use as the ad, not its SocialAPI ID. Meta and TikTok |
 | `options` | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
 
 - **Meta Ads** stores creatives as separate objects. Create one with `POST /creatives` and use its `id` as `creative_id` in as many ads as you like. A creative has no `PATCH`: create a new one to change it.
-- **Google Ads** stores text, images, and YouTube videos as assets, and `/creatives` lists and creates them. Google Ads does not delete assets, so `DELETE /creatives/{creative_id}` returns `501 resource.not_supported`.
+- **Google Ads** stores text, images, and YouTube videos as assets. `GET /creatives` lists all 3 kinds. `POST /creatives` creates text and YouTube video assets, and [`POST /media`](#upload-media) creates image assets. Google Ads does not delete assets, so `DELETE /creatives/{creative_id}` returns `501 resource.not_supported`.
 - **TikTok Ads** has no separate creatives. Send `creative` with the ad. Every `/creatives` request returns `501 resource.not_supported`.
 
 ### Upload media
@@ -304,7 +309,7 @@ Response (HTTP 201):
 |---|---|---|
 | `post_id` | One of the two | The SocialAPI ID of a published post. The post must be published on Facebook or Instagram for a Meta ad account, or on TikTok for a TikTok ad account |
 | `platform_post_id` | One of the two | The platform's ID of the post, for a post published outside SocialAPI |
-| `source_platform` | No | Meta only, with `platform_post_id`: `facebook` or `instagram` |
+| `source_platform` | No | Meta only, with `platform_post_id`: `facebook` or `instagram`. Without it, an ID that contains `_` is read as a Facebook post, and any other ID as an Instagram post |
 | `daily_budget`, `lifetime_budget` | One of the two | The budget, as a [decimal string](/guides/ads/conventions#money) |
 | `objective` | No | Default `OUTCOME_ENGAGEMENT` on Meta, `ENGAGEMENT` on TikTok |
 | `targeting` | On Meta | [Targeting fields](#targeting-fields). Meta needs at least one location |
@@ -324,17 +329,18 @@ The codes shared by every ads endpoint are on the [overview](/guides/ads/overvie
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 400 | `validation.field_required` | A required field is missing. `meta.field` names it |
+| 400 | `validation.body_invalid` | The body is not valid JSON, or a field has the wrong type, such as an amount sent as a number instead of a string |
 | 400 | `validation.field_invalid` | A field holds a value the platform does not take. `meta.field` names it |
 | 400 | `validation.field_immutable` | A `PATCH` names `campaign_id` on an ad set, or `ad_set_id` on an ad |
 | 400 | `validation.status_invalid` | `status` is not one of the values the request takes |
-| 400 | `validation.money_invalid` | An amount is not a decimal string |
+| 400 | `validation.money_invalid` | An amount is a string that does not hold a decimal number |
 | 400 | `validation.budget_conflict` | `daily_budget` and `lifetime_budget` are both set |
 | 400 | `validation.schedule_invalid` | `end_time` is not after `start_time` |
 | 400 | `validation.creative_required`, `validation.creative_conflict` | An ad has no creative, or both `creative` and `creative_id` |
 | 400 | `validation.media_required` | A media upload has no source, or both `url` and `file` |
 | 400 | `validation.post_required` | A boost names no post, or both `post_id` and `platform_post_id` |
 
-Each platform page lists the errors its ads platform returns.
+A value that only the platform can check, such as an objective, returns the codes of that platform: see [Meta Ads](/platforms/meta-ads#errors-and-debugging), [Google Ads](/platforms/google-ads#errors-and-debugging), and [TikTok Ads](/platforms/tiktok-ads#errors-and-debugging).
 
 ## Scopes
 

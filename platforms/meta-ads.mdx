@@ -60,7 +60,7 @@ curl -X POST https://api.social-api.ai/v1/accounts/connect \
 Open `auth_url` from the response. On Meta's screen, the person selects the ad accounts and the Pages to share. When they share more than one ad account, you choose one: see [Connect an ad account](/guides/ads/overview#connect-an-ad-account).
 
 - The ad account's ID is `act_` followed by digits, and it is also the account's `username` in SocialAPI.
-- A login that shares no ad account returns `400 platform.meta_ads.no_ad_accounts`.
+- A login that shares no ad account ends with `status=error` and `error=platform.meta_ads.no_ad_accounts` on your `redirect_uri`.
 - Disconnecting in SocialAPI stops every request and event for the account. To remove the app on Meta's side too, open **Business Settings**, then **Integrations**, then **Connected apps**.
 
 ## Campaigns, ad sets, and ads
@@ -68,9 +68,10 @@ Open `auth_url` from the response. On Meta's screen, the person selects the ad a
 The fields are in [Campaigns, ad sets, and ads](/guides/ads/campaigns). On Meta:
 
 - **Objective.** Use Meta's names, such as `OUTCOME_TRAFFIC`, `OUTCOME_LEADS`, or `OUTCOME_SALES`.
-- **Budget.** Set it on the campaign, or on each ad set. A campaign created without a budget keeps its ad sets' budgets separate, unless you set `options.is_adset_budget_sharing_enabled` to `true`.
-- **Special ad categories.** Meta has categories for ads about credit, employment, housing, and politics. Name them in `options.special_ad_categories`. Without the option, the campaign declares none.
+- **Budget.** Set it on the campaign or on each ad set, not on both. A campaign created without a budget keeps its ad sets' budgets separate, unless you set `options.is_adset_budget_sharing_enabled` to `true`.
+- **Special ad categories.** Meta has categories for ads on some subjects, such as credit, employment, housing, and politics. Name them in `options.special_ad_categories`. Without the option, the campaign declares none.
 - **Ads in the European Union.** Name who benefits from the ads and who pays in `options.dsa_beneficiary` and `options.dsa_payor` on the ad set.
+- **Changing targeting.** A `PATCH` that sends `targeting` or `options.targeting` replaces the whole targeting of the ad set.
 - **Archiving.** `PATCH` with `status: archived` works on campaigns, ad sets, and ads.
 
 ### Targeting IDs
@@ -91,19 +92,24 @@ Settings with no field of their own, such as custom audiences and placements, go
   "options": {
     "targeting": {
       "custom_audiences": [{ "id": "120210000000000021" }],
-      "publisher_platforms": ["facebook", "instagram"]
+      "publisher_platforms": ["facebook", "instagram"],
+      "targeting_automation": { "advantage_audience": 0 }
     }
   }
 }
 ```
+
+### Audience expansion
+
+Advantage+ audience lets Meta show ads to people outside the targeting you chose. When an ad set has an age, a gender, a custom audience, an interest, a behavior, or a demographic, Meta needs you to turn the feature on or off. Set `options.targeting.targeting_automation.advantage_audience` to `0` to keep to your targeting, or to `1` to let Meta go beyond it. Without it, Meta refuses the ad set. The same applies to the `targeting` of a boost.
 
 ### Creatives
 
 - `options.page_id` names the Facebook Page the ad is shown as. It is optional when the connection shares exactly 1 Page.
 - `media_ids` takes 1 video, or 1 or more images. Two or more images make a carousel. A mix returns `400 validation.media_invalid`.
 - An image ad and a carousel need `link_url`.
-- `post_id` uses an existing post as the ad.
-- `options.lead_gen_form_id` attaches a lead form to the ad.
+- `post_id` uses an existing post as the ad. It is Meta's ID of the post, not its SocialAPI ID: `<page id>_<post id>` for a Facebook post, or the media ID for an Instagram post.
+- `options.lead_gen_form_id` attaches a lead form to the ad. It needs a `call_to_action`, such as `SIGN_UP`, and does not apply with `post_id`.
 
 ## Boost a Facebook or Instagram post
 
@@ -123,7 +129,7 @@ Set another goal with `options.optimization_goal`.
 
 ## Options
 
-An unknown key returns `400 validation.option_unsupported`, and a value of the wrong form returns `400 validation.option_invalid`. Values follow Meta's Marketing API. These are the keys each object takes:
+An unknown key returns `400 validation.option_unsupported`. Values follow Meta's Marketing API, and a value that Meta refuses returns `422 platform.meta_ads.<code>`. These are the keys each object takes:
 
 | Object | Keys |
 |---|---|
@@ -150,7 +156,7 @@ Meta lead forms belong to Facebook Pages. `GET /lead-forms` lists the forms of e
 
 ## Webhook events
 
-Both [ads events](/guides/ads/webhooks) are sent for Meta, with nothing to set up. `ads.review_status.changed` covers ads, with `object_type: ad`.
+Both [ads events](/guides/ads/webhooks) are sent for Meta, with nothing to set up on Meta. `ads.review_status.changed` covers ads, with `object_type: ad`.
 
 ## Limits
 
@@ -168,22 +174,25 @@ The codes shared by every ads platform are on the [Ads API overview](/guides/ads
 
 | HTTP | Code | When it occurs |
 |---|---|---|
+| 400 | `validation.option_invalid` | `options.targeting` is not an object, or an ID in a creative's `options` is not a string |
 | 400 | `validation.money_precision` | An amount has more decimals than the currency takes |
 | 400 | `validation.targeting_invalid` | A targeting ID does not have the form above |
 | 400 | `validation.media_invalid` | A creative mixes a video with other media |
 | 422 | `platform.meta_ads.<code>` | Meta refused the request. `error.message` carries Meta's reason, and `meta.platform_user_msg` its explanation when Meta gives one |
+| 403 | `platform.meta_ads.<code>` | The person who connected has no right to do this in the ad account or on the Page |
+| 502, 503 | `platform.meta_ads.<code>` | Meta failed to answer. Retry |
 
 `meta.fbtrace_id` is Meta's ID of the failed request. Include it when you write to support.
 
 ## Scopes
 
-| Permission | What Meta's screen asks for |
+| Permission | Meta scopes it needs |
 |---|---|
 | Both | `pages_show_list`, `pages_read_engagement` |
 | `ads.read` | `ads_read`, and `leads_retrieval` and `pages_manage_metadata` for leads and their events |
 | `ads.write` | `ads_management`, and `pages_manage_ads` for lead ads |
 
-Your API key needs the `ads:read` scope to read and `ads:write` to write: see [Scoped keys](/guides/scoped-keys).
+Meta's screen shows the same list for every choice of permissions, and SocialAPI limits the account to the permissions you chose: see [Permissions](/guides/permissions). Your API key needs the `ads:read` scope to read and `ads:write` to write: see [Scoped keys](/guides/scoped-keys).
 
 ## Related
 

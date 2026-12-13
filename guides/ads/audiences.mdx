@@ -6,7 +6,7 @@ icon: "users"
 tag: "Beta"
 ---
 
-An audience is a list of people your ads can target. A customer list holds people you already know, whom the platform matches by email, phone, or another identifier. A lookalike holds people who resemble another audience. SocialAPI hashes every identifier with SHA-256 before it is sent to the ads platform.
+An audience is a list of people your ads can target. A customer list holds people you already know, whom the platform matches by email, phone, or another identifier. A lookalike holds people who resemble another audience. SocialAPI hashes emails, phone numbers, names, and external IDs with SHA-256 before it sends them to the ads platform. Google receives the country and postal code unhashed.
 
 <Note>
   The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
@@ -21,7 +21,7 @@ Every path starts with `/v1/accounts/{account_id}/ads`.
 | `GET` | `/audiences` | List the ad account's audiences |
 | `POST` | `/audiences` | Create a customer list or a lookalike |
 | `GET` | `/audiences/{audience_id}` | Read an audience |
-| `PATCH` | `/audiences/{audience_id}` | Change an audience's name, description, or options |
+| `PATCH` | `/audiences/{audience_id}` | Change an audience's name, its description (Meta and Google), or the time people stay on it: `options.retention_days` on Meta, `options.membership_duration_days` on Google |
 | `DELETE` | `/audiences/{audience_id}` | Delete an audience |
 | `POST` | `/audiences/{audience_id}/members` | Add people to a customer list |
 | `POST` | `/audiences/{audience_id}/members/remove` | Remove people from a customer list |
@@ -111,7 +111,7 @@ On Google Ads and TikTok Ads, a member with none of that platform's identifiers 
 
 ### Send hashed identifiers
 
-By default you send plain values. SocialAPI trims, lowercases, and hashes them, and keeps only the digits of a phone number.
+By default you send plain values. SocialAPI trims, lowercases, and hashes them, and keeps only the digits of a phone number. An `external_id` is trimmed and keeps its case.
 
 To hash them yourself, set `hashed` to `true` and send `email`, `phone`, `first_name`, `last_name`, and `external_id` as SHA-256 hexadecimal digests. `country` and `postal_code` stay plain. `hashed` applies to the whole request.
 
@@ -161,10 +161,10 @@ Send the audience in the ad set's `options`:
 
 | Platform | `options` on the ad set |
 |---|---|
-| Meta Ads | `{"targeting": {"custom_audiences": [{"id": "120210000000000021"}]}}` |
+| Meta Ads | `{"targeting": {"custom_audiences": [{"id": "120210000000000021"}], "targeting_automation": {"advantage_audience": 0}}}` |
 | TikTok Ads | `{"audience_ids": ["120210000000000021"]}` |
 
-On Google Ads, attach the customer list to the ad group in the Google Ads interface.
+`advantage_audience` is explained in [Audience expansion](/platforms/meta-ads#audience-expansion). On Google Ads, attach the customer list to the ad group in the Google Ads interface.
 
 ## Errors and debugging
 
@@ -176,13 +176,14 @@ The codes shared by every ads endpoint are on the [overview](/guides/ads/overvie
 | 400 | `validation.identifier_required` | A member has no identifier. `meta.index` gives its position |
 | 400 | `validation.hash_invalid` | `hashed` is `true` and a value is not a SHA-256 digest |
 | 400 | `validation.field_required` | `name` is missing, or `source_audience_id` is missing on a lookalike |
+| 400 | `validation.field_invalid` | `type` is missing or is not `customer_list` or `lookalike` |
 | 400 | `validation.field_immutable` | A `PATCH` names `type` or `source_audience_id` |
 | 403 | `platform.google_ads.insufficient_scope` | The Google connection does not cover customer lists: see [Google Ads permissions](/platforms/google-ads#scopes) |
 | 422 | `validation.audience_too_small` | TikTok needs at least 1,000 people on a list: see [TikTok Ads audiences](/platforms/tiktok-ads#audiences) |
 
 ## Scopes
 
-Reading needs the `ads:read` key scope and the `ads.read` permission. Creating, changing, deleting, and changing members need `ads:write` and `ads.write`.
+Reading needs the `ads:read` key scope and the `ads.read` permission. Creating, changing, deleting, and changing members need `ads:write` and `ads.write`. On Google Ads, reading also needs an account connected with `ads.write`: see [Google Ads audiences](/platforms/google-ads#audiences).
 
 ## Use from an AI agent
 

@@ -54,9 +54,9 @@ Response (HTTP 200), with `raw` trimmed:
 | Parameter | Required | Description |
 |---|---|---|
 | `since`, `until` | Yes | First and last day, `YYYY-MM-DD`, in the ad account's time zone. Both days are included |
-| `level` | No | `account` (default), `campaign`, `ad_set`, or `ad`. One row per object of that level |
-| `object_ids` | No | Comma-separated IDs of objects of that level. Without it, every object is reported |
-| `granularity` | No | `total` (default) for 1 row per object, or `day` for 1 row per object and day |
+| `level` | No | `account` (default), `campaign`, `ad_set`, or `ad` |
+| `object_ids` | No | Comma-separated IDs of objects of that level. Without it, every object is reported. Leave it out with `level=account`. TikTok takes up to 100 |
+| `granularity` | No | `total` (default) for 1 row per object, or `day` for 1 row per object and day. With `breakdowns`, each of these rows is split into 1 row per breakdown value |
 | `metrics` | No | Comma-separated platform metric names to add, such as `inline_link_clicks` on Meta |
 | `breakdowns` | No | Comma-separated breakdown names. Each platform has its own: see [Breakdowns](#breakdowns) |
 
@@ -120,6 +120,7 @@ Response (HTTP 200):
 - Rows keep Google's own names and units: amounts are in micros, so `"5210000"` is 5.21 in the ad account's currency.
 - A response with more rows carries `next_cursor`. Send the same `query` again with that value as `cursor`. Google sets the page size at 10,000 rows, so `page_size` has no effect.
 - A query Google refuses returns `400 validation.platform_param`, with Google's reason in `error.message`.
+- A query without results returns a response without `rows`.
 - A missing `query` returns `400 validation.field_required`.
 
 ## Errors and debugging
@@ -129,7 +130,8 @@ The codes shared by every ads endpoint are on the [overview](/guides/ads/overvie
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 400 | `validation.date_invalid` | `since` or `until` is missing or is not `YYYY-MM-DD`, or `until` is before `since` |
-| 400 | `validation.field_invalid` | `level`, `granularity`, an `object_ids` entry, or a breakdown is not one the platform takes. `meta.field` names it |
+| 400 | `validation.field_invalid` | `level` or `granularity` has another value than those above, an `object_ids` entry is not an ID or, on Google and TikTok, a breakdown is not one listed above. `meta.field` names it |
+| 422 | `platform.meta_ads.<code>` | Meta refused a metric or a breakdown |
 | 400, 422 | `validation.report_too_large` | The report has more rows than one response holds: over 10,000 on Meta (HTTP 400), over 5,000 on TikTok (HTTP 422). Shorten the period, use `granularity=total`, ask for fewer breakdowns, or filter with `object_ids` |
 | 502 | `platform.meta_ads.report_failed` | Meta could not build the report. Shorten the period, or retry |
 | 504 | `platform.meta_ads.report_timeout` | Meta had not finished the report after 5 minutes. Shorten the period, or retry later |
