@@ -29,7 +29,7 @@ An unsupported call returns `501 resource.not_supported`.
 | Delete a published post | Yes | |
 | List posts | Partial | Company Page: the Page's posts, including posts made outside SocialAPI. Member profile: only the posts you published through SocialAPI |
 | Comments | Conditional | Company Page: list, reply, like, and delete. Member profile: reply, like, and delete only, and listing returns `501 resource.not_supported`. Hide and private reply return `501 resource.not_supported`. See [LinkedIn comments](/platforms/linkedin/comments) |
-| Analytics | Conditional | `GET /v1/platforms/linkedin/insights` on a company Page or a member profile: see [Insights](#insights). Live post metrics return `501 resource.not_supported`. Stored post history covers company Page posts only, with likes, comments, and shares that LinkedIn reports about a day late: see [Analytics](/guides/analytics) |
+| Analytics | Conditional | `GET /v1/platforms/linkedin/insights` on a company Page or a member profile: see [Insights](#insights). Live post metrics return `501 resource.not_supported`. Follower counts and post insights day by day for both kinds of account, and Page views, follower gains, and demographics for a company Page: see [Daily insights](#daily-insights) |
 | DMs | No | `501 resource.not_supported` |
 | Mentions | Conditional | Company Page only: `GET /v1/accounts/{account_id}/mentions` returns posts and comments that mention the Page from the last 60 days, and `POST /v1/accounts/{account_id}/mentions/reply` answers them as the Page. A member profile returns `501 resource.not_supported` |
 | Reviews | No | LinkedIn has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
@@ -182,6 +182,34 @@ A company Page lists, replies to, likes, and deletes the comments on its posts, 
 - A count LinkedIn cannot return for a post is 0.
 - The route requires the `analytics.read` [permission](/guides/permissions).
 
+## Daily insights
+
+`GET /v1/accounts/{account_id}/analytics` returns the account's insights day by day, under LinkedIn's own metric names with a `linkedin_` prefix. Filters, units, and response fields are in [Read daily history](/guides/analytics#read-daily-history).
+
+| Metric | Kind | Accounts | Meaning |
+|---|---|---|---|
+| `linkedin_follower_count` | `gauge` | Both | Followers of the Page or the member |
+| `linkedin_page_views`, `linkedin_unique_visitors` | `flow` | Company Page | Views of the Page, and the visitors who made them |
+| `linkedin_organic_follower_gain`, `linkedin_paid_follower_gain` | `flow` | Company Page | New followers, organic and from ads |
+| `linkedin_follower_counts_by_geo_country`, `linkedin_follower_counts_by_geo` | `gauge` | Company Page | Followers by country and by metro area, 1 reading per week |
+| `linkedin_follower_counts_by_seniority`, `linkedin_follower_counts_by_industry`, `linkedin_follower_counts_by_function` | `gauge` | Company Page | Followers by seniority, industry, and job function, 1 reading per week |
+
+In a follower breakdown, the `dimension` is LinkedIn's URN for the value, such as `urn:li:industry:4`, and LinkedIn lists the top 100 values.
+
+`GET /v1/posts/{post_id}/analytics` follows a post for its first 30 days with running totals:
+
+| Metric | Company Page | Member profile |
+|---|---|---|
+| `post_likes`, `post_comments`, `post_shares` | Yes | No |
+| `linkedin_post_impression_count`, `linkedin_post_like_count`, `linkedin_post_comment_count`, `linkedin_post_share_count` | Yes | Yes |
+| `linkedin_post_unique_impressions_count`, `linkedin_post_click_count` | Yes | No |
+| `linkedin_post_members_reached` | No | Yes |
+| `linkedin_post_reactions_by_type`, with a `dimension` per reaction: `LIKE`, `PRAISE`, `EMPATHY`, `INTEREST`, `APPRECIATION`, `ENTERTAINMENT`, `MAYBE` | Yes | No |
+
+- **Days:** LinkedIn cuts its days in UTC and can publish a day up to 2 days late.
+- **How far back:** LinkedIn serves 12 months of Page views and follower gains, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
+- **Permissions:** on a company Page, the person who connected it must be an admin of the Page, and `linkedin_post_reactions_by_type` needs `r_organization_social_feed`. On a member profile, post insights need `r_member_postAnalytics`. Reconnect the account to grant a missing scope. Until then, these metrics have no series and the others keep working.
+
 ## Webhook events
 
 | Event | When it fires |
@@ -215,16 +243,16 @@ Member profile scopes:
 | `r_basicprofile` | Identify the member: name, picture, and ID | Every account |
 | `w_member_social` | Publish posts as the member | `posts.write` |
 | `w_member_social_feed` | Reply to, like, and delete comments as the member | `comments.write` |
-| `r_member_postAnalytics`, `r_member_profileAnalytics` | Post counts and the follower count | `analytics.read` |
+| `r_member_postAnalytics`, `r_member_profileAnalytics` | Post insights and the follower count | `analytics.read` |
 
 Company Page scopes:
 
 | Scope | Used for | Permissions |
 |---|---|---|
-| `r_basicprofile`, `rw_organization_admin` | Identify the member and list the Pages they administer | Every account |
+| `r_basicprofile`, `rw_organization_admin` | Identify the member, list the Pages they administer, and read [daily insights](#daily-insights) | Every account |
 | `r_organization_social` | Read the Page's posts | `posts.read` |
 | `w_organization_social` | Publish posts as the Page | `posts.write` |
-| `r_organization_social_feed` | Read comments on the Page's posts | `comments.read` |
+| `r_organization_social_feed` | Read comments on the Page's posts, and reactions by type | `comments.read` |
 | `w_organization_social_feed` | Reply to, like, and delete comments as the Page | `comments.write` |
 | `r_organization_followers` | Follower count and post statistics | `analytics.read` |
 
