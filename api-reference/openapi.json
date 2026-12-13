@@ -321,11 +321,11 @@
             "BearerAuth": []
           }
         ],
-        "description": "Replaces the permissions of a connected account. Send null for every permission, including ones added later. Removing a permission takes effect at once and immediately deletes the comments, messages, analytics and posts not published through SocialAPI that it covers, and adding the permission back does not restore them. Posts published through SocialAPI are kept. Adding a permission takes effect at once when the platform already granted it, otherwise reconnect the account to ask for it. Check effective_permissions in the response.",
+        "description": "Replaces the permissions of a connected account, sets its post_series_enabled switch, or both. Send null for every permission, including ones added later. Removing a permission takes effect at once and immediately deletes the comments, messages, analytics and posts not published through SocialAPI that it covers, and adding the permission back does not restore them. Posts published through SocialAPI are kept. Adding a permission takes effect at once when the platform already granted it, otherwise reconnect the account to ask for it. Check effective_permissions in the response.\npost_series_enabled applies to X accounts only and is off by default. When on, GET /v1/posts/{post_id}/analytics returns daily history for the account's X posts. X bills these post reads to your own X app. Setting it true on another platform returns validation.post_series_unsupported.",
         "tags": [
           "Accounts"
         ],
-        "summary": "Update an account's permissions",
+        "summary": "Update an account's permissions or settings",
         "operationId": "updateAccountPermissions",
         "parameters": [
           {
@@ -347,7 +347,7 @@
               }
             }
           },
-          "description": "New permissions",
+          "description": "New permissions, post_series_enabled, or both",
           "required": true
         },
         "responses": {
@@ -362,7 +362,7 @@
             }
           },
           "400": {
-            "description": "Invalid body, missing permissions field, empty list, or unknown permission (validation.body_invalid, validation.field_required, validation.permissions_empty, validation.permission_unknown)",
+            "description": "Invalid body, neither permissions nor post_series_enabled sent, empty list, unknown permission, or post_series_enabled on a non-X account (validation.body_invalid, validation.field_required, validation.permissions_empty, validation.permission_unknown, validation.post_series_unsupported)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4657,7 +4657,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Returns daily history for a connected account: its follower count, its following count where the platform publishes one, and the daily counts of the replies, private replies, DMs, review and mention replies, and comment moderation SocialAPI performed. An account with none of these in the range returns an empty series.\nFollower history covers Instagram, Facebook Pages, Threads, TikTok, YouTube, LinkedIn, Bluesky and Zalo, one point per day, under followers_count (TikTok, Bluesky, Zalo), instagram_followers_count, threads_followers_count, linkedin_follower_count, subscriber_count (YouTube) and page_follows (Facebook Pages). following_count is the number of accounts the account follows, on Instagram, TikTok and Bluesky. Follower history starts on the first day SocialAPI tracks the account, so earlier days have no points, and a day without a reading has no point: days_spanned on the next point says how many days its change covers. Reach and view figures are not part of this history: read them from the platform insight routes, such as GET /v1/platforms/instagram/accounts/{account_id}/summary.\nEach series names its metric kind (gauge for a level you may diff, flow for a per-day count you may sum) and the timezone its days were cut on. Every point also carries how many subjects contributed to that day, always present and always at least 1, even for a single-subject account.",
+        "description": "Returns daily history for a connected account: followers, the platform's own insights, audience demographics, inbox metrics, and the daily counts of the replies, private replies, DMs, review and mention replies, and comment moderation SocialAPI performed. An account with none of these in the range returns an empty series.\nFollower history covers Instagram, Facebook Pages, Threads, TikTok, YouTube, LinkedIn, Bluesky and Zalo, one point per day, under followers_count (TikTok, Bluesky, Zalo), instagram_followers_count, threads_followers_count, linkedin_follower_count, subscriber_count (YouTube) and page_follows (Facebook Pages). following_count is the number of accounts the account follows, on Instagram, TikTok and Bluesky. A day without a reading has no point: days_spanned on the next point says how many days its change covers.\nDaily insights keep each platform's metric names, for example instagram_reach, instagram_views, page_media_view, page_post_engagements, threads_views, linkedin_page_views, youtube_views, tiktok_video_views, and CALL_CLICKS on Google Business Profile. An insight the account's permissions or its platform do not provide has no series: reconnect the account to grant a missing permission.\nAudience demographics have one reading per week, for example instagram_follower_demographics_country (also _city, _age and _gender), threads_follower_demographics_country, page_follows_country, linkedin_follower_counts_by_industry, youtube_viewer_percentage_age_group and tiktok_audience_countries.\nInbox metrics are inbound_messages and inbound_comments, counted per day, and first_response_median_seconds, the median time to the first reply.\nValues are whole numbers. Percentages and ratios are in hundredths of a percent (7554 is 75.54%). Watch times are in milliseconds, except on YouTube: youtube_estimated_minutes_watched is in minutes and youtube_average_view_duration in seconds.\nEach series names its metric kind (gauge for a level you may diff, flow for a per-day count you may sum) and the timezone its days were cut on. Every point also carries how many subjects contributed to that day, always present and always at least 1, even for a single-subject account.\nBreakdown metrics, such as an audience by country, carry a dimension on each point; filter one value with dimension. Where a breakdown has partition true its values add up, and each day also has one point without a dimension holding their total; never add up the values of a breakdown with partition false. coverage says how many subjects (the account and its pages) and days the response covers, and history_cut_before is set when your plan's history depth moved the start of the range.",
         "tags": [
           "Analytics"
         ],
@@ -4692,8 +4692,28 @@
             }
           },
           {
-            "description": "Comma-separated metric names. Defaults to every stored metric.",
+            "description": "Comma-separated metric names. Defaults to every metric with data.",
             "name": "metrics",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One metric name; repeat it for several. Combines with metrics.",
+            "name": "metric",
+            "in": "query",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "description": "Only this breakdown value, such as FR for an audience country. Plain series are left out when it is set.",
+            "name": "dimension",
             "in": "query",
             "schema": {
               "type": "string"
@@ -4731,6 +4751,103 @@
           },
           "401": {
             "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the accounts:read scope, or the account lacks the analytics.read permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account_id}/analytics/best-times": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Returns a weekday by hour grid of how an account's posts performed, over the last 90 days or your plan's analytics history depth when that is shorter. Each cell is one weekday (1 is Monday, 7 is Sunday) and hour in tz, scored in avg_engagements by the average engagements (likes + comments + shares + saves) of the posts published in it. Hours without a post are not listed.\nThe grid needs at least 10 posts in the range. Below that, cells is empty and posts_considered says how many posts there are. Weigh a cell by its posts count: an average over one post says little.\ncoverage says on how many days of the range the account published, and history_cut_before is set when your plan's history depth moved the start of the range. For the same account, range and tz, best_times in GET /v1/analytics/overview returns the same grid. This route costs no credits.",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Get best times to post",
+        "operationId": "getAccountBestTimes",
+        "parameters": [
+          {
+            "description": "Connected account ID",
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "example": "Europe/Paris",
+            "description": "IANA time zone that weekdays and hours are cut in. Defaults to UTC.",
+            "name": "tz",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BestTimesResponseWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown tz",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the posts:read scope, or the account lacks the analytics.read permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -5842,7 +5959,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Summarises how the posts published in a range performed: totals against the previous range of equal length, engagement per publish day, breakdowns by platform and media type, the top posts, the hours your posts did best in, and the daily replies, DMs and moderation SocialAPI performed. Covers every account the key can read, or one account, brand, or platform.\nEngagements are likes + comments + shares + saves. Views are reported apart, by the platforms that publish them. Counters are the ones SocialAPI last synced (see metrics_synced_at), so this makes no platform call and costs no credits. Accounts without the analytics.read permission are left out and counted in accounts_excluded.",
+        "description": "Summarises how the posts published in a range performed: totals against the previous range of equal length, engagement per publish day, breakdowns by platform and media type, the top posts, the hours your posts did best in, and the daily replies, DMs and moderation SocialAPI performed. Covers every account the key can read, or one account, brand, or platform.\nEngagements are likes + comments + shares + saves. Views are reported apart, by the platforms that publish them. Counters are as of each post's metrics_synced_at, and this route costs no credits. Accounts without the analytics.read permission are left out and counted in accounts_excluded. coverage says how many accounts in scope published in the range and on how many days, and history_cut_before is set when your plan's history depth moved the start of the range.",
         "tags": [
           "Analytics"
         ],
@@ -6665,7 +6782,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Returns daily history for every account and page in a brand, summed per metric per day: follower and following counts, and the daily counts of the replies, DMs and moderation SocialAPI performed. Each platform's follower metric keeps its own name (see the account history route), so a brand on several platforms returns one follower series per platform. Reach and view figures are not part of this history: read them from the platform insight routes. A brand total always reflects the accounts the brand holds right now.\nRead subjects_counted before drawing a chart. A brand whose accounts did not all report on a given day produces a lower sum for that day, and without the count that reads as a decline instead of a gap.",
+        "description": "Returns daily history for every account and page in a brand, summed per metric per day: followers, the platforms' daily insights, inbox metrics, and the daily counts of the replies, DMs and moderation SocialAPI performed. The metric names and units are those of GET /v1/accounts/{account_id}/analytics. Each platform keeps its own names, so a brand on several platforms returns one follower series per platform. A brand total always reflects the accounts the brand holds right now.\nRead subjects_counted before drawing a chart. A brand whose accounts did not all report on a given day produces a lower sum for that day, and without the count that reads as a decline instead of a gap.\nBreakdown metrics, such as an audience by country, carry a dimension on each point; filter one value with dimension. Where a breakdown has partition true its values add up, and each day also has one point without a dimension holding their total; never add up the values of a breakdown with partition false. A breakdown with partition false appears only when a single account or page in the brand holds it: values from several audiences do not add up, so read those per account. The same holds for a median or an average, such as first_response_median_seconds. coverage says how many accounts, pages and days the response covers, and history_cut_before is set when your plan's history depth moved the start of the range.",
         "tags": [
           "Analytics"
         ],
@@ -6700,8 +6817,28 @@
             }
           },
           {
-            "description": "Comma-separated metric names. Defaults to every stored metric.",
+            "description": "Comma-separated metric names. Defaults to every metric with data.",
             "name": "metrics",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One metric name; repeat it for several. Combines with metrics.",
+            "name": "metric",
+            "in": "query",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "description": "Only this breakdown value, such as FR for an audience country. Plain series are left out when it is set.",
+            "name": "dimension",
             "in": "query",
             "schema": {
               "type": "string"
@@ -16431,7 +16568,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Returns daily history for a published post: how its engagement counters accrued, one point per day. This is the history route. For the post's current figures, use GET /v1/posts/{post_id}/metrics instead.\nHistory does not extend back before the post was first tracked, so an older post may have no earlier points.",
+        "description": "Returns daily history for a published post: how its figures grew, one point per day. This is the history route. For the post's current figures, use GET /v1/posts/{post_id}/metrics instead.\npost_likes, post_comments and post_shares are present on every platform that publishes them. Platforms with post insights add their own metric names, for example instagram_post_reach, instagram_post_saved, instagram_story_reach, post_media_view and post_clicks (Facebook), threads_post_views, linkedin_post_impression_count and tiktok_post_video_views. These are running totals: the difference between two days is what was added between them. On a YouTube video, youtube_views and youtube_estimated_minutes_watched are counts per day.\nA post has one point per day for its first 30 days after publishing; after that its last point is its final figure. An older post may have no earlier points. On X, a post has daily history only when its account has post_series_enabled on (see PATCH /v1/accounts/{account_id}).\nBreakdown metrics, such as reactions by type, carry a dimension on each point; filter one value with dimension. Where a breakdown has partition true its values add up, and each day also has one point without a dimension holding their total; never add up the values of a breakdown with partition false. A breakdown with partition false appears only when a single target of the post holds it, since values from several audiences do not add up. coverage says how many post targets and days the response covers, and history_cut_before is set when your plan's history depth moved the start of the range.",
         "tags": [
           "Analytics"
         ],
@@ -16466,8 +16603,28 @@
             }
           },
           {
-            "description": "Comma-separated metric names. Defaults to every stored metric.",
+            "description": "Comma-separated metric names. Defaults to every metric with data.",
             "name": "metrics",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One metric name; repeat it for several. Combines with metrics.",
+            "name": "metric",
+            "in": "query",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "description": "Only this breakdown value, such as FR for an audience country. Plain series are left out when it is set.",
+            "name": "dimension",
             "in": "query",
             "schema": {
               "type": "string"
@@ -16497,6 +16654,16 @@
           },
           "401": {
             "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the posts:read scope, or none of the post's accounts has the analytics.read permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -18213,6 +18380,11 @@
             ],
             "example": "instagram"
           },
+          "post_series_enabled": {
+            "description": "PostSeriesEnabled is present on X accounts only: whether the account's posts get daily analytics history. Off by default. X bills these post reads to your own X app, so turn it on with PATCH /v1/accounts/{account_id} only if you accept that cost.",
+            "type": "boolean",
+            "example": false
+          },
           "profile_picture_url": {
             "description": "[optional] Profile picture URL",
             "type": "string"
@@ -18230,6 +18402,62 @@
             "description": "[always] May equal Name on platforms without a distinct handle",
             "type": "string",
             "example": "acmecorp"
+          }
+        }
+      },
+      "AccountBestTimes": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "cells",
+          "coverage",
+          "from",
+          "min_posts",
+          "posts_considered",
+          "to",
+          "tz"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "example": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J"
+          },
+          "cells": {
+            "description": "Cells lists the hours in which something was published, by weekday then hour. An hour that is not listed had no post.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewBestTimeCell"
+            }
+          },
+          "coverage": {
+            "description": "Coverage says how much the grid rests on: subjects_counted is 1 when the account published in the range, and days are counted when something was published on them.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsCoverage"
+              }
+            ]
+          },
+          "from": {
+            "type": "string",
+            "example": "2026-08-08"
+          },
+          "min_posts": {
+            "description": "MinPosts is how many posts a grid needs. Below it, cells is empty.",
+            "type": "integer",
+            "example": 10
+          },
+          "posts_considered": {
+            "description": "PostsConsidered is how many posts the grid is based on.",
+            "type": "integer",
+            "example": 42
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-11-05"
+          },
+          "tz": {
+            "type": "string",
+            "example": "Europe/Paris"
           }
         }
       },
@@ -19920,6 +20148,42 @@
           }
         }
       },
+      "AnalyticsCoverage": {
+        "type": "object",
+        "required": [
+          "days_counted",
+          "days_total",
+          "subjects_counted",
+          "subjects_total"
+        ],
+        "properties": {
+          "days_counted": {
+            "description": "DaysCounted is how many of those days have at least one point.",
+            "type": "integer",
+            "example": 28
+          },
+          "days_total": {
+            "description": "DaysTotal is how many days the range spans.",
+            "type": "integer",
+            "example": 30
+          },
+          "history_cut_before": {
+            "description": "HistoryCutBefore is present when your plan's analytics history depth moved the start of the range: it is the first day served, and from is set to it. Days before it are not included. A higher plan serves a longer history.",
+            "type": "string",
+            "example": "2026-12-03"
+          },
+          "subjects_counted": {
+            "description": "SubjectsCounted is how many of them have at least one point in the range.",
+            "type": "integer",
+            "example": 2
+          },
+          "subjects_total": {
+            "description": "SubjectsTotal is how many accounts, pages or post targets the response covers.",
+            "type": "integer",
+            "example": 3
+          }
+        }
+      },
       "AnalyticsOverview": {
         "type": "object",
         "required": [
@@ -19929,6 +20193,7 @@
           "by_day",
           "by_format",
           "by_platform",
+          "coverage",
           "from",
           "previous",
           "to",
@@ -19950,7 +20215,12 @@
             }
           },
           "best_times": {
-            "$ref": "#/components/schemas/OverviewBestTimes"
+            "description": "BestTimes is the weekday by hour grid of the posts in range. It is empty when the range holds fewer than 10 posts.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverviewBestTimes"
+              }
+            ]
           },
           "by_day": {
             "type": "array",
@@ -19969,6 +20239,14 @@
             "items": {
               "$ref": "#/components/schemas/OverviewPlatform"
             }
+          },
+          "coverage": {
+            "description": "Coverage says how many accounts and days the posts figures cover: subjects are the accounts in scope, counted when they published in the range, and days are counted when something was published on them.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsCoverage"
+              }
+            ]
           },
           "from": {
             "type": "string",
@@ -20041,13 +20319,18 @@
             "type": "integer",
             "example": 1
           },
+          "dimension": {
+            "description": "Dimension is the breakdown value this point counts, such as a country code, an age range or a reaction type. Present on breakdown metrics only. A breakdown whose values add up to a whole (partition true) also has, each day, one point without a dimension: the total across its values.",
+            "type": "string",
+            "example": "FR"
+          },
           "subjects_counted": {
-            "description": "SubjectsCounted is how many Subjects contributed to this point's summed\nvalue. Always at least 1. Read it before charting: a day on which not\nevery Subject reported sums lower, and without the count that reads as a\ndecline instead of a gap.",
+            "description": "SubjectsCounted is how many accounts, pages or post targets this point's value sums. Always at least 1. Read it before charting: a day some of them have no figure for sums lower, and without the count that reads as a decline instead of a gap.",
             "type": "integer",
             "example": 3
           },
           "value": {
-            "description": "Value is the figure for that day, verbatim from the platform for a\nreported point.",
+            "description": "Value is the figure for that day, a whole number. Percentages and ratios are in hundredths of a percent: 7554 is 75.54%.",
             "type": "integer",
             "example": 12430
           }
@@ -20056,11 +20339,15 @@
       "AnalyticsResponse": {
         "type": "object",
         "required": [
+          "coverage",
           "from",
           "series",
           "to"
         ],
         "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/AnalyticsCoverage"
+          },
           "from": {
             "description": "From and To are the resolved range, echoed so a caller that named neither\nknows what it got.",
             "type": "string",
@@ -20311,6 +20598,17 @@
           "AutomationTriggerComment",
           "AutomationTriggerDM"
         ]
+      },
+      "BestTimesResponseWrapper": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AccountBestTimes"
+          }
+        }
       },
       "BrandListItem": {
         "type": "object",
@@ -20723,6 +21021,11 @@
             "type": "string",
             "example": "https://app.acme.com/oauth/done"
           },
+          "select_account": {
+            "description": "Set to true to have the platform ask the person which account to connect, instead of continuing with the account already signed in on their browser. Applied on platforms that offer an account choice at login. The other platforms accept the field and show their usual login screen.",
+            "type": "boolean",
+            "example": true
+          },
           "state": {
             "description": "CustomerState is an opaque value echoed back to the customer's redirect URI. Max 512 chars.",
             "type": "string",
@@ -20978,6 +21281,11 @@
               }
             ],
             "example": "facebook"
+          },
+          "select_account": {
+            "description": "Set to true to have the platform ask the person which account to connect, instead of continuing with the account already signed in on their browser. Applied on platforms that offer an account choice at login. The other platforms accept the field and show their usual login screen. The invite link applies it to the login it opens.",
+            "type": "boolean",
+            "example": true
           }
         }
       },
@@ -24425,6 +24733,7 @@
           "is_active",
           "permissions",
           "platform",
+          "select_account",
           "token",
           "url"
         ],
@@ -24467,6 +24776,11 @@
             ],
             "example": "facebook"
           },
+          "select_account": {
+            "description": "Whether the login the invite link opens asks the person which account to connect, as chosen when the invite was created.",
+            "type": "boolean",
+            "example": true
+          },
           "token": {
             "type": "string",
             "example": "a55755cf..."
@@ -24503,6 +24817,7 @@
           "id",
           "permissions",
           "platform",
+          "select_account",
           "token",
           "url"
         ],
@@ -24535,6 +24850,11 @@
               }
             ],
             "example": "facebook"
+          },
+          "select_account": {
+            "description": "Whether the login the invite link opens asks the person which account to connect, as chosen when the invite was created.",
+            "type": "boolean",
+            "example": true
           },
           "token": {
             "type": "string",
@@ -25297,15 +25617,20 @@
             "type": "string",
             "example": "page_follows"
           },
+          "partition": {
+            "description": "Partition is present on breakdown metrics only. true means the values split one whole without overlap, so they add up and each day carries a total point. false means a value may count the same people as another (or values are shares), so never add them up.",
+            "type": "boolean",
+            "example": true
+          },
           "points": {
-            "description": "Points are ordered oldest first.",
+            "description": "Points are ordered oldest first, and on a breakdown grouped by dimension.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AnalyticsPoint"
             }
           },
           "source": {
-            "description": "Source is reported, sampled, owned, or mixed when a rollup combines more\nthan one.",
+            "description": "Source is reported (the platform's own figure for that day), sampled (the total as it stood that day), owned (counted by SocialAPI), or mixed when the sum combines more than one.",
             "type": "string",
             "example": "reported"
           }
@@ -25615,7 +25940,7 @@
         ],
         "properties": {
           "avg_engagements": {
-            "description": "AvgEngagements is the mean engagements of the posts published in this\nhour. It describes your past posts, not when your audience is online.",
+            "description": "AvgEngagements is the slot's score: the mean engagements (likes + comments + shares + saves) of the posts published in this hour. It describes your past posts, not when your audience is online.",
             "type": "number",
             "example": 118.4
           },
@@ -25639,16 +25964,24 @@
         "type": "object",
         "required": [
           "cells",
+          "min_posts",
           "posts_considered"
         ],
         "properties": {
           "cells": {
+            "description": "Cells lists the hours in which something was published, by weekday then hour. An hour that is not listed had no post.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OverviewBestTimeCell"
             }
           },
+          "min_posts": {
+            "description": "MinPosts is how many posts a grid needs. Below it, cells is empty.",
+            "type": "integer",
+            "example": 10
+          },
           "posts_considered": {
+            "description": "PostsConsidered is how many posts the grid is based on.",
             "type": "integer",
             "example": 42
           }
@@ -28557,12 +28890,9 @@
       },
       "UpdateAccountPermissionsRequest": {
         "type": "object",
-        "required": [
-          "permissions"
-        ],
         "properties": {
           "permissions": {
-            "description": "Permissions replaces the account's permissions and is required. Send null to give the account every permission, including ones added later. An empty list is rejected. Removing a permission immediately deletes the comments, messages, analytics and posts not published through SocialAPI that it covers; posts published through SocialAPI are kept. Valid values: posts.read, posts.write, comments.read, comments.write, messages.read, messages.write, reviews.read, reviews.write, analytics.read.",
+            "description": "Permissions replaces the account's permissions. Required unless post_series_enabled is sent. Send null to give the account every permission, including ones added later. An empty list is rejected. Removing a permission immediately deletes the comments, messages, analytics and posts not published through SocialAPI that it covers; posts published through SocialAPI are kept. Valid values: posts.read, posts.write, comments.read, comments.write, messages.read, messages.write, reviews.read, reviews.write, analytics.read.",
             "type": "array",
             "items": {
               "type": "string"
@@ -28572,6 +28902,11 @@
               "comments.write"
             ],
             "nullable": true
+          },
+          "post_series_enabled": {
+            "description": "PostSeriesEnabled turns daily post analytics history on or off for an X account. Off by default. X bills these post reads to your own X app. X accounts only.",
+            "type": "boolean",
+            "example": true
           }
         }
       },
