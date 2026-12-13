@@ -44,7 +44,7 @@ An unsupported call returns `501 resource.not_supported`. Read the `capabilities
 | Reviews | No | Instagram has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
 | Automations | Yes | Comment and DM triggers, buttons, multi-step flows, the Follow gate. See [Automations](/guides/automations) |
 | Account summary | Yes | Needs the `analytics.read` [permission](/guides/permissions): see [Account summary](#account-summary) |
-| Analytics | Yes | See [Analytics](/guides/analytics) |
+| Analytics | Yes | Followers, account insights, and follower demographics day by day, and insights for posts, Reels, and stories. See [Daily insights](#daily-insights) |
 | Collaboration invites | Yes | List, accept, decline. Invites are sent at publish time only |
 | Webhook events | Yes | See [Webhook events](#webhook-events) |
 
@@ -163,7 +163,7 @@ SocialAPI's Meta app requests these scopes at connect. You apply for no app revi
 | `instagram_manage_engagement` | Like a comment | `comments.write` |
 | `instagram_manage_messages` | Read and send DMs and private replies | `messages.read`, `messages.write` |
 | `pages_messaging` | Receive DM events for the linked Page | `messages.read`, `messages.write` |
-| `instagram_manage_insights` | Account summary and post insights | `analytics.read` |
+| `instagram_manage_insights` | Account summary, [daily insights](#daily-insights), and post insights | `analytics.read` |
 
 The account stays limited to the permissions you selected: an account connected with `comments.read` alone cannot reply to comments.
 
@@ -216,7 +216,7 @@ Response (HTTP 200):
 }
 ```
 
-Each item has `id`, `platform`, `caption`, `media_type`, `media_url`, `permalink`, `timestamp`, `like_count`, `comments_count`, `shares_count`, `view_count`, `account_id`, and `metadata`. `like_count`, `comments_count`, `shares_count`, and `view_count` are always `0` on a story. An item also carries `settings` when Instagram reports any: see [Settings on published posts](/platforms/instagram/publishing#settings-on-published-posts). `metadata.is_story` is always `true`, and `metadata.expires_at` is the posting time plus 24 hours. For a video story with no `media_url`, the cover image is returned as `media_url`.
+Each item has `id`, `platform`, `caption`, `media_type`, `media_url`, `permalink`, `timestamp`, `like_count`, `comments_count`, `shares_count`, `view_count`, `account_id`, and `metadata`. `like_count`, `comments_count`, `shares_count`, and `view_count` are always `0` on a story: its views, reach, and replies are in [Story insights](#story-insights). An item also carries `settings` when Instagram reports any: see [Settings on published posts](/platforms/instagram/publishing#settings-on-published-posts). `metadata.is_story` is always `true`, and `metadata.expires_at` is the posting time plus 24 hours. For a video story with no `media_url`, the cover image is returned as `media_url`.
 
 ## Collaboration invites
 
@@ -272,7 +272,47 @@ Response (HTTP 200):
 }
 ```
 
-The insight totals need the `analytics.read` [permission](/guides/permissions) on the account. An account without it returns `403 account.permission_missing`. When Instagram withdraws the insights access, the next call can return `403 platform.instagram.insights_scope_missing` instead: reconnect the account. Instagram's insight data can lag by up to 48 hours. Per-post and per-account metrics over a window you choose are in [Analytics](/guides/analytics).
+The insight totals need the `analytics.read` [permission](/guides/permissions) on the account. An account without it returns `403 account.permission_missing`. When Instagram withdraws the insights access, the next call can return `403 platform.instagram.insights_scope_missing` instead: reconnect the account. Instagram's insight data can lag by up to 48 hours. For the same figures day by day over a range you choose, read [daily insights](#daily-insights).
+
+## Daily insights
+
+`GET /v1/accounts/{account_id}/analytics` returns the account's insights day by day, under Instagram's own metric names with an `instagram_` prefix. Filters, units, and response fields are in [Read daily history](/guides/analytics#read-daily-history).
+
+| Metric | Kind | Meaning |
+|---|---|---|
+| `instagram_followers_count`, `following_count` | `gauge` | Followers, and accounts the account follows |
+| `instagram_reach`, `instagram_views` | `flow` | Accounts reached, and views |
+| `instagram_accounts_engaged`, `instagram_total_interactions` | `flow` | Accounts that interacted, and interactions |
+| `instagram_likes`, `instagram_comments`, `instagram_replies`, `instagram_saves`, `instagram_shares`, `instagram_reposts` | `flow` | Interactions by kind. `instagram_replies` counts replies to stories |
+| `instagram_follows_and_unfollows` | `flow` | New follows minus unfollows. It can be negative |
+| `instagram_profile_links_taps` | `flow` | Taps on the profile's contact links |
+| `instagram_follower_demographics_country`, `instagram_follower_demographics_city`, `instagram_follower_demographics_age`, `instagram_follower_demographics_gender` | `gauge` | Followers by value, 1 reading per week. The `dimension` is the country code, city, age range, or gender. Instagram lists the top 45 values, for accounts with at least 100 followers |
+
+`GET /v1/posts/{post_id}/analytics` follows a feed post or Reel for its first 30 days. These are running totals:
+
+| Post type | Metrics |
+|---|---|
+| Every feed post and Reel | `post_likes`, `post_comments`, `post_shares`, `instagram_post_views`, `instagram_post_reach`, `instagram_post_total_interactions`, `instagram_post_likes`, `instagram_post_comments`, `instagram_post_saved`, `instagram_post_shares` |
+| Feed posts | `instagram_post_follows`, `instagram_post_profile_visits` |
+| Reels | `instagram_post_ig_reels_avg_watch_time`, `instagram_post_ig_reels_video_view_total_time`, in milliseconds |
+
+- **Days:** Instagram cuts its days at midnight Pacific time (`day_tz` is `America/Los_Angeles`) and can publish a figure up to 48 hours late. Follower counts and post metrics use UTC days.
+- **How far back:** Instagram serves 90 days of account insights, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
+- **Permissions:** everything except the follower and following counts and `post_likes`, `post_comments`, and `post_shares` needs `instagram_business_manage_insights` (`instagram_manage_insights` on [Facebook Login](#connect-through-facebook-login)). Reconnect the account to grant it. Until then, these metrics have no series and the others keep working.
+
+### Story insights
+
+Story insights are being made available progressively. Until an account has them, these metrics are absent and `coverage` shows the gap.
+
+Instagram reports a story's figures once, when the story expires 24 hours after posting. `GET /v1/posts/{post_id}/analytics` returns them for a story you published through SocialAPI:
+
+| Metric | Meaning |
+|---|---|
+| `instagram_story_views`, `instagram_story_reach` | Views, and accounts reached |
+| `instagram_story_replies` | Replies to the story |
+| `instagram_story_navigation` | Taps while watching, with a `dimension` per action: `TAP_FORWARD`, `TAP_BACK`, `TAP_EXIT` |
+
+Instagram hides a story figure below 5, so that metric has no point. A story published in the Instagram app has no SocialAPI post ID and no history. Once story insights are available for an account you connected earlier, reconnect it with the `analytics.read` permission to receive them.
 
 ## Webhook events
 
@@ -317,7 +357,7 @@ SocialAPI's Meta app requests these scopes at connect through Instagram Login. Y
 | `instagram_business_manage_comments` | Read, reply to, hide, and delete comments, read mentions, and the first comment | `comments.read`, `comments.write` |
 | `instagram_business_manage_messages` | Read and send DMs and private replies | `messages.read`, `messages.write` |
 | `instagram_business_content_publish` | Publish posts, Reels, carousels, and Stories | `posts.write` |
-| `instagram_business_manage_insights` | Account summary and post insights | `analytics.read` |
+| `instagram_business_manage_insights` | Account summary, [daily insights](#daily-insights), post insights, and story insights | `analytics.read` |
 
 Instagram asks for comments and for messages as 1 scope each, covering both reading and writing, so the consent screen shows the broader scope. The account stays limited to the permissions you selected: an account connected with `comments.read` alone cannot reply to comments.
 
