@@ -38,7 +38,7 @@ An unsupported call returns `501 resource.not_supported`. A Beta row depends on 
 | DMs | No | Threads has no messaging API. `501 resource.not_supported` |
 | Reviews | No | `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
 | Mentions | Yes | Needs `threads_manage_mentions`. List, reply, and the `mention.received` event |
-| Insights | Yes | Needs `threads_manage_insights`. Post-level and account-level metrics. Without it, `likes` and `comments` in the `metrics` of a Threads post stay `0` |
+| Insights | Yes | Needs `threads_manage_insights`. Post-level and account-level metrics, live and day by day: see [Insights](#insights) and [Daily insights](#daily-insights). Without it, `likes` and `comments` in the `metrics` of a Threads post stay `0` |
 | Profile discovery | Beta | Needs `threads_profile_discovery`. Public profile lookup by exact username |
 | Automations | No | Automations run on Instagram and Facebook accounts only. `422 automation.platform_unsupported` |
 | Webhook events | Yes | See [Webhook events](#webhook-events) |
@@ -185,6 +185,24 @@ Each metric comes back as a scalar (`value`), a dated series (`values`), or, for
 
 The `400` codes for these parameters are in [Errors](/guides/errors).
 
+## Daily insights
+
+`GET /v1/accounts/{account_id}/analytics` returns the account's insights day by day, under Threads' own metric names with a `threads_` prefix. Filters, units, and response fields are in [Read daily history](/guides/analytics#read-daily-history).
+
+| Metric | Kind | Meaning |
+|---|---|---|
+| `threads_followers_count` | `gauge` | Followers |
+| `threads_views` | `flow` | Views of the profile's posts |
+| `threads_likes`, `threads_replies`, `threads_reposts`, `threads_quotes` | `flow` | Interactions by kind |
+| `threads_clicks` | `flow` | Clicks on links in the account's posts |
+| `threads_follower_demographics_country`, `threads_follower_demographics_city`, `threads_follower_demographics_age`, `threads_follower_demographics_gender` | `gauge` | Followers by value, 1 reading per week, for accounts with at least 100 followers. The `dimension` is the country code, city, age range, or gender |
+
+`GET /v1/posts/{post_id}/analytics` follows a post for its first 30 days with running totals: `post_likes`, `post_comments`, `threads_post_views`, `threads_post_likes`, `threads_post_replies`, `threads_post_reposts`, `threads_post_quotes`, and `threads_post_shares`.
+
+- **Days:** Threads cuts its days at midnight Pacific time (`day_tz` is `America/Los_Angeles`). Follower counts and post metrics use UTC days.
+- **How far back:** Threads serves daily insights from 2024-04-13, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
+- **Permissions:** every metric needs `threads_manage_insights`. An account connected before 2026-10-17 has none of them until you reconnect it.
+
 ## Profile discovery
 
 `GET /v1/platforms/threads/profile-lookup` returns the public profile for an exact username. A leading `@` is optional. It needs `threads_profile_discovery`.
@@ -260,7 +278,7 @@ SocialAPI's Meta Threads app requests these scopes at connect. You apply for no 
 | `threads_read_replies` | Read replies | `comments.read` |
 | `threads_manage_mentions` | Mentions | `comments.read` |
 | `threads_manage_replies` | Hide and unhide replies, `reply_control` on a post | `comments.write` |
-| `threads_manage_insights` | Insights, and the like and reply counts on posts | `analytics.read` |
+| `threads_manage_insights` | Insights, [daily insights](#daily-insights), and the like and reply counts on posts | `analytics.read` |
 
 Threads asks for publishing and deleting as 1 pair of scopes shared by `posts.write` and `comments.write`, so the consent screen can show more than you selected. The account stays limited to the permissions you selected.
 
