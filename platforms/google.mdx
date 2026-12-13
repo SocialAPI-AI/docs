@@ -43,6 +43,7 @@ An unsupported call returns `501 resource.not_supported`.
 | Mentions | No | `501 resource.not_supported` |
 | Automations | No | Automations run on Instagram and Facebook accounts. A Google account returns `422 automation.platform_unsupported` |
 | Performance metrics | Yes | Daily series per location. See [Performance metrics](#performance-metrics) |
+| Analytics | Yes | The same performance metrics in account and brand history, next to your other platforms. See [Daily history](#daily-history) |
 | Search keywords | Yes | Monthly. See [Search keywords](#search-keywords) |
 | Webhook events | Yes | Review, location, and connection events. See [Webhook events](#webhook-events) |
 
@@ -78,6 +79,7 @@ Google-specific rules:
 - **One location per account.** Each connected `google` account is 1 Business Profile location.
 - **A choice when the login manages more than 1 location.** The redirect carries `status=selection_required` and a `connection_id` instead of an `account_id`. You choose exactly 1 location: see [Choose a Google Business Profile](/guides/connect-accounts#choose-a-google-business-profile). A login with 1 location connects at once. A login with none ends with `status=error` and `error=platform.google.no_locations` on your `redirect_uri`. A person who leaves the Business Profile permission unticked on Google's consent screen ends with `status=error` and `error=platform.google.insufficient_scope`: ask them to connect again and allow every permission.
 - **One Google Business Profile per brand.** Connecting a second location to the same brand ends with `status=error` and `error=account.already_linked` on your `redirect_uri`, or returns `409 account.already_linked` from the select call. Assigning a second location with the assign call returns `409 platform.google.brand_has_account`. Assigning a location that another brand already holds with the assign call returns `400 validation.location_already_assigned`.
+- **Choose the Google account.** Send `select_account: true` and Google shows its account chooser on every connect, so the person picks the Google login that manages the Business Profile instead of continuing with the one signed in on their browser. See [Let the person choose the account](/guides/connect-accounts#let-the-person-choose-the-account).
 - **More locations later, without a new consent screen.** The login stays. Assign its other locations to your other brands with [`POST /v1/platforms/google/logins/{login_id}/locations/{location_id}/assign`](/platforms/google/locations#connect-another-location-to-a-brand).
 - **Reconnect.** When Google no longer accepts the saved connection, calls return `401 platform.google.auth`. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
 
@@ -132,6 +134,17 @@ A day with no activity is an explicit `0`, not a gap. Google publishes no retent
 | `BUSINESS_BOOKINGS` | Bookings made from the listing |
 | `BUSINESS_FOOD_ORDERS` | Food orders placed from the listing |
 | `BUSINESS_FOOD_MENU_CLICKS` | Clicks on the food menu |
+
+### Daily history
+
+`GET /v1/accounts/{account_id}/analytics` returns the same 11 metrics, under the same names, in the shape every platform shares. Use it to chart a location next to your other accounts. Filters and response fields are in [Read daily history](/guides/analytics#read-daily-history).
+
+- **Kind:** every metric is a `flow`: sum the days for a period total.
+- **Days without activity:** a day at 0 has no point here, while the performance metrics endpoint returns an explicit `0`.
+- **Days:** Google does not say where it cuts a day, so `day_tz` is `unknown`. It publishes a day several days late, usually 3 to 6.
+- **How far back:** as far as Google serves, about 18 months, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
+- **Permissions:** the account needs `analytics.read`. A connected location needs no reconnect.
+- **Not available:** follower counts, demographics, and post insights. Google reports none for a location.
 
 ## Search keywords
 
