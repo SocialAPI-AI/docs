@@ -4,9 +4,9 @@ sidebarTitle: "Connect accounts"
 description: "Connect Instagram, Facebook, TikTok, YouTube, LinkedIn, X, and more to SocialAPI, choose a location, reconnect, and disconnect accounts."
 ---
 
-A connected account is one social account (an Instagram account, a Facebook login with its Pages, a YouTube channel, a Telegram bot) that SocialAPI can act on for you. You start a connection with `POST /v1/accounts/connect`, send the person to the platform's consent screen, and SocialAPI redirects them back to your app with the new account's ID. SocialAPI keeps the platform's access tokens, so you never receive or refresh them.
+A connected account is one social account (an Instagram account, a Facebook login with its Pages, a YouTube channel, a Telegram bot) or one ad account that SocialAPI can act on for you. You start a connection with `POST /v1/accounts/connect`, send the person to the platform's consent screen, and SocialAPI redirects them back to your app with the new account's ID. SocialAPI keeps the platform's access tokens, so you never receive or refresh them.
 
-The same flow serves every platform. Telegram, Bluesky, and App Store Connect skip the consent screen and connect in one request. Google Business Profile can pause so you choose which location to connect, and LinkedIn so you choose a member profile or a company Page. Facebook can pause so you choose which Pages join the brand (see [Facebook Pages](#facebook-pages)), and you can move Pages between brands afterwards. Connecting, reconnecting, and disconnecting cost no credits.
+The same flow serves every platform. Telegram, Bluesky, and App Store Connect skip the consent screen and connect in one request. Google Business Profile can pause so you choose which location to connect, and LinkedIn so you choose a member profile or a company Page. Facebook can pause so you choose which Pages join the brand (see [Facebook Pages](#facebook-pages)), and you can move Pages between brands afterwards. Meta Ads, Google Ads, and TikTok Ads (Beta) can pause so you choose one ad account (see [Choose an ad account](#choose-an-ad-account)). Connecting, reconnecting, and disconnecting cost no credits.
 
 ## Endpoints
 
@@ -14,7 +14,7 @@ The same flow serves every platform. Telegram, Bluesky, and App Store Connect sk
 |---|---|---|
 | `POST` | `/v1/accounts/connect` | Start a connection, or reconnect an existing account |
 | `GET` | `/v1/accounts` | List your connected accounts and their status. Filter to one brand with `brand_id` |
-| `GET` | `/v1/accounts/pending/{connection_id}` | Read a connection that waits for you to choose a location, a LinkedIn profile or Page, or Facebook Pages |
+| `GET` | `/v1/accounts/pending/{connection_id}` | Read a connection that waits for you to choose a location, a LinkedIn profile or Page, Facebook Pages, or an ad account |
 | `POST` | `/v1/accounts/pending/{connection_id}/select` | Make the choice and finish the connection |
 | `PATCH` | `/v1/accounts/{account_id}` | Change the account's permissions: see [Account permissions](/guides/permissions) |
 | `DELETE` | `/v1/accounts/{account_id}` | Disconnect an account |
@@ -64,7 +64,7 @@ Store `account_id` against your user. The account is usable at once.
 | `brand_id` | string | No | The brand to connect the account into. Without it, SocialAPI creates a new brand named after the account, and the new brand counts against your plan's brand allowance |
 | `redirect_uri` | string | No | Where SocialAPI sends the person after the consent screen. See [Redirect URI rules](#redirect-uri-rules). Without it, the person sees a SocialAPI page that says the account is connected (or why it failed). Platforms that connect without a consent screen ignore it |
 | `state` | string | No | Your own value, up to 512 characters, returned unchanged on the redirect. Use it to match the redirect to the session that started it |
-| `permissions` | array of strings | No | The [permissions](/guides/permissions#the-permissions) to request: `posts.read`, `posts.write`, `comments.read`, `comments.write`, `messages.read`, `messages.write`, `reviews.read`, `reviews.write`, `analytics.read`. Omit it to keep the brand's current selection for this platform, or to request every permission when the brand has none. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown` |
+| `permissions` | array of strings | No | The [permissions](/guides/permissions#the-permissions) to request: `posts.read`, `posts.write`, `comments.read`, `comments.write`, `messages.read`, `messages.write`, `reviews.read`, `reviews.write`, `analytics.read`, `ads.read`, `ads.write`. Omit it to keep the brand's current selection for this platform, or to request every permission when the brand has none. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown` |
 | `metadata` | object | No | Platform-specific connect options, documented on each platform's page: `bot_token` for Telegram, `identifier`, `app_password`, and `auth_factor_token` for Bluesky, `key_id`, `issuer_id`, `private_key`, and `app_id` for [App Store Connect](/platforms/app-store-connect#connect-an-account), `connection_type` for [TikTok](/platforms/tiktok#creator-connection) and [LinkedIn](/platforms/linkedin#connect-an-account), and `connection_type: "facebook_login"` for [Instagram](/platforms/instagram#connect-through-facebook-login) |
 | `select_account` | boolean | No | Set to `true` to have the platform ask the person which account to connect, instead of continuing with the account already signed in on their browser. Applied on platforms that offer an account choice at login. The other platforms accept the field and show their usual login screen. Defaults to `false`. See [Let the person choose the account](#let-the-person-choose-the-account) |
 
@@ -79,7 +79,7 @@ The person has 1 hour from your request to finish on the platform. After 1 hour,
 
 ## How a connection works
 
-A connection either completes at once, pauses for a choice (a Google location, a LinkedIn member profile or company Page, Facebook Pages, or a WhatsApp number), or fails. Every outcome reaches your `redirect_uri` as query parameters.
+A connection either completes at once, pauses for a choice (a Google location, a LinkedIn member profile or company Page, Facebook Pages, a WhatsApp number, or an ad account), or fails. Every outcome reaches your `redirect_uri` as query parameters.
 
 ```mermaid
 flowchart TD
@@ -103,8 +103,8 @@ flowchart TD
   <Step title="Read the result on your redirect URI">
     SocialAPI completes the authorization with the platform and redirects the person to your `redirect_uri` with `status` and the parameters below. Check `status` first, then compare `state` with the value you sent.
   </Step>
-  <Step title="Choose a Google Business Profile, a LinkedIn profile or Page, Facebook Pages, or a WhatsApp number, if asked">
-    When `status` is `selection_required`, read the candidates and choose within 30 minutes, as described in [Choose a Google Business Profile](#choose-a-google-business-profile), [Choose a LinkedIn profile or Page](#choose-a-linkedin-profile-or-page), [Choose Facebook Pages](#choose-facebook-pages), and [Choose a WhatsApp number](/platforms/whatsapp#choose-a-number).
+  <Step title="Choose a Google Business Profile, a LinkedIn profile or Page, Facebook Pages, a WhatsApp number, or an ad account, if asked">
+    When `status` is `selection_required`, read the candidates and choose within 30 minutes, as described in [Choose a Google Business Profile](#choose-a-google-business-profile), [Choose a LinkedIn profile or Page](#choose-a-linkedin-profile-or-page), [Choose Facebook Pages](#choose-facebook-pages), [Choose a WhatsApp number](/platforms/whatsapp#choose-a-number), and [Choose an ad account](#choose-an-ad-account).
   </Step>
 </Steps>
 
@@ -157,8 +157,11 @@ The `platform` field takes one of these values:
 | `telegram` | Telegram | One request with a bot token, no consent screen |
 | `bluesky` | Bluesky | One request with an app password, no consent screen |
 | `app_store_connect` | App Store Connect | One request with your App Store Connect API key, no consent screen. One app per account |
+| `meta_ads` | Meta Ads (Beta) | Consent screen, then a choice of ad account when the person shares more than one. See [Meta Ads](/platforms/meta-ads#connect-an-account) |
+| `google_ads` | Google Ads (Beta) | Consent screen, then a choice of ad account when the login reaches more than one. See [Google Ads](/platforms/google-ads#connect-an-account) |
+| `tiktok_ads` | TikTok Ads (Beta) | Consent screen, then a choice of ad account when the person shares more than one. See [TikTok Ads](/platforms/tiktok-ads#connect-an-account) |
 
-A slug not in this table, including `trustpilot`, returns `403 billing.platform_not_available`. `linkedin_page` returns `400 validation.platform_invalid`: connect LinkedIn company Pages with `linkedin`. Which app each platform connects through (SocialAPI's or your own) is listed in [Platform apps](/guides/platform-credentials).
+`meta_ads`, `google_ads`, and `tiktok_ads` are in beta: each returns `403 billing.platform_not_available` until your SocialAPI account has [beta access](/guides/ads/beta-access) to it. A slug not in this table, including `trustpilot`, returns the same code. `linkedin_page` returns `400 validation.platform_invalid`: connect LinkedIn company Pages with `linkedin`. Which app each platform connects through (SocialAPI's or your own) is listed in [Platform apps](/guides/platform-credentials).
 
 ## Redirect URI rules
 
@@ -188,16 +191,18 @@ curl -X POST https://api.social-api.ai/v1/accounts/connect \
 
 The response and the redirect are the same as without the field.
 
-This is the platform's own account choice when the person signs in. It is distinct from the choice of a Google location, a LinkedIn member profile or company Page, Facebook Pages, or a WhatsApp number that some connections pause for after the login, which works as described in [Choose a Google Business Profile](#choose-a-google-business-profile) and the sections that follow.
+This is the platform's own account choice when the person signs in. It is distinct from the choice of a Google location, a LinkedIn member profile or company Page, Facebook Pages, a WhatsApp number, or an ad account that some connections pause for after the login, which works as described in [Choose a Google Business Profile](#choose-a-google-business-profile) and the sections that follow.
 
 | Platform | With `select_account: true` |
 |---|---|
 | Google Business Profile | Google shows its account chooser on every connect |
 | YouTube | Google shows its account chooser on every connect |
+| Google Ads | Google shows its account chooser on every connect |
 | Instagram | Instagram asks the person to log in again, so they can enter the account they want. This applies to Instagram Login, the default |
 | Facebook, WhatsApp, and Instagram through [Facebook Login](/platforms/instagram#connect-through-facebook-login) | The usual login screen. Facebook's screen shows who is signed in and offers a link to log into another account |
 | TikTok | The usual login screen. TikTok's authorization page always offers a link to switch account |
 | Threads, LinkedIn, Pinterest, X, Zalo | The usual login screen. To connect another account, the person signs out of the platform, or opens `auth_url` in a private window, before connecting. LinkedIn's consent screen also offers a link for a different member, and Zalo's consent page lets the person pick the Official Account |
+| Meta Ads, TikTok Ads | The usual login screen |
 | Telegram, Bluesky, App Store Connect | These connect in one request with no login screen. The field is accepted and changes nothing |
 
 - `select_account` is optional and defaults to `false`. Omitting it and sending `false` mean the same: every platform shows its usual login screen.
@@ -271,18 +276,18 @@ Response (HTTP 201):
 | Field | Description |
 |---|---|
 | `connection_id` | The pending connection's ID |
-| `platform` | `google`, `linkedin`, `whatsapp`, `facebook`, or `instagram` |
+| `platform` | `google`, `linkedin`, `whatsapp`, `facebook`, `instagram`, `meta_ads`, `google_ads`, or `tiktok_ads` |
 | `expires_at` | When the pending connection expires, 30 minutes after it was created |
-| `profiles[]` | Google: the Business Profiles the login manages. LinkedIn: the member profile and the company Pages the login offers (see [Choose a LinkedIn profile or Page](#choose-a-linkedin-profile-or-page)). Each has `platform_account_id`, `display_name`, `username`, `profile_picture_url`, and `bio`. Facebook and Instagram: an empty array |
-| `pages[]` | Facebook and Instagram only: the candidates to choose from. See [Choose Facebook Pages](#choose-facebook-pages). Absent for Google and LinkedIn |
+| `profiles[]` | Google: the Business Profiles the login manages. LinkedIn: the member profile and the company Pages the login offers (see [Choose a LinkedIn profile or Page](#choose-a-linkedin-profile-or-page)). Meta Ads, Google Ads, and TikTok Ads: the ad accounts (see [Choose an ad account](#choose-an-ad-account)). Each has `platform_account_id`, `display_name`, `username`, `profile_picture_url`, and `bio`. Facebook and Instagram: an empty array |
+| `pages[]` | Facebook and Instagram only: the candidates to choose from. See [Choose Facebook Pages](#choose-facebook-pages). Absent for every other platform |
 | `lost_access[]` | Facebook and Instagram only: Pages this login no longer grants. See [When reconnecting Facebook removes Pages](#when-reconnecting-facebook-removes-pages). Absent when empty |
-| `login_id` | The login behind the connection. For Google, use it to connect more locations later without a new consent screen: see [Google Business Profile locations](/platforms/google/locations). For LinkedIn, see [Connect more profiles and Pages from a login](/platforms/linkedin#connect-more-profiles-and-pages-from-a-login). For Facebook, see [One login, many brands](/platforms/facebook#one-login-many-brands) |
+| `login_id` | The login behind the connection. For Google, use it to connect more locations later without a new consent screen: see [Google Business Profile locations](/platforms/google/locations). For LinkedIn, see [Connect more profiles and Pages from a login](/platforms/linkedin#connect-more-profiles-and-pages-from-a-login). For Facebook, see [One login, many brands](/platforms/facebook#one-login-many-brands). Absent for Meta Ads, Google Ads, and TikTok Ads |
 
 The response has no `data` wrapper: every field is at the top level.
 
 ### Selection rules
 
-- **A pending connection expires 30 minutes after it is created** and works once. The first `select` that succeeds consumes it. On a Facebook or Instagram connection, some failed `select` calls consume it too: see [Choose Facebook Pages](#choose-facebook-pages). A second `select`, or a call after expiry, returns `404 resource.not_found`.
+- **A pending connection expires 30 minutes after it is created** and works once. The first `select` that succeeds consumes it. A `409 account.already_linked` consumes it too: start a new connection to choose again. On a Facebook or Instagram connection, other failed `select` calls also consume it: see [Choose Facebook Pages](#choose-facebook-pages). A second `select`, or a call after expiry, returns `404 resource.not_found`.
 - **A `400` keeps the pending connection.** On a Facebook or Instagram connection, only the three `400` codes listed in [Choose Facebook Pages](#choose-facebook-pages) keep it. Fix the request and send it again within the 30 minutes.
 - **A `platform_account_id` that is not in `profiles[]`** returns `400 validation.profile_not_in_set`.
 - **A body without `platform_account_id`** returns `400 validation.field_required`.
@@ -348,6 +353,22 @@ Response (HTTP 201):
 ```
 
 The [selection rules](#selection-rules) apply. To connect the candidates you did not choose, use the `login_id`, when the response has one, with [the LinkedIn login endpoints](/platforms/linkedin#connect-more-profiles-and-pages-from-a-login): they need no new consent screen.
+
+## Choose an ad account
+
+Meta Ads (`meta_ads`), Google Ads (`google_ads`), and TikTok Ads (`tiktok_ads`) are in beta. Without [beta access](/guides/ads/beta-access) to the platform, `POST /v1/accounts/connect` returns `403 billing.platform_not_available`. Access is given per platform.
+
+One connected account is one ad account. A login that offers a single ad account connects it at once. A login that offers more than one pauses with `status=selection_required`, and you choose exactly one:
+
+| Platform | Ad accounts offered | `platform_account_id` |
+|---|---|---|
+| Meta Ads | The ones the person shares on Meta's screen | `act_` followed by digits |
+| Google Ads | Every enabled account the login reaches, directly or through a manager account. Manager accounts themselves are not offered | The 10-digit customer ID, without dashes |
+| TikTok Ads | The ones the person shares on TikTok's screen | TikTok's ID of the ad account |
+
+Read them in `profiles[]` with `GET /v1/accounts/pending/{connection_id}`, then send the chosen `platform_account_id` to `POST /v1/accounts/pending/{connection_id}/select`. The request and its response are in [Connect an ad account](/guides/ads/overview#connect-an-ad-account). The [selection rules](#selection-rules) apply.
+
+A brand holds one ad account per ads platform. To connect another ad account of the same login, start a new connection with another `brand_id`.
 
 ## Facebook Pages
 
@@ -530,7 +551,7 @@ SocialAPI updates the existing account in place:
 - The account keeps its `permissions` unless you send `permissions` on the reconnect. A narrower list deletes the data the removed permissions covered: see [Removing a permission deletes data](/guides/permissions#removing-a-permission-deletes-data).
 - SocialAPI sends `account.connected` again.
 
-A Facebook reconnect, or an Instagram reconnect through Facebook Login, can end with `status=selection_required` like a first connection: see [Facebook Pages](#facebook-pages). A LinkedIn reconnect can too: choose the same member profile or company Page, as described in [Choose a LinkedIn profile or Page](#choose-a-linkedin-profile-or-page).
+A Facebook reconnect, or an Instagram reconnect through Facebook Login, can end with `status=selection_required` like a first connection: see [Facebook Pages](#facebook-pages). A LinkedIn reconnect can too: choose the same member profile or company Page, as described in [Choose a LinkedIn profile or Page](#choose-a-linkedin-profile-or-page). So can a Meta Ads, Google Ads, or TikTok Ads reconnect: choose the same ad account.
 
 When the person's browser is signed in to a different account on the platform than the one to reconnect, send `select_account: true` so the platform asks which account to use: see [Let the person choose the account](#let-the-person-choose-the-account).
 
@@ -545,7 +566,7 @@ Connecting a platform account that another of your brands already holds moves it
 
 Each of those errors leaves the account in its current brand.
 
-A brand holds one connected account per platform, except LinkedIn, where a brand can hold any number of LinkedIn member profiles and company Pages. Connecting a different account of the same platform into a brand that already has one ends with `status=error` and `error=account.already_linked` on your `redirect_uri`. Telegram, Bluesky, and App Store Connect, which connect in one request, return `409 account.already_linked` from `POST /v1/accounts/connect`, and so does `POST /v1/accounts/pending/{connection_id}/select` for a Google location. On LinkedIn, the select call returns `409 account.already_linked` only when `lock_accounts_to_brand` is `true` and another of your brands holds the chosen member profile or company Page. On Facebook, connecting a brand whose account came from a different Facebook login ends with `error=account.different_login` on your `redirect_uri`.
+A brand holds one connected account per platform, except LinkedIn, where a brand can hold any number of LinkedIn member profiles and company Pages. Connecting a different account of the same platform into a brand that already has one ends with `status=error` and `error=account.already_linked` on your `redirect_uri`. Telegram, Bluesky, and App Store Connect, which connect in one request, return `409 account.already_linked` from `POST /v1/accounts/connect`, and so does `POST /v1/accounts/pending/{connection_id}/select` for a Google location or an ad account. On LinkedIn, the select call returns `409 account.already_linked` only when `lock_accounts_to_brand` is `true` and another of your brands holds the chosen member profile or company Page. On Facebook, connecting a brand whose account came from a different Facebook login ends with `error=account.different_login` on your `redirect_uri`.
 
 A Google login with more than one YouTube channel connects every channel in one authorization, and the redirect carries every account in `account_ids`. Without `brand_id`, each channel connects into its own new brand named after the channel. With a `brand_id`, the brand takes one channel, and each further channel ends the connection with `status=error` and `error=account.already_linked` on your `redirect_uri`. Channels connected before the error stay connected.
 
@@ -593,6 +614,7 @@ Send `url` to the person. They approve on the platform's consent screen, SocialA
 - `platform: "linkedin_page"` returns `400 validation.platform_invalid`. Use `linkedin`.
 - Telegram, Bluesky, and App Store Connect have no consent screen for an invite to open, so `POST /v1/invites` for them returns `400 validation.field_invalid` with `meta.field` set to `platform`. Connect them with [`POST /v1/accounts/connect`](#your-first-connection) and their credentials.
 - A Facebook invite connects every Page of the person's login that none of your other brands holds. The person cannot choose Pages. When `facebook_page_selection` is `true`, more Pages than [your plan allows per brand](/guides/plans#facebook-pages-per-brand) end the invite with `platform.facebook.page_cap`.
+- A Meta Ads, Google Ads, or TikTok Ads invite connects a login that offers a single ad account. Get [beta access](/guides/ads/beta-access) to the platform before you create the invite: without it, `POST /v1/invites` still returns a link, and the person sees a SocialAPI error page after they approve. When the login offers more than one ad account, start the connection with [`POST /v1/accounts/connect`](#your-first-connection) and a `redirect_uri` instead, and [choose the ad account](#choose-an-ad-account).
 - An expired, used, or revoked link shows the person a SocialAPI error page.
 - `GET /v1/invites?brand_id={brand_id}` lists the brand's invites, newest first, each with `id`, `platform`, `token`, `url`, `is_active`, `expires_at`, `created_at`, `permissions`, and `select_account`. A missing `brand_id` returns `400 validation.field_required`.
 - `DELETE /v1/invites/{invite_id}` revokes an invite and returns HTTP 204 with no body. An unknown or already used invite returns `404 resource.not_found`.
@@ -620,6 +642,9 @@ Disconnecting an account:
 - **Deletes what SocialAPI stored for it:** its Pages and board settings, its Automations and their run history, its DM conversations and messages, its comments and review replies, and the attachments received in its messages.
 - **Removes the account from your posts.** A post that targeted only this account is deleted. A post that also targeted other accounts keeps those targets.
 - **Asks the platform to end SocialAPI's access** on Instagram, Facebook, Threads, Google Business Profile, YouTube, TikTok, X, and WhatsApp. The account is disconnected even when the platform does not answer. SocialAPI keeps the authorization while another connected account still uses the same platform login, so disconnecting one brand's Facebook or Google account never cuts off another brand.
+- **Asks Google to end the access on Google Ads when it is your last Google Ads account.** While your SocialAPI account has another Google Ads account connected, the access stays at Google and that account keeps working. [Disconnect a Google Ads account](/platforms/google-ads#disconnect-an-account) lists what can stay at Google and how the person removes it.
+- **Leaves the authorization in place on Meta Ads and TikTok Ads.** The person removes SocialAPI on Meta or TikTok: see [Meta Ads](/platforms/meta-ads#connect-an-account) and [TikTok Ads](/platforms/tiktok-ads#connect-an-account).
+- **Changes nothing inside an ad account.** Active campaigns keep running on Meta, Google, or TikTok. To stop them, [set them to `paused`](/guides/ads/campaigns) before you disconnect.
 - **Leaves the authorization in place on LinkedIn, Pinterest, Zalo, Bluesky, and App Store Connect**, which offer SocialAPI no way to end it. The person removes SocialAPI from their platform settings (on Bluesky, deletes the app password; on App Store Connect, revokes the API key). For Telegram, SocialAPI stops receiving the bot's messages, and the bot token stays valid until you revoke it in [@BotFather](https://t.me/BotFather).
 
 `DELETE /v1/accounts/{account_id}` does not send a webhook event.
@@ -630,7 +655,7 @@ Disconnecting an account:
 
 - A missing `platform` returns `400 validation.field_required`.
 - A `state` longer than 512 characters returns `400 validation.customer_state_too_long`.
-- A slug not in the platform slugs table, including `trustpilot`, returns `403 billing.platform_not_available`.
+- A slug not in the platform slugs table, including `trustpilot`, returns `403 billing.platform_not_available`. So do `meta_ads`, `google_ads`, and `tiktok_ads` without [beta access](/guides/ads/beta-access).
 - `linkedin_page` returns `400 validation.platform_invalid`, with `meta.field` set to `platform`.
 - A `metadata.connection_type` that the platform does not accept returns `400 validation.connection_type_invalid`: on LinkedIn, anything but `profile` or `organization`; on TikTok, anything but `business` or `creator`.
 - A request without `brand_id` when your plan's brand allowance is used up returns `403 billing.brands_limit`.
