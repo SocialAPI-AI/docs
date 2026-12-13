@@ -61,6 +61,7 @@ Open `auth_url` from the response. On Google's screen, the person keeps every ch
 
 - The choice lists enabled accounts, including those under a manager account. The manager accounts themselves are left out because they hold no campaigns.
 - `platform_account_id` is the 10-digit customer ID without dashes, such as `1234567890`. The account's `username` shows it as `123-456-7890`.
+- A connection where the person left the Google Ads checkbox unticked ends with `status=error` and `error=platform.google_ads.insufficient_scope` on your `redirect_uri`. Start a new connection.
 - A login that reaches no enabled account ends with `status=error` and `error=validation.no_ad_accounts` on your `redirect_uri`.
 
 ### Disconnect an account
@@ -68,7 +69,7 @@ Open `auth_url` from the response. On Google's screen, the person keeps every ch
 `DELETE /v1/accounts/{account_id}` disconnects one Google Ads account: see [Disconnect an account](/guides/connect-accounts#disconnect-an-account). On Google:
 
 - **Your other Google Ads accounts stay connected.** This includes the ones connected with the same Google login.
-- **Disconnecting your last Google Ads account also ends the access at Google.** SocialAPI asks Google to withdraw everything that this account's Google login gave. If the same Google login also connected Google Ads accounts to another SocialAPI account, those then need to be [reconnected](/guides/connect-accounts#reconnect-an-account).
+- **Disconnecting your last Google Ads account also ends the access at Google.** SocialAPI asks Google to withdraw the access to Google Ads and customer data that this account's Google login gave. If the same Google login also connected Google Ads accounts to another SocialAPI account, those then need to be [reconnected](/guides/connect-accounts#reconnect-an-account).
 - **Some access stays at Google.** If you connected ad accounts with more than one Google login, only the login of the last account you disconnect loses its access. An ad account that is also connected to another SocialAPI account keeps its access too. To end such access, the person who connected removes SocialAPI in the third-party access settings of their Google Account.
 
 ## Campaigns
@@ -212,14 +213,14 @@ Google sends each new lead to a webhook that you set on the lead form. Without t
     In Google Ads, edit the lead form. Expand **Export leads from Google Ads**, then **Other data integration options**. Under **Webhook integration**, paste `url` as the webhook URL and `key` as the webhook key.
   </Step>
   <Step title="Send a test lead, then save">
-    Select **Send test data**. Google sends a test lead to the webhook, and SocialAPI handles it like a real lead: your endpoint receives one `ads.lead.created` event. The event does not say that the lead is a test. With a wrong URL or key, the delivery is refused with HTTP 401 and no event is sent: paste both values again. When the test succeeds, save the form.
+    Select **Send test data**. Google sends a test lead to the webhook, and SocialAPI handles it like a real lead: your endpoint receives one `ads.lead.created` event. The event does not say that the lead is a test. With a wrong `account_id` in the URL or a wrong key, the delivery is refused with HTTP 401 and no event is sent: paste both values again. When the test succeeds, save the form.
   </Step>
 </Steps>
 
-- **One URL and key per connected account.** Use the same 2 values on every lead form of the ad account. SocialAPI sends the events of those forms to this connected account only.
+- **One URL and key per connected account.** Use the same 2 values on every lead form of the ad account. The events of those forms carry the `account_id` of this connected account only.
 - **Reconnecting keeps both values.** [Reconnecting](/guides/connect-accounts#reconnect-an-account) keeps the `account_id`, so the forms need no change.
 - **Disconnecting changes both values.** When you disconnect the ad account and connect it again, it gets a new `account_id`, a new URL, and a new key. Read them again and replace them on every lead form. Until then, the forms send no events.
-- **When the response is `503 system.internal`,** lead webhooks are not available. Read leads with `GET /leads` instead.
+- **When the response is `503 system.internal`,** retry once. If it persists, lead webhooks are not available: read leads with `GET /leads` instead.
 
 ## Conversions
 
@@ -280,8 +281,8 @@ The codes shared by every ads platform are on the [Ads API overview](/guides/ads
 | 403 | `platform.google_ads.permission_denied` | The Google login has no right to do this in the ad account |
 | 403 | `platform.google_ads.insufficient_scope` | The connection has no access to customer data. Reconnect with `ads.write` and keep every checkbox ticked |
 | 429 | `platform.google_ads.rate_limit` | Google's quota is reached. Wait, then retry |
-| 503 | `platform.google_ads.upstream_error`, `platform.google_ads.unreachable`, `platform.google_ads.bad_response` | Google failed to answer, or its answer could not be read. Retry |
-| 503 | `system.internal` | On `GET /lead-webhook`: lead webhooks are not available. Read leads with `GET /leads` |
+| 503 | `platform.google_ads.upstream_error`, `platform.google_ads.unreachable`, `platform.google_ads.bad_response`, `platform.google_ads.oauth_failed` | Google failed to answer, or its answer could not be read. Retry |
+| 503 | `system.internal` | On `GET /lead-webhook`: retry once. If it persists, lead webhooks are not available. Read leads with `GET /leads` |
 
 ## Scopes
 
