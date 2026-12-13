@@ -78,10 +78,10 @@ Response (HTTP 200):
 |---|---|---|
 | `event_name` | Yes | The platform's name of the action, such as `Purchase` on Meta. On Google, the conversion action decides what is counted, and `event_name` is required but not sent |
 | `event_time` | Yes | When it happened, in RFC 3339 |
-| `event_id` | No | Your ID of the event. Send the same value from the browser and the server so the platform counts the event once |
+| `event_id` | No | Your ID of the event. Send the same value from the browser and the server so the platform counts the event once. On Google, `custom_data.order_id` is used first when you send both |
 | `action_source` | No | Where it happened: see the table below. Default `website` |
 | `user_data` | Yes | Who did it: see [User data](#user-data) |
-| `custom_data` | No | `value` (a [decimal string](/guides/ads/conventions#money)), `currency`, `order_id`, `content_ids`, `content_type`, and `num_items`. Google uses `value`, `currency`, and `order_id` |
+| `custom_data` | No | `value` (a decimal string, in `currency`), `currency`, `order_id`, `content_ids`, `content_type`, and `num_items`. Google uses `value`, `currency`, and `order_id` |
 | `options` | TikTok web, app, and CRM events | [Platform-only settings](/guides/ads/conventions#options-and-raw) |
 
 | Platform | `action_source` values |
@@ -106,7 +106,7 @@ To hash the identifiers yourself, set `hashed` to `true` next to `events`. The r
 
 ## How errors apply to a request
 
-SocialAPI checks every event before it sends any. One event that fails the check stops the whole request, and `error.meta.index` is its position in `events`, starting at 0. Fix it and send the request again.
+SocialAPI checks every event before it sends any. One event that fails the check stops the whole request, and `error.meta.index` is its position in `events`, starting at 0. Fix it and send the request again. An invalid `action_source` on TikTok is the exception: it returns `meta.field: "events"` and no `meta.index`.
 
 On TikTok Ads, events of different sources in one request are sent to TikTok one source at a time. If TikTok refuses one source, the events of the sources before it are already reported. Send `event_id` on every event, so that a retry does not count an event twice.
 
@@ -122,7 +122,7 @@ The codes shared by every ads endpoint are on the [overview](/guides/ads/overvie
 | 400 | `validation.hash_invalid` | `hashed` is `true` and a value is not a SHA-256 digest |
 | 400 | `validation.body_invalid` | The body is not valid JSON, or a field has the wrong type, such as an amount sent as a number instead of a string |
 | 400 | `validation.money_invalid` | `custom_data.value` is a string that does not hold a decimal number |
-| 400 | `validation.field_invalid` | `destination_id` is not valid or, on Google and TikTok, `action_source` or an option is not valid. `meta.field` names it |
+| 400 | `validation.field_invalid` | `destination_id` is not valid or, on Google and TikTok, `action_source` or an option is not valid |
 | 400 | `validation.option_unsupported` | Meta: an option is not one of the [conversion event keys](/platforms/meta-ads#options) |
 | 422 | `platform.meta_ads.<code>` | Meta refused the events, for example because of an unknown `action_source` |
 | 403 | `platform.google_ads.insufficient_scope` | The Google connection does not cover conversions: see [Google Ads permissions](/platforms/google-ads#scopes) |

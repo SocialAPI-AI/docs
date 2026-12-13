@@ -14,7 +14,7 @@ Every ads endpoint writes money, status, IDs, and dates the same way on Meta Ads
 
 ## Read the ad account
 
-Read the ad account first. Its `currency` applies to every amount, and its `timezone` applies to every insights date.
+Read the ad account first. Its `currency` applies to budgets, bids, and costs, and its `timezone` applies to every insights date.
 
 ```bash
 curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/account \
@@ -39,7 +39,7 @@ Response (HTTP 200), with `raw` trimmed:
 |---|---|
 | `id` | The platform's ID of the ad account |
 | `name` | The ad account's name on the platform |
-| `currency` | ISO 4217 currency code of every amount on this ad account |
+| `currency` | ISO 4217 currency code of budgets, bids, and costs on this ad account |
 | `timezone` | IANA time zone that insights dates are cut in |
 | `status` | `active` when the ad account can deliver ads. Any other value means the platform has limited or closed it |
 | `platform_status` | The platform's own status, such as `ACTIVE` on Meta |
@@ -52,6 +52,7 @@ An amount is a string that holds a decimal number in the ad account's currency: 
 - Meta takes 2 decimals, or none for a currency without cents such as JPY. More returns `400 validation.money_precision`.
 - A campaign or an ad set takes `daily_budget` or `lifetime_budget`. Sending both returns `400 validation.budget_conflict`.
 - An unset budget is absent from the response.
+- The `value` of a [conversion event](/guides/ads/conversions#event-fields) is in the event's own `currency`, not in the ad account's.
 
 ## Status
 
@@ -62,7 +63,7 @@ An amount is a string that holds a decimal number in the ad account's currency: 
 | `active` | Switched on. An ad delivers only when its ad set and its campaign are `active` too |
 | `paused` | Switched off. Nothing is delivered or spent |
 | `archived` | Put away. Campaigns, ad sets, and ads have it on Meta only. A closed Google ad account has it too |
-| `deleted` | Deleted on the platform |
+| `deleted` | Deleted on the platform. A closed Meta ad account and a disabled TikTok ad account have it too |
 
 - **Creating** takes `active` or `paused`. Without `status`, the object is created `paused`, so a new campaign spends nothing until you activate it.
 - **Changing** takes `active`, `paused`, or `archived`. On Google Ads and TikTok Ads, `archived` returns `400 validation.field_invalid`.
@@ -89,7 +90,7 @@ Platforms review ads before and during delivery. `review_status` reports the out
 | `pending` | The platform is reviewing the ad |
 | `approved` | The ad passed review |
 | `rejected` | The ad cannot deliver. Read `review_feedback`, change the ad, and the platform reviews it again |
-| `limited` | The ad delivers with limits, for example in some places only |
+| `limited` | The platform restricts the ad. On Google and TikTok, the ad delivers with limits, for example in some places only. On Meta, the ad has an issue that can stop its delivery: read `review_feedback` |
 
 `review_status` is absent when the platform reports none on the object. TikTok Ads reports it through the [`ads.review_status.changed`](/guides/ads/webhooks#ads-review_status-changed) event only.
 
