@@ -246,7 +246,7 @@ Your endpoint must return an HTTP `2xx` status within 10 seconds. Any other stat
 
 SocialAPI delivers each event at least once. The same event can arrive more than once, and events can arrive in a different order than they happened. Make your handler idempotent, and read the current state from the API when order matters.
 
-While an endpoint's `is_active` is `false`, SocialAPI sends it nothing. It does not send those events later when you turn the endpoint on again. To recover what you missed, read `GET /v1/events` (within your plan's event history) or the inbox and post endpoints.
+While an endpoint's `is_active` is `false`, SocialAPI sends it nothing, retries included: a delivery still waiting for a retry becomes `failed` at the time of that retry. SocialAPI does not send those events later when you turn the endpoint on again. To recover what you missed, read `GET /v1/events` (within your plan's event history) or the inbox and post endpoints.
 
 ## Retries
 
@@ -270,6 +270,22 @@ Each wait varies by up to 10 percent either way. After the tenth failed attempt,
 A retried event can arrive hours after events that happened later. Order events by their own timestamps, not by arrival.
 
 When an attempt ends in a connection error, a `429`, or a `5xx` other than `501`, SocialAPI sends the same request one more time within the same attempt. Your endpoint can therefore receive the same delivery twice, seconds apart. Both requests carry the same `X-SocialAPI-Delivery`.
+
+## Failing endpoints
+
+When no delivery to an endpoint succeeds, SocialAPI emails the address of your SocialAPI account, so you can fix the endpoint before it stops receiving events:
+
+| Time since the first failed attempt | What happens |
+|---|---|
+| 24 hours | First email |
+| 5 days | Second email |
+| 7 days | SocialAPI sets `is_active` to `false` and emails you |
+
+Each step happens at the first failed attempt after that time. The steps always come in this order, with at least 4 days between the two emails and at least 2 days between the second email and the endpoint turning off. The email gives the endpoint URL, the time of the first failure, the failed attempts of the last 24 hours per HTTP status, and, in the first two emails, the date the endpoint turns off.
+
+One `2xx` response to a delivery starts the count again. So does a `PATCH` that sends `url` or `is_active`.
+
+To turn the endpoint back on, fix it, check it with `POST /v1/webhooks/{webhook_id}/test`, then send `{"is_active": true}` with `PATCH /v1/webhooks/{webhook_id}`.
 
 ## Manage endpoints
 
@@ -407,7 +423,7 @@ Response (HTTP 200):
 
 Each attempt holds the first 10,240 bytes of your response body. An attempt that ended in a connection error has an `error_message` in place of a response. The example `payload` is shortened. The real one is the full body that was sent.
 
-`POST /v1/webhooks/{webhook_id}/deliveries/{delivery_id}/retry` creates a new delivery with the same event and payload and the description `Retry of {delivery_id}`. It returns the new delivery with `status` `pending`. The new delivery gets 10 attempts of its own. The original delivery is unchanged.
+`POST /v1/webhooks/{webhook_id}/deliveries/{delivery_id}/retry` creates a new delivery with the same event and payload and the description `Retry of {delivery_id}`. It returns the new delivery with `status` `pending`. The new delivery gets 10 attempts of its own. Turn the endpoint on first: a retry to an endpoint whose `is_active` is `false` becomes `failed` without being sent. The original delivery is unchanged.
 
 SocialAPI keeps deliveries for the number of days your plan allows (see [History and export allowances](/guides/plans#history-and-export-allowances)).
 
@@ -458,6 +474,7 @@ Which platforms emit each event is listed under the event on [Webhook events](/g
 |---|---|
 | Response time per request | 10 seconds |
 | Attempts per delivery | 10 |
+| Time with no successful delivery before an endpoint turns off | 7 days: [Failing endpoints](#failing-endpoints) |
 | Response body kept per attempt | 10,240 bytes |
 | Deliveries per list page | 1 to 100, default 50 |
 | Delivery history | Per plan: [History and export allowances](/guides/plans#history-and-export-allowances) |
@@ -467,7 +484,7 @@ Which platforms emit each event is listed under the event on [Webhook events](/g
 
 When an event does not arrive, check in this order:
 
-1. **Endpoint state.** `GET /v1/webhooks/{webhook_id}` must show `is_active: true` and the event name in `events`. An event is delivered only to endpoints subscribed to it when it occurs.
+1. **Endpoint state.** `GET /v1/webhooks/{webhook_id}` must show `is_active: true` and the event name in `events`. An endpoint with no successful delivery for 7 days [turns off](#failing-endpoints). An event is delivered only to endpoints subscribed to it when it occurs.
 2. **Past due.** While your SocialAPI account is past due, SocialAPI sends no events and records no deliveries. Calls to the API return `402 billing.past_due`.
 3. **Platform support.** Check **Emitted for** under the event on [Webhook events](/guides/webhook-events). A platform that does not emit the event never sends it.
 4. **Deliveries.** `GET /v1/webhooks/{webhook_id}/deliveries?status=failed` lists failures. Read the attempts of one delivery: `status_code` is your endpoint's response, and `error_message` explains a connection error or timeout.
