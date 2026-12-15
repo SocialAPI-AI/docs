@@ -44,7 +44,7 @@ An unsupported call returns `501 resource.not_supported`.
 | Reviews | No | `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
 | Automations | No | A YouTube account returns `422 automation.platform_unsupported` |
 | Channel summary | Yes | Subscribers, views, and video count |
-| Analytics | Yes | Live post metrics (`likes`, `comments`, `views`, `extra.views`), a live channel summary, and, day by day, subscribers, views, watch time, demographics, and audience retention. See [Daily insights](#daily-insights) |
+| Analytics | Yes | Live post metrics (`likes`, `comments`, `views`, `extra.views`), a live channel summary, and, day by day, subscribers, views, watch time, engagement, demographics, traffic sources, and audience retention. See [Daily insights](#daily-insights) |
 | Webhook events | Partial | Post and account events only. YouTube sends no comment events |
 
 The cross-platform matrix is on [Platforms](/platforms/overview).
@@ -111,29 +111,54 @@ Response (HTTP 200):
 
 `GET /v1/accounts/{account_id}/analytics` returns the channel's figures day by day. Filters, units, and response fields are in [Read daily history](/guides/analytics#read-daily-history).
 
-The `youtube_*` metrics (daily views, watch time, viewer demographics, and audience retention) are being made available progressively. Until a channel has them, they are absent and `coverage` shows the gap.
+The `youtube_*` metrics (daily views, watch time, engagement, demographics, traffic breakdowns, and audience retention) are being made available progressively. Until a channel has them, they are absent and `coverage` shows the gap.
 
 | Metric | Kind | Meaning |
 |---|---|---|
 | `subscriber_count` | `gauge` | Subscribers. A channel that hides its subscriber count has none |
 | `youtube_views` | `flow` | Views that day |
+| `youtube_engaged_views` | `flow` | Views by people who kept watching past the first frame, or who clicked or tapped to play. On Shorts, `youtube_views` counts every start, so it can be higher |
 | `youtube_estimated_minutes_watched` | `flow` | Minutes watched that day |
 | `youtube_average_view_duration` | `gauge` | Average seconds watched per view that day |
 | `youtube_average_view_percentage` | `gauge` | Average share of the video watched per view that day, in hundredths of a percent: `4257` is 42.57% |
+| `youtube_likes`, `youtube_dislikes` | `flow` | Likes and dislikes added that day, minus the ones removed |
+| `youtube_comments`, `youtube_shares` | `flow` | Comments written, and shares made with YouTube's **Share** button |
+| `youtube_subscribers_gained`, `youtube_subscribers_lost` | `flow` | People who subscribed, and people who unsubscribed |
+| `youtube_videos_added_to_playlists`, `youtube_videos_removed_from_playlists` | `flow` | Times the channel's videos were added to a playlist, and times they were removed from one. **Watch later** counts as a playlist |
 | `youtube_viewer_percentage_age_group`, `youtube_viewer_percentage_gender` | `gauge` | Share of viewers by age group and by gender, in hundredths of a percent, over the last 28 days. 1 reading per week |
 | `youtube_views_by_country` | `gauge` | Views by country code over the last 28 days. 1 reading per week |
+
+The likes, dislikes, and playlist metrics can be negative on a day when removals exceed additions.
+
+These breakdowns split the channel's views, minutes watched, or shares over the last 28 days. They are `gauge` metrics with 1 reading per week, and their values add up (`partition` is `true`). The `dimension` is YouTube's own value:
+
+| Metric | Splits | `dimension` |
+|---|---|---|
+| `youtube_views_by_traffic_source`, `youtube_estimated_minutes_watched_by_traffic_source` | Views, and minutes watched, by how viewers found the video | `YT_SEARCH`, `RELATED_VIDEO`, `SHORTS`, `EXT_URL`, `SUBSCRIBER`, and others |
+| `youtube_views_by_device_type`, `youtube_estimated_minutes_watched_by_device_type` | Views, and minutes watched, by type of device | `MOBILE`, `DESKTOP`, `TV`, `TABLET`, `GAME_CONSOLE`, `UNKNOWN_PLATFORM`, and others |
+| `youtube_views_by_operating_system` | Views by the device's operating system | `ANDROID`, `IOS`, `WINDOWS`, and others |
+| `youtube_views_by_playback_location` | Views by the page or app the video played in | `WATCH`, `EMBEDDED`, `SHORTS_FEED`, and others |
+| `youtube_views_by_subscribed_status`, `youtube_estimated_minutes_watched_by_subscribed_status` | Views, and minutes watched, by whether the viewer was subscribed to the channel | `SUBSCRIBED`, `UNSUBSCRIBED` |
+| `youtube_views_by_content_type`, `youtube_estimated_minutes_watched_by_content_type` | Views, and minutes watched, by kind of content | `SHORTS`, `VIDEO_ON_DEMAND`, `LIVE_STREAM`, `STORY`, `UNSPECIFIED` |
+| `youtube_shares_by_sharing_service` | Shares by the service the viewer shared to | `WHATS_APP`, `COPY_PASTE`, and others |
+
+Google lists every value in [YouTube Analytics dimensions](https://developers.google.com/youtube/analytics/dimensions).
 
 `GET /v1/posts/{post_id}/analytics` follows a video for its first 30 days. It returns the running totals `post_likes` and `post_comments`, and these metrics for the video:
 
 | Metric | Kind | Meaning |
 |---|---|---|
 | `youtube_views`, `youtube_estimated_minutes_watched` | `flow` | Views and minutes watched that day. Sum them for a total |
+| `youtube_engaged_views`, `youtube_likes`, `youtube_dislikes`, `youtube_comments`, `youtube_shares`, `youtube_videos_added_to_playlists`, `youtube_videos_removed_from_playlists` | `flow` | The daily counts above, for this video |
+| `youtube_subscribers_gained`, `youtube_subscribers_lost` | `flow` | People who subscribed, and people who unsubscribed, on this video's watch page that day |
 | `youtube_average_view_duration`, `youtube_average_view_percentage` | `gauge` | The averages above, for this video |
+| `youtube_views_by_traffic_source`, `youtube_estimated_minutes_watched_by_traffic_source` | `gauge` | Views, and minutes watched, since publication, by how viewers found the video. 1 reading every seventh day, with the `dimension` values above |
 | `youtube_audience_watch_ratio` | `gauge` | Audience retention, 1 curve per week. The `dimension` is the position in the video, from `0.01` to `1`, and the value compares viewers at that position with the video's views: `12000` is a ratio of 1.2, when people replay that part |
 
 - **Days:** YouTube cuts its days at midnight Pacific time (`day_tz` is `America/Los_Angeles`) and publishes a day 2 to 3 days late. `subscriber_count`, `post_likes`, and `post_comments` use UTC days.
 - **How far back:** views and watch time go back up to 2 years, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
 - **Permissions:** everything except `subscriber_count`, `post_likes`, and `post_comments` needs the `yt-analytics.readonly` scope. A channel connected without it has no series for these metrics, and the rest of the account works as before. Once the data is available for the channel, reconnect it and accept the YouTube Analytics permission on Google's consent screen to add them.
+- **Deletion:** [disconnecting the channel](/guides/connect-accounts#disconnect-an-account) deletes its analytics history and its videos' history at once. Connecting the channel again starts a new history. When a video is deleted, through SocialAPI or on YouTube, its history is deleted too.
 
 ## Comments
 
@@ -165,7 +190,7 @@ SocialAPI's Google app uses these scopes. You apply for no Google app review.
 | Scope | Used for |
 |---|---|
 | `https://www.googleapis.com/auth/youtube.force-ssl` | Upload, edit, and delete videos, read channel and video data, and read, post, moderate, and edit comments. Every account |
-| `https://www.googleapis.com/auth/yt-analytics.readonly` | [Daily insights](#daily-insights): views, watch time, demographics, and audience retention. Optional: the account works without it. Belongs to the `analytics.read` permission |
+| `https://www.googleapis.com/auth/yt-analytics.readonly` | The `youtube_*` metrics of [Daily insights](#daily-insights): views, watch time, engagement, demographics, traffic breakdowns, and audience retention. Optional: the account works without it. Belongs to the `analytics.read` permission |
 
 `youtube.force-ssl` covers reading and writing, so the consent screen shows it whatever you select. The account is still limited to the permissions you selected: an account connected with `comments.read` alone cannot reply to comments.
 
