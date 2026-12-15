@@ -33,7 +33,7 @@ Each row that is not Yes states what the call returns. This table is for the def
 | Live post metrics | Yes | `GET /v1/posts/{post_id}/metrics`, for the account's 20 most recent posts. See [Sync videos](#sync-videos) |
 | Creator info | Yes | Whether the account can post, its longest video, and its interaction locks. See [Creator info](#creator-info) |
 | Account summary | Yes | Profile and counts. See [Account summary](#account-summary) |
-| Analytics | Yes | Followers, account insights, and audience breakdowns day by day, and video insights with reach and watch time. See [Daily insights](#daily-insights) |
+| Analytics | Yes | Followers, account insights, and audience breakdowns day by day, and video insights with reach, watch time, retention, and traffic sources. See [Daily insights](#daily-insights) |
 | Comments, replies, and comments on a post | Yes | See [TikTok comments](/platforms/tiktok/comments) |
 | Hide and unhide a comment | Conditional | Comments written by other people only. TikTok refuses to hide the connected account's own comment, with a `platform.tiktok.*` error |
 | Delete a comment | Conditional | Comments written by the connected account only. TikTok refuses to delete another person's comment, with a `platform.tiktok.*` error |
@@ -81,7 +81,7 @@ TikTok-specific rules:
 - **Account type.** Listing mentions needs a TikTok Business Account: see [Mentions](#mentions).
 - **Connection type.** `metadata.connection_type` is `"business"` (the default) or `"creator"`: see [Creator connection](#creator-connection). Without `connection_type` the connect uses `"business"`. Any other value, including an empty string or a non-string, returns `400 validation.connection_type_invalid`.
 - **Reconnect.** Reconnect with the same flow: see [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
-- **Accounts connected before 2026-10-13.** [Comment](/platforms/tiktok/comments) calls other than `GET /v1/inbox/comments`, and [mention](#mentions) calls, return `501 resource.not_supported` on them until you reconnect them, and no `comment.received` or `mention.received` event is sent.
+- **Accounts connected before 2026-10-13.** [Comment](/platforms/tiktok/comments) calls other than `GET /v1/inbox/comments`, and [mention](#mentions) calls, return `501 resource.not_supported` on them until you reconnect them, and no `comment.received` or `mention.received` event is sent. They have no [insights](#daily-insights) until then either.
 
 ### When TikTok authorization ends
 
@@ -203,7 +203,11 @@ When the account's authorization lacks a scope for these fields, TikTok refuses 
 
 `GET /v1/accounts/{account_id}/analytics` returns the account's insights day by day, under TikTok's own metric names with a `tiktok_` prefix. Filters, units, and response fields are in [Read daily history](/guides/analytics#read-daily-history). This section is for the default connection: a [creator connection](#creator-connection) has the follower and following counts only.
 
-The `tiktok_*` metrics (account insights, audience breakdowns, and video insights) are being made available progressively. Until an account has them, they are absent and `coverage` shows the gap.
+An account has insights when 3 things are in place:
+
+- **Analytics is turned on in TikTok.** The account's owner publishes at least one video, then opens the Analytics page in the TikTok app and taps **Turn On**.
+- **The account was connected on or after 2026-10-13.** An account connected earlier gets insights once you [reconnect it](/guides/connect-accounts#reconnect-an-account).
+- **The person accepted the insights scopes on TikTok's consent screen.** To check, see [See what an account shares](#see-what-an-account-shares).
 
 | Metric | Kind | Meaning |
 |---|---|---|
@@ -217,11 +221,57 @@ The `tiktok_*` metrics (account insights, audience breakdowns, and video insight
 | `tiktok_audience_ages`, `tiktok_audience_genders`, `tiktok_audience_countries`, `tiktok_audience_cities` | `gauge` | Share of the audience by value, in hundredths of a percent: `7554` is 75.54%. 1 reading per week. The `dimension` is the age range, gender, country, or city |
 | `tiktok_audience_activity` | `flow` | Followers active in each hour of a day, 1 reading per week. The `dimension` is the hour, in UTC. A follower active in several hours counts in each, so never add the hours up. For accounts with at least 100 followers |
 
-`GET /v1/posts/{post_id}/analytics` follows a video or photo post for its first 30 days with running totals: `post_likes`, `post_comments`, `post_shares`, `tiktok_post_video_views`, `tiktok_post_reach`, `tiktok_post_likes`, `tiktok_post_comments`, `tiktok_post_shares`, `tiktok_post_favorites`, `tiktok_post_total_time_watched`, and `tiktok_post_average_time_watched`. The 2 watch times are in milliseconds.
+`GET /v1/posts/{post_id}/analytics` follows a video or photo post for its first 30 days. It returns the running totals `post_likes`, `post_comments`, and `post_shares`, and the metrics below. Each figure covers the time since the post was published. The first 8 metrics, from `tiktok_post_video_views` to `tiktok_post_average_time_watched`, cover photo posts too. The others are for videos.
+
+| Metric | Kind | Reading | Meaning |
+|---|---|---|---|
+| `tiktok_post_video_views` | `gauge` | Daily | Times the post was viewed, organic and paid views together |
+| `tiktok_post_reach` | `gauge` | Daily | People who viewed the post at least once |
+| `tiktok_post_likes`, `tiktok_post_comments`, `tiktok_post_shares` | `gauge` | Daily | Likes, comments, and shares |
+| `tiktok_post_favorites` | `gauge` | Daily | Times the post was added to favorites |
+| `tiktok_post_total_time_watched` | `gauge` | Daily | Total time people spent watching, in milliseconds |
+| `tiktok_post_average_time_watched` | `gauge` | Daily | Average watch time, in milliseconds: `4118` is 4.118 seconds. Never add it up across posts |
+| `tiktok_post_full_video_watched_rate` | `gauge` | Daily | Share of viewers who watched the video to the end, in hundredths of a percent: `395` is 3.95%. Never add it up across videos |
+| `tiktok_post_new_followers` | `gauge` | Daily | Viewers who started following the account |
+| `tiktok_post_profile_views` | `gauge` | Daily | Profile views by people who came from the video. TikTok Business Accounts only |
+| `tiktok_post_website_clicks`, `tiktok_post_phone_number_clicks`, `tiktok_post_app_download_clicks` | `gauge` | Every seventh day | Clicks on the account's website, phone number, and app download links by people who came from the video. Verified TikTok Business Accounts only |
+| `tiktok_post_email_clicks`, `tiktok_post_address_clicks` | `gauge` | Every seventh day | Clicks on the profile's **Email** and **Address** buttons by people who came from the video. Verified TikTok Business Accounts only |
+| `tiktok_post_lead_submissions` | `gauge` | Every seventh day | Leads collected from people who came from the video. Verified TikTok Business Accounts only |
+
+The curves and breakdowns of a video have a reading every seventh day of those 30 days. They are `gauge` metrics whose values are shares in hundredths of a percent: `7554` is 75.54%. `partition` is `false`, so read each value on its own:
+
+| Metric | Meaning | `dimension` |
+|---|---|---|
+| `tiktok_post_video_view_retention` | Share of viewers still watching at a given second | The second in the video. Up to 20 seconds per reading, spread evenly from the first to the last |
+| `tiktok_post_engagement_likes` | Share of viewers who liked the video at a given second | The second in the video. The 20 seconds with the largest shares |
+| `tiktok_post_impression_sources` | Share of views by where people found the video | `For You`, `Follow`, `Sound`, `Personal Profile`, `Search`, `Hashtag`, `Others`, `Direct Message` |
+| `tiktok_post_audience_genders` | Share of viewers by gender | `Female`, `Male`, `Other` |
+| `tiktok_post_audience_countries` | Share of viewers by country | The ISO country code. TikTok gives 10 countries at most |
+| `tiktok_post_audience_cities` | Share of viewers by city | The city name. TikTok gives 10 cities at most |
+| `tiktok_post_audience_types` | Share of new and returning viewers, and share of followers and non-followers | `NEW_VIEWER` and `RETURN_VIEWER` add up to 100%, and so do `FOLLOWER_PERCENT` and `NON_FOLLOWER_PERCENT` |
+
+A figure TikTok does not give has no point. A `0` is TikTok's own zero.
 
 - **Days:** TikTok cuts its days in UTC and publishes a day 24 to 48 hours late.
 - **How far back:** TikTok serves 60 days of account insights, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
-- **Permissions:** account insights and audience breakdowns need the `user.insights` scope, video insights need `video.list`, and the 2 watch times also need `video.insights`. An account connected without one of them has no series for its metrics, and the others keep working. Once the data is available for the account, reconnect it to add the scope.
+- **Permissions:** account insights and audience breakdowns need the `user.insights` scope. For a post, `tiktok_post_video_views`, `tiktok_post_reach`, `tiktok_post_likes`, `tiktok_post_comments`, `tiktok_post_shares`, and `tiktok_post_favorites` need `video.list`, and every other `tiktok_post_*` metric needs `video.insights`. An account connected without one of them has no series for its metrics, and the others keep working.
+
+### See what an account shares
+
+The person can decline part of TikTok's consent screen. The account then works with part of its analytics, and `GET /v1/accounts` lists `analytics.read` in its `partial_permissions` (other fields omitted):
+
+```json
+{
+  "id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+  "platform": "tiktok",
+  "effective_permissions": ["posts.read", "posts.write", "comments.read", "comments.write", "analytics.read"],
+  "partial_permissions": ["analytics.read"]
+}
+```
+
+- **When it appears.** SocialAPI adds `analytics.read` once TikTok has declined a request for the insights. An account you just connected therefore shows `[]` at first, whatever the person accepted.
+- **How to add the rest.** [Reconnect the account](/guides/connect-accounts#reconnect-an-account) and have the person accept everything on TikTok's consent screen. `partial_permissions` goes back to `[]`.
+- **Accounts that always show `[]`.** A [creator connection](#creator-connection) has no insights to accept, and neither does an account connected before 2026-10-13.
 
 ## Sync videos
 
@@ -304,7 +354,7 @@ SocialAPI's TikTok app asks the person for these scopes on TikTok's consent scre
 | `user.account.type` | Whether the account is a TikTok Business Account |
 | `user.insights` | Account insights and audience breakdowns: see [Daily insights](#daily-insights) |
 | `video.list` | List the account's posts, their counts, and their insights |
-| `video.insights` | Watch times per post: see [Daily insights](#daily-insights) |
+| `video.insights` | Video insights beyond the counts: watch times, completion rate, retention, new followers, profile views, clicks, traffic sources, and viewer breakdowns. See [Daily insights](#daily-insights) |
 | `video.publish` | Publish videos and photo carousels as the account |
 | `video.upload` | Send a post to the account's TikTok drafts |
 | `comment.list` | Read comments and replies, and receive `comment.received` |
