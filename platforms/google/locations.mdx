@@ -1,10 +1,10 @@
 ---
 title: Google Business Profile locations
 sidebarTitle: "Locations"
-description: Read, assign, and update Google Business Profile locations, and manage a location's photos, attributes, food menus, and reservation and ordering links.
+description: Read, assign, and update Google Business Profile locations, and manage a location's photos, attributes, food menus, reservation and ordering links, and managers.
 ---
 
-A Google Business Profile location is one business listing on Google Search and Maps. In SocialAPI, each connected `google` account is one location. These endpoints list the locations a Google login manages, connect another one to a brand, update a location's public profile, and manage its photos and videos, attributes, food menus, and reservation and ordering links.
+A Google Business Profile location is one business listing on Google Search and Maps. In SocialAPI, each connected `google` account is one location. These endpoints list the locations a Google login manages, connect another one to a brand, update a location's public profile, and manage its photos and videos, attributes, food menus, reservation and ordering links, and managers.
 
 ## Endpoints
 
@@ -27,6 +27,9 @@ A Google Business Profile location is one business listing on Google Search and 
 | `PATCH` | `/v1/platforms/google/accounts/{account_id}/place-action-links/{link_id}` | Change a link |
 | `DELETE` | `/v1/platforms/google/accounts/{account_id}/place-action-links/{link_id}` | Remove a link |
 | `GET` | `/v1/platforms/google/accounts/{account_id}/place-action-types` | List the link types the location can offer |
+| `GET` | `/v1/platforms/google/accounts/{account_id}/managers` | List the people with access to the profile |
+| `POST` | `/v1/platforms/google/accounts/{account_id}/managers` | Invite a manager |
+| `DELETE` | `/v1/platforms/google/accounts/{account_id}/managers/{manager_id}` | Remove a manager, or withdraw a pending invitation |
 
 `{login_id}` is the `login_id` returned when you connect Google and on every Google account: see [Choose a Google Business Profile](/guides/connect-accounts#choose-a-google-business-profile). `{account_id}` is the connected account ID (`acc_...`). The full schemas are in the [API reference](/api-reference/google/list-a-google-logins-business-profile-locations).
 
@@ -141,6 +144,7 @@ The rules:
 - **One Google Business Profile per brand.** A brand holds at most 1 location. Assigning a second location to the same brand returns `409 platform.google.brand_has_account`. Disconnect the first account, or assign the location to another brand.
 - **The login must still grant the location.** A location the login no longer manages returns `400 validation.location_not_granted`.
 - **The brand must exist.** An unknown brand returns `404 brand.not_found`. A missing `brand_id` returns `400 validation.field_required`.
+- **Add a manager in the same call.** Send `manager_email` next to `brand_id` to invite a person as a manager of the location. The response then carries `manager_invite`. An invalid address returns `400 validation.field_invalid` with `meta.field` set to `manager_email`. See [Add a manager while connecting](/guides/connect-accounts#add-a-manager-while-connecting).
 - **Cost.** Assigning a location costs no credits.
 
 When the Google login manages more than 1 location, the connect flow pauses so you choose one. The other locations stay available on the same login: assign each to another brand with this endpoint.
@@ -480,6 +484,85 @@ Response (HTTP 201): the new link. Only one link per type can be preferred; `is_
 | `404 resource.not_found` | No link with that `link_id` on this location |
 | `409 platform.google.already_exists` | The location already has a link with this `uri` and type |
 
+## Managers
+
+Managers are the people with access to a Business Profile. You can list them, invite a person by email, and remove one. For who can add and remove them, see [Only an owner can add a manager](/guides/connect-accounts#only-an-owner-can-add-a-manager).
+
+### List managers
+
+`GET /v1/platforms/google/accounts/{account_id}/managers` lists everyone with access to the profile, pending invitations included:
+
+```bash
+curl https://api.social-api.ai/v1/platforms/google/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/managers \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "data": [
+    { "id": "103847562910384756290", "name": "Joe Rossi", "role": "PRIMARY_OWNER", "pending": false },
+    { "id": "103847562910384756291", "name": "jane@example.com", "role": "MANAGER", "pending": true }
+  ],
+  "count": 2
+}
+```
+
+| Field | Description |
+|---|---|
+| `data[].id` | The manager's ID. Use it as `manager_id` to remove them |
+| `data[].name` | The invited email address while `pending` is `true`, then the person's name once they accept |
+| `data[].role` | `PRIMARY_OWNER`, `OWNER`, `MANAGER`, or `SITE_MANAGER` |
+| `data[].pending` | `true` until the person accepts the invitation |
+| `count` | The number of people in `data` |
+
+### Add a manager
+
+`POST /v1/platforms/google/accounts/{account_id}/managers` invites a person by email. The role is always `MANAGER`:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/platforms/google/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/managers \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "jane@example.com" }'
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "email": "jane@example.com",
+  "status": "invited",
+  "updated_at": "2026-12-17T10:00:00Z"
+}
+```
+
+A `201` carries `invited`, `already_invited`, or `accepted`: see [Manager invitation status](/guides/connect-accounts#manager-invitation-status). Inviting the same person again is safe and returns `already_invited`. The result is also the account's `manager_invite` on `GET /v1/accounts`.
+
+After you add a manager, [tell the profile's owner](/guides/connect-accounts#tell-the-profiles-owner).
+
+To add a manager in the same step as the connection, send `manager_email` [on the connect](/guides/connect-accounts#add-a-manager-while-connecting), on an [invite link](/guides/connect-accounts#add-a-manager-through-an-invite-link), or on the [assign call](#connect-another-location-to-a-brand).
+
+### Remove a manager
+
+`DELETE /v1/platforms/google/accounts/{account_id}/managers/{manager_id}` removes a person's access, or withdraws their pending invitation, and returns `204` with no body:
+
+```bash
+curl -X DELETE https://api.social-api.ai/v1/platforms/google/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/managers/103847562910384756291 \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+You cannot remove an owner with the API, including a person invited as an owner who has not accepted yet. Remove owners in Google Business Profile.
+
+| Error | Meaning |
+|---|---|
+| `400 validation.field_invalid` | `email` is missing or is not a valid email address. `meta.field` is `email` |
+| `400 validation.manager_id_invalid` | `manager_id` is not an ID from the list |
+| `403 platform.google.owner_required` | The account's Google login is not an owner of the profile. `meta.platform_message` holds Google's own message |
+| `404 resource.not_found` | No manager with that `manager_id` on this location |
+| `409 platform.google.owner_not_removable` | The person is an owner of the profile, or was invited as one |
+
 ## Limits
 
 | Limit | Value | When it is hit |
@@ -490,8 +573,8 @@ Response (HTTP 201): the new link. Only one link per type can be preferred; `is_
 
 | Operation | Scope |
 |---|---|
-| List a login's locations, list and read media, read attributes, food menus and links | `accounts:read` |
-| Assign a location, update a location, add or delete media, write attributes, food menus and links | `accounts:manage` |
+| List a login's locations, list and read media, read attributes, food menus and links, list managers | `accounts:read` |
+| Assign a location, update a location, add or delete media, write attributes, food menus and links, add or remove managers | `accounts:manage` |
 
 ## Related
 
