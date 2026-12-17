@@ -116,7 +116,7 @@
             }
           },
           "400": {
-            "description": "Missing platform, unsupported platform, or invalid permissions (validation.permissions_empty, validation.permission_unknown)",
+            "description": "Missing platform, unsupported platform, invalid permissions (validation.permissions_empty, validation.permission_unknown), or invalid manager_email (validation.field_invalid)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9855,7 +9855,7 @@
             }
           },
           "400": {
-            "description": "Missing or invalid fields, a platform that does not take invite links (validation.field_invalid on platform), or invalid permissions (validation.permissions_empty, validation.permission_unknown)",
+            "description": "Missing or invalid fields, a platform that does not take invite links (validation.field_invalid on platform), an invalid manager_email (validation.field_invalid), manager_only without a connected Google login for manager_email (validation.manager_login_required: connect that Google login first), or invalid permissions (validation.permissions_empty, validation.permission_unknown)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11920,6 +11920,281 @@
         }
       }
     },
+    "/platforms/google/accounts/{account_id}/managers": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Returns everyone with access to the profile: owners, managers and pending invitations. While pending is true, name is the invited email address. Once the person accepts, it is their name.",
+        "tags": [
+          "Google"
+        ],
+        "summary": "List the managers of a Google Business Profile",
+        "operationId": "listGoogleManagers",
+        "parameters": [
+          {
+            "description": "Connected account ID",
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleManagersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key lacks accounts:read, or Google denied access to the profile's managers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream Google API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Invites a person by email, always with the role MANAGER. They get access once they accept the invitation. status is already_invited when Google says the person already has access or a pending invitation, so the call is safe to repeat. The account must be connected with the Google login of an owner of the profile. Otherwise the call returns 403 platform.google.owner_required.",
+        "tags": [
+          "Google"
+        ],
+        "summary": "Invite a manager to a Google Business Profile",
+        "operationId": "addGoogleManager",
+        "parameters": [
+          {
+            "description": "Connected account ID",
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddGoogleManagerRequest"
+              }
+            }
+          },
+          "description": "The person to invite",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerInvite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform.google.owner_required: the connected Google login is not an owner of the profile. Also returned when the API key lacks accounts:manage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream Google API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platforms/google/accounts/{account_id}/managers/{manager_id}": {
+      "delete": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Removes one person's access, or withdraws their pending invitation. Owners cannot be removed, including invited owners who have not accepted yet. The account must be connected with the Google login of an owner of the profile.",
+        "tags": [
+          "Google"
+        ],
+        "summary": "Remove a manager from a Google Business Profile",
+        "operationId": "removeGoogleManager",
+        "parameters": [
+          {
+            "description": "Connected account ID",
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Manager ID from the list endpoint",
+            "name": "manager_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "Invalid manager ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform.google.owner_required: the connected Google login is not an owner of the profile. Also returned when the API key lacks accounts:manage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account or manager",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "platform.google.owner_not_removable: the person is an owner of the profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream Google API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platforms/google/accounts/{account_id}/media": {
       "get": {
         "security": [
@@ -12847,7 +13122,7 @@
             }
           },
           "400": {
-            "description": "Location is not accessible through this login, or already belongs to another brand",
+            "description": "Location is not accessible through this login, already belongs to another brand, or manager_email is invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -18339,6 +18614,14 @@
             "description": "[optional] Login id shared by accounts connected in the same authorization (facebook, google, linkedin)",
             "type": "string"
           },
+          "manager_invite": {
+            "description": "The result of the last request to invite a manager to this Google Business Profile. Absent when no manager was ever requested.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerInvite"
+              }
+            ]
+          },
           "metadata": {
             "description": "[optional] Platform-specific keys for this account",
             "type": "object",
@@ -20120,6 +20403,19 @@
           "AdTargetingTopic"
         ]
       },
+      "AddGoogleManagerRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "description": "Email address to invite.",
+            "type": "string",
+            "example": "jane@agency.example"
+          }
+        }
+      },
       "AdsResponse": {
         "type": "object",
         "required": [
@@ -20387,6 +20683,12 @@
           "brand_id": {
             "type": "string",
             "example": "b7f9..."
+          },
+          "manager_email": {
+            "description": "Email address of a person to invite as a manager of the location once it is assigned. The Google login must be an owner of the location. A refused invitation does not fail the assignment: read the result in manager_invite.",
+            "type": "string",
+            "format": "email",
+            "example": "jane@agency.example"
           }
         }
       },
@@ -20404,6 +20706,14 @@
           },
           "brand_id": {
             "type": "string"
+          },
+          "manager_invite": {
+            "description": "The result of inviting manager_email. Absent when no manager was requested.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerInvite"
+              }
+            ]
           },
           "platform_account_id": {
             "type": "string"
@@ -20921,6 +21231,14 @@
             "type": "string",
             "example": "Acme Corp"
           },
+          "manager_invite": {
+            "description": "The result of inviting the manager named in manager_email when the connection was started. Absent when no manager was requested.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerInvite"
+              }
+            ]
+          },
           "platform": {
             "allOf": [
               {
@@ -20971,6 +21289,12 @@
             "description": "BrandID optionally specifies which brand to attach the account to. If omitted, a new brand is auto-created.",
             "type": "string",
             "example": "b_01HZ9X3Q4R5M6N7P8V2K0W1J"
+          },
+          "manager_email": {
+            "description": "Email address of a person to invite as a manager of the Google Business Profile once it is connected. Platform google only. The Google login that connects must be an owner of the profile. A refused invitation does not fail the connection: read the result in manager_invite.",
+            "type": "string",
+            "format": "email",
+            "example": "jane@agency.example"
           },
           "metadata": {
             "description": "Metadata contains platform-specific connection data. For tiktok, connection_type \"creator\" connects through TikTok's Content Posting API instead of the default Business API (\"business\"). For linkedin, connection_type \"profile\" or \"organization\" limits the connect to the member profile or to company Pages; without it, one authorization offers both, and the user picks one when there are several.",
@@ -21252,6 +21576,17 @@
           "expires_in_days": {
             "type": "integer",
             "example": 7
+          },
+          "manager_email": {
+            "description": "Email address of a person to invite as a manager of the Google Business Profile the invite connects. Platform google only. The person who opens the invite link first sees a page that names this manager, and can choose not to add them unless manager_only is true. The Google login that connects must be an owner of the profile. A refused invitation does not fail the connection, but with manager_only it connects nothing. Read the result in manager_invite.",
+            "type": "string",
+            "format": "email",
+            "example": "jane@agency.example"
+          },
+          "manager_only": {
+            "description": "Set to true to connect the profile through the Google login of manager_email instead of the login of the person who opens the link. That person only signs in to add manager_email as a manager. The profile is connected to the brand, and account.connected is sent, once manager_email has access to it. Requires manager_email to be the email of a Google login you already connected to SocialAPI, otherwise the request fails with validation.manager_login_required. Follow the result in manager_invite of GET /v1/invites.",
+            "type": "boolean",
+            "example": false
           },
           "permissions": {
             "description": "The permissions the connected account gets, which are the only ones the invited person is asked to grant. Omit it to keep the brand's current permissions for this platform, or to give every permission if it has none. Valid values: posts.read, posts.write, comments.read, comments.write, messages.read, messages.write, reviews.read, reviews.write, analytics.read.",
@@ -23892,6 +24227,73 @@
           }
         }
       },
+      "GoogleManager": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "pending",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "103847562910384756291"
+          },
+          "name": {
+            "description": "The invited email address while the invitation is pending, then the\nperson's name once they accept it.",
+            "type": "string",
+            "example": "jane@agency.example"
+          },
+          "pending": {
+            "description": "True until the person accepts the invitation.",
+            "type": "boolean",
+            "example": true
+          },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoogleManagerRole"
+              }
+            ],
+            "example": "MANAGER"
+          }
+        }
+      },
+      "GoogleManagerRole": {
+        "type": "string",
+        "enum": [
+          "PRIMARY_OWNER",
+          "OWNER",
+          "MANAGER",
+          "SITE_MANAGER"
+        ],
+        "x-enum-varnames": [
+          "GoogleManagerRolePrimaryOwner",
+          "GoogleManagerRoleOwner",
+          "GoogleManagerRoleManager",
+          "GoogleManagerRoleSiteManager"
+        ]
+      },
+      "GoogleManagersResponse": {
+        "type": "object",
+        "required": [
+          "count",
+          "data"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "example": 3
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleManager"
+            }
+          }
+        }
+      },
       "GoogleMediaAttribution": {
         "type": "object",
         "properties": {
@@ -24721,6 +25123,7 @@
           "expires_at",
           "id",
           "is_active",
+          "manager_only",
           "permissions",
           "platform",
           "select_account",
@@ -24745,6 +25148,25 @@
           "is_active": {
             "type": "boolean",
             "example": true
+          },
+          "manager_email": {
+            "description": "The person to invite as a manager of the Google Business Profile the invite connects. Absent when none was named.",
+            "type": "string",
+            "format": "email",
+            "example": "jane@agency.example"
+          },
+          "manager_invite": {
+            "description": "The result of inviting manager_email. Absent until someone opens the link and signs in, and when they chose not to add a manager. With manager_only, accepted means the profile is connected, owner_required means an owner of the profile has to open the same link, and failed gives the reason in error_message.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerInvite"
+              }
+            ]
+          },
+          "manager_only": {
+            "description": "Whether the person who opens the link only adds manager_email to their profile, which is then connected through that manager's Google login.",
+            "type": "boolean",
+            "example": false
           },
           "permissions": {
             "description": "The permissions chosen when the invite was created. null means the brand's current permissions for this platform apply when the invite is used, or every permission if it has none.",
@@ -24805,6 +25227,7 @@
         "required": [
           "expires_at",
           "id",
+          "manager_only",
           "permissions",
           "platform",
           "select_account",
@@ -24820,6 +25243,17 @@
           "id": {
             "type": "string",
             "example": "inv_01HZ9X3Q4R5M6N7P8V2K0W1J"
+          },
+          "manager_email": {
+            "description": "The person to invite as a manager of the Google Business Profile the invite connects. Absent when none was named.",
+            "type": "string",
+            "format": "email",
+            "example": "jane@agency.example"
+          },
+          "manager_only": {
+            "description": "Whether the person who opens the link only adds manager_email to their profile, which is then connected through that manager's Google login.",
+            "type": "boolean",
+            "example": false
           },
           "permissions": {
             "description": "The permissions chosen when the invite was created. null means the brand's current permissions for this platform apply when the invite is used, or every permission if it has none.",
@@ -25136,6 +25570,55 @@
             "type": "string"
           }
         }
+      },
+      "ManagerInvite": {
+        "type": "object",
+        "required": [
+          "email",
+          "status",
+          "updated_at"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "jane@agency.example"
+          },
+          "error_message": {
+            "description": "Why the invitation was refused or failed, in Google's own words when it\ngave a reason.",
+            "type": "string"
+          },
+          "status": {
+            "description": "invited: Google created the invitation. already_invited: the person already\nhas access or a pending invitation. accepted: the invitation is accepted.\nowner_required: the connected Google login is not an owner of the profile.\nfailed: the invitation could not be created for another reason or, for an\ninvite link with manager_only, the profile could not be connected.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManagerInviteStatus"
+              }
+            ],
+            "example": "invited"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-16T10:00:00Z"
+          }
+        }
+      },
+      "ManagerInviteStatus": {
+        "type": "string",
+        "enum": [
+          "invited",
+          "already_invited",
+          "accepted",
+          "owner_required",
+          "failed"
+        ],
+        "x-enum-varnames": [
+          "ManagerInviteInvited",
+          "ManagerInviteAlreadyInvited",
+          "ManagerInviteAccepted",
+          "ManagerInviteOwnerRequired",
+          "ManagerInviteFailed"
+        ]
       },
       "Media": {
         "type": "object",
