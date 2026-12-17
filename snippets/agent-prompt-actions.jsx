@@ -8,6 +8,7 @@ export const AgentPromptActions = () => {
     ["VS Code", "vscode://agents/new?prompt="],
   ];
   const root = useRef(null);
+  const timer = useRef(null);
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState("");
 
@@ -18,10 +19,11 @@ export const AgentPromptActions = () => {
   }, []);
 
   const copy = async () => {
+    clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(prompt);
       setStatus("Copied");
-      setTimeout(() => setStatus(""), 2000);
+      timer.current = setTimeout(() => setStatus(""), 2000);
     } catch {
       window.getSelection().selectAllChildren(codeElement());
       setStatus("Prompt selected. Copy it with your keyboard.");
