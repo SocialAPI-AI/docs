@@ -118,7 +118,7 @@ Each platform limits what an app can do for an account. When the platform refuse
 
 ### Read a platform's remaining quota
 
-`GET /v1/accounts/{account_id}/limits` returns the quota the platform reports for one connected account, as an object of numbers. It needs the `accounts:read` scope and costs no credits.
+`GET /v1/accounts/{account_id}/limits` returns the limits of one connected account, as an object of numbers. It needs the `accounts:read` scope and costs no credits.
 
 ```bash
 curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/limits \
@@ -129,19 +129,36 @@ Response (HTTP 200) for an Instagram account:
 
 ```json
 {
-  "posts_remaining": 47
+  "posts_hourly_remaining": 22,
+  "posts_hourly_total": 25,
+  "posts_remaining": 40,
+  "posts_total": 45
 }
 ```
 
+On every platform you can publish to, the `posts_*` keys are SocialAPI's [posting velocity caps](#posting-velocity-caps) for the account: how many more posts SocialAPI accepts before it returns `publishing.velocity_limit`.
+
+| Key | Value |
+|---|---|
+| `posts_remaining` | Posts SocialAPI still accepts in the rolling 24 hours |
+| `posts_total` | The 24-hour cap |
+| `posts_hourly_remaining` | Posts SocialAPI still accepts in the rolling hour. Absent on Pinterest, which has no hourly cap |
+| `posts_hourly_total` | The hourly cap. Absent on Pinterest |
+
+A slot comes back when the post that used it is 24 hours (or 1 hour) old. On Facebook and Pinterest the caps apply to each Page or board: add `?page_id=` with the id from `GET /v1/accounts/{account_id}/pages`. Without it, Facebook reports the default Page and Pinterest returns no `posts_*` keys.
+
+Posts published outside SocialAPI do not change `posts_remaining` but can use up the platform's own limit, for example Instagram's 50 posts per rolling 24 hours: the target then fails with `429 platform.{platform}.rate_limit`. YouTube uploads also count against a daily upload allowance per SocialAPI account, which these keys do not show.
+
+Some platforms add keys of their own:
+
 | Platform | Keys |
 |---|---|
-| Instagram | `posts_remaining`: posts left in Instagram's rolling 24 hours |
-| Threads | `posts_remaining`, `posts_total`, `replies_remaining`, `replies_total` |
+| Threads | `replies_remaining` and `replies_total`: replies left in Threads' rolling 24 hours, and the total |
 | YouTube | `daily_quota_units`, `daily_upload_quota_calls`, `daily_replies_limit` and `daily_replies_remaining` (the channel's replies and top-level comments for the current Pacific Time day), and the unit cost of each operation (keys ending in `_cost` or `_cost_per_page`) |
 | WhatsApp | `quality_rating`: `3` high, `2` medium, `1` low, `0` unknown. `messaging_tier_cap`: unique recipients allowed per rolling 24 hours, `-1` for unlimited, `0` when Meta reports no known tier |
 | Bluesky | `write_points_per_hour` and `write_points_per_day`: Bluesky's fixed write budgets, always 5,000 and 35,000. They do not show the points left |
 
-This endpoint returns no usable quota for a Zalo account: do not call it for one. Every platform that is neither in the table nor Zalo returns an empty object, `{}`.
+This endpoint returns no usable quota for a Zalo account: do not call it for one. An account with no limit to report returns an empty object.
 
 ### Reads and platform limits
 
