@@ -131,7 +131,7 @@ The conversation's `capabilities` say what you can send into it: see [What a con
 | `platform` | The platform slug |
 | `platform_id` | The platform's ID of the conversation |
 | `participant_id`, `participant_name`, `participant_picture` | The other person. The name and picture are empty when the platform gives none. On X, a group conversation names one member, or none: see [X conversations](/platforms/twitter/messages#conversations) |
-| `last_message`, `last_message_at` | The latest message text and its time. `last_message` is `[Attachment]` when that message has an attachment and no text |
+| `last_message`, `last_message_at` | The latest message text and its time. `last_message` is `[Attachment]` when that message has an attachment and no text. After you send `text` and attachments in one request, it is the `text` |
 | `last_message_attachment` | The kind of the latest message's first attachment, as `{ "type": "audio", "voice": true }`, or `null` when that message has none. `type` and `voice` mean the same as in [a message's `attachments`](#attachments-of-a-message) |
 | `capabilities` | What you can send and do in this conversation: see [What a conversation supports](#what-a-conversation-supports) |
 | `status` | `active` or `archived` |
@@ -178,6 +178,8 @@ Every conversation carries a `capabilities` object that says what you can send a
 
 ### Attachment types and sizes
 
+This table shows what `capabilities.attachments` lists on each platform.
+
 | Platform | Images | Video | Audio | Files |
 |---|---|---|---|---|
 | Instagram | JPEG, PNG: 8 MB | MP4, MOV, WebM: 25 MB | AAC, M4A, WAV, MP4: 25 MB | PDF only: 25 MB |
@@ -186,6 +188,11 @@ Every conversation carries a `capabilities` object that says what you can send a
 | Telegram | JPEG, PNG, WebP: 5 MB. GIF: 20 MB | Any video: 20 MB | Any audio: 20 MB | Any file: 20 MB |
 | Zalo | JPEG, PNG: 1 MB | No | No | PDF, DOC, DOCX, CSV: 5 MB |
 | Bluesky, X | No | No | No | No |
+
+Telegram and Zalo take fewer files than `capabilities` lists:
+
+- **Telegram.** Telegram downloads every attachment from a URL, also for a `media_id`. For files sent that way, Telegram's documentation names PDF and ZIP as the only document types that work, and MP3 and M4A as the audio types.
+- **Zalo.** Only images reach the person. A file needs an upload token from Zalo, and SocialAPI has no endpoint to get one: see [Zalo attachments](/platforms/zalo/messages#attachments).
 
 ## Read messages
 
@@ -232,11 +239,11 @@ Response (HTTP 200):
 | `id` | The message ID in SocialAPI |
 | `platform_id` | The platform's message ID. It is the `{message_id}` of the reaction and unsend endpoints, and the value for `reply_to_message_id` |
 | `direction` | `incoming` (the person wrote it) or `outgoing` (a connected account sent it) |
-| `text` | The message text. A message with an attachment and no text holds `[Attachment]` |
+| `text` | The message text. A message with an attachment and no text holds `[Attachment]`, and so does an attachment you send with a `caption` |
 | `sender_id`, `sender_name` | Who sent it |
 | `attachments` | Every attachment of the message. `[]` when there is none. See [Attachments of a message](#attachments-of-a-message) |
 | `reactions` | The emoji reactions on the message. `[]` when there is none. See [Reactions on a message](#reactions-on-a-message) |
-| `attachment_type`, `attachment_url` | The first attachment, or `null`. `attachment_type` keeps the platform's own label, such as `document`, `share`, or `ig_reel`, so it can differ from `attachments[].type`. For WhatsApp and Telegram the URL is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
+| `attachment_type`, `attachment_url` | The first attachment, or `null`. `attachment_type` keeps the platform's own label, such as `document`, `share`, or `ig_reel`, so it can differ from `attachments[].type`. On a message you receive on WhatsApp or Telegram, the URL is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
 | `reply_to` | `{ "platform_id": "..." }` when the message replies to an earlier message, otherwise `null` |
 | `status` | Outgoing messages only: `pending`, `sent`, `delivered`, `read`, or `failed`. It advances as the platform reports delivery |
 | `status_updated_at` | When `status` last changed. Outgoing messages only |
@@ -247,7 +254,7 @@ Response (HTTP 200):
 | `attachments[]` key | Description |
 |---|---|
 | `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file` whose `url` is a link to it |
-| `url` | Where to open or download the attachment. Empty when there is none. On WhatsApp and Telegram it is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
+| `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, it is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
 | `mime_type` | The MIME type. Absent when unknown |
 | `name` | The file name, or the title of shared content. Absent when unknown |
 | `size` | The size in bytes. Absent when unknown |
@@ -276,7 +283,7 @@ Each side has at most 1 reaction per message: a new reaction replaces the earlie
 | `account_id` | Required. The connected account that sends the message |
 | `text` | The message text. Required with `quick_replies` and `buttons` |
 | `text_format` | `plain` (default) or `markers`. See [Format the text](#format-the-text) |
-| `attachments` | A list of attachments, described below. `capabilities.max_attachments` is the most a conversation takes per request |
+| `attachments` | A list of attachments, described below. Send at most `capabilities.max_attachments` per request |
 | `attachment_url` | Deprecated shorthand for one attachment, ignored when `attachments` is set. A public media URL |
 | `reply_to_message_id` | Makes the first message of the request a reply to the message with this `platform_id`. It works on Facebook, WhatsApp, Telegram, Zalo, Bluesky, and Instagram connected through Facebook Login. On Instagram connected through Instagram Login, the send fails with `422 platform.instagram.invalid_parameter`. X, and a conversation that came from a Telegram group, ignore the field |
 | `message_tag` | Instagram Login only: `HUMAN_AGENT`, see [The messaging window](#the-messaging-window). Any other value, and any value on another platform or on Instagram connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login), returns `422 messaging.tag_not_supported` and sends nothing |
@@ -363,7 +370,7 @@ curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a
 | Instagram, Facebook | M4A with the AAC codec | An audio message |
 
 - **Recordings.** A WebM, Ogg, MP4, MP3, AAC, or WAV recording of up to 5 minutes and 25 MB. A longer, larger, or unreadable one returns `400 validation.voice_note_invalid`: SocialAPI sends nothing and uses no credit.
-- **Recordings sent by `url`.** SocialAPI does not convert them. On WhatsApp, the file at the URL must already be Ogg with the OPUS codec.
+- **Recordings sent by `url`.** SocialAPI does not convert them. On WhatsApp and Telegram, the file at the URL must already be Ogg with the OPUS codec. Telegram shows a file of up to 1 MB as a voice note, and delivers a larger one, up to 20 MB, as a file.
 - **Other attachments.** On WhatsApp and Telegram, `voice: true` on an attachment that is not audio returns `400 validation.voice_unsupported`.
 - **Platforms without voice notes.** Zalo ignores `voice`. X and Bluesky refuse every attachment.
 
@@ -456,12 +463,7 @@ curl -X DELETE "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-4
 
 Response (HTTP 204): no body. The message no longer appears in the message list, and SocialAPI sends no webhook event.
 
-| Error | When it occurs |
-|---|---|
-| `400 validation.unsend_not_own` | The person sent the message. You can unsend only your own |
-| `400 validation.unsend_unsupported` | The platform does not let SocialAPI unsend a message. `capabilities.unsend` is `false` |
-| `400 validation.unsend_window_expired` | You sent the message more than 48 hours ago |
-| `404 resource.not_found` | The conversation holds no message with this `platform_id` |
+A message you cannot unsend stays in the conversation, and the call returns an error. A message the person sent returns `400 validation.unsend_not_own`. A message older than 48 hours returns `400 validation.unsend_window_expired`. On a platform where `capabilities.unsend` is `false`, the call returns `400 validation.unsend_unsupported`. A `{message_id}` that is not in the conversation returns `404 resource.not_found`.
 
 ## Typing indicators and seen receipts
 
