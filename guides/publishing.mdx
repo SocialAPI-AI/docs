@@ -206,18 +206,18 @@ The response is HTTP 201, as in [Your first post](#your-first-post). The image r
 | You send | Result |
 |---|---|
 | A key the target does not take, or a cover key on a post without a video | A warning whose `field` is the key (`cover` on Instagram). The post stays valid and publishes without the key |
-| A `cover_url` that is not an absolute `http` or `https` URL | An error on the field `cover_url` |
-| A `video_cover_timestamp_ms` that is not a whole number of 0 or more, for example `"5000"`, `-1`, or `1.5` | An error on the field `video_cover_timestamp_ms` |
-| A `video_cover_timestamp_ms` at or past the end of the video | An error on the field `video_cover_timestamp_ms`, when SocialAPI knows the duration |
+| To a target that takes `cover_url`, a value that is not an absolute `http` or `https` URL | An error on the field `cover_url` |
+| To a target that takes `video_cover_timestamp_ms`, a value that is not a whole number of 0 or more, for example `"5000"`, `-1`, or `1.5` | An error on the field `video_cover_timestamp_ms` |
+| To a target that takes `video_cover_timestamp_ms`, a value at or past the end of the video | An error on the field `video_cover_timestamp_ms`, when SocialAPI knows the duration |
 
-SocialAPI knows the duration of a video you uploaded (`source_type: "media_id"`), rounded to the nearest second. A 10.4-second video counts as 10 seconds, so the highest timestamp it accepts is `9999`. The duration of a video sent by `url` is not checked.
+SocialAPI knows the duration of an MP4, MOV, or WebM video you uploaded (`source_type: "media_id"`) when the file states it, rounded to the nearest second. A 10.4-second video counts as 10 seconds, so the highest timestamp it accepts is `9999`. For an M4V file or a video sent by `url`, SocialAPI does not compare the timestamp with the duration.
 
-`POST /v1/posts` returns `400 publishing.validation_failed` for a post with one of these errors, unless you send `skip_validation: true`. Its response does not list warnings, so call `POST /v1/posts/validate` first to see them. For example, `cover_url` on an X target returns HTTP 200:
+`POST /v1/posts` returns `400 publishing.validation_failed` when you publish or schedule a post with one of these errors, unless you send `skip_validation: true`. A draft is checked when you publish it. The response of `POST /v1/posts` does not list warnings, so call `POST /v1/posts/validate` first to see them. For example, `cover_url` on an X target returns HTTP 200:
 
 ```json
 {
   "valid": true,
-  "errors": [],
+  "errors": null,
   "warnings": [
     {
       "platform": "twitter",
@@ -248,12 +248,12 @@ Response (HTTP 200):
 ```json
 {
   "valid": true,
-  "errors": [],
-  "warnings": []
+  "errors": null,
+  "warnings": null
 }
 ```
 
-`errors` lists the violations that block publishing. `warnings` lists the rest, for example text within 10% of a platform's length limit. Each issue has `platform`, `field`, `message`, and, when it applies to one target, `target` and `segment_index`. A `scheduled_at` that is not in the future returns `400 validation.field_invalid`. Calling it without any platform returns `400 validation.field_required`.
+`errors` lists the violations that block publishing. `warnings` lists the rest, for example text within 10% of a platform's length limit. Each is `null` when it has nothing to list. Each issue has `platform`, `field`, `message`, and, when it applies to one target, `target` and `segment_index`. A `scheduled_at` that is not in the future returns `400 validation.field_invalid`. Calling it without any platform returns `400 validation.field_required`.
 
 `POST /v1/posts` runs the same validation unless you send `skip_validation: true`. A post with errors returns `400 publishing.validation_failed`, and `error.meta.issues` holds the same issues, each with an extra `type` key set to `error`. Drafts skip validation until you publish them.
 

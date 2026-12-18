@@ -198,11 +198,11 @@ An account connected before 2026-10-13 follows the creator connection row until 
 - at least 360x360 pixels
 - at most 1080x1920 pixels in portrait, or 1920x1080 in landscape
 
-A cover image that breaks one of these rules fails validation with `400 publishing.validation_failed`, with the issue on the field `cover_url`. SocialAPI does not read the dimensions of a WebP file: TikTok checks them when the post publishes. TikTok also fetches the image while the post publishes, so keep the URL public until the target is `published`. Validation reports nothing when the image cannot be downloaded.
+A cover image that breaks one of these rules fails validation with `400 publishing.validation_failed`, with the issue on the field `cover_url`. SocialAPI does not read the dimensions of a WebP file: TikTok checks them when the post publishes. TikTok also fetches the image while the post publishes, so keep the URL public until the target is `published`. Validation reports nothing when the image cannot be downloaded. On the default connection, if TikTok refuses the cover image, the target fails and `targets[].error.message` carries the reason. SocialAPI does not retry without the cover.
 
 **Frame precision.** On the default connection, TikTok rounds `video_cover_timestamp_ms` up to the closest frame. A small value such as `13` can skip the first frame. Send `0` to select the first frame. The default connection also uses the first frame when you send no cover key.
 
-A `video_cover_timestamp_ms` at or past the end of the video fails validation when SocialAPI knows the duration: see [Cover checks](/guides/publishing#cover-checks). When SocialAPI does not know it, TikTok refuses a timestamp past the end of the video and the target fails.
+A `video_cover_timestamp_ms` at or past the end of the video fails validation when SocialAPI knows the duration: see [Cover checks](/guides/publishing#cover-checks). When SocialAPI does not know it, the result depends on the connection. On the default connection, TikTok refuses a timestamp past the end of the video, and the target fails with `422 platform.tiktok.publish_failed`. For a creator connection, TikTok's documentation says it uses the first frame when the timestamp is omitted or invalid.
 
 ### Creator info and validation
 
@@ -224,8 +224,8 @@ Response (HTTP 200):
 ```json
 {
   "valid": true,
-  "errors": [],
-  "warnings": []
+  "errors": null,
+  "warnings": null
 }
 ```
 
@@ -443,7 +443,7 @@ curl -X POST https://api.social-api.ai/v1/posts/validate \
   }'
 ```
 
-Response (HTTP 200): `{"valid": true, "errors": [], "warnings": []}`
+Response (HTTP 200): `{"valid": true, "errors": null, "warnings": null}`
 
 **Step 4: Create the post**
 
