@@ -258,7 +258,7 @@ Response (HTTP 200):
 | `mime_type` | The MIME type. Absent when unknown |
 | `name` | The file name, or the title of shared content. Absent when unknown |
 | `size` | The size in bytes. Absent when unknown |
-| `voice` | `true` for a voice note the person sends on WhatsApp, Telegram, or Zalo, and for audio you send with `voice: true`. Instagram and Facebook do not mark a voice note the person sends: `voice` is `false`. Its `type` is `audio` on a message SocialAPI receives as it is sent, and `file` on a message loaded from the platform's history. A voice note imported from the chat history of the WhatsApp Business app has `type` `audio` and `voice` `false` |
+| `voice` | `true` for a voice note the person sends on WhatsApp, Telegram, or Zalo, and for audio you send with `voice: true`. Instagram and Facebook do not mark a voice note the person sends: `voice` is `false`. Its `type` is `audio` on a message that arrives after you connect the account, and `file` on a message loaded from the platform's history. A voice note imported from the chat history of the WhatsApp Business app has `type` `audio` and `voice` `false` |
 
 ### Reactions on a message
 
@@ -314,7 +314,7 @@ curl -X POST "https://api.social-api.ai/v1/inbox/conversations/c3a9d5e1-6f42-4b8
   }'
 ```
 
-The response is the same as for [your first message](#your-first-message). A marker counts only at the edge of a word: `2*3*4` stays as written. Bold, italic, and strikethrough stay within one line.
+The response is the same as for [your first message](#your-first-message). A marker counts only at the edge of a word: `2*3*4` stays as written. Bold, italic, and strikethrough stay within one line. In the message list, `text` keeps the markers you sent.
 
 With `plain`, Telegram shows the text exactly as you wrote it, markers included. WhatsApp reads these markers in every message, so it shows `*bold*` as bold with `plain` too. A `text_format` other than `plain` or `markers` returns `400 validation.field_invalid`.
 
@@ -488,7 +488,7 @@ Both fields are required. `action` is one of:
 |---|---|---|---|---|
 | `typing_on` | Shows a typing indicator for 20 seconds, or until you send a message or `typing_off` | Shows a typing indicator for 25 seconds, or until you send a message. It also marks the person's latest message as read | Shows a typing indicator for about 5 seconds, or until you send a message | Not available |
 | `typing_off` | Clears the typing indicator | Accepted, and does nothing | Accepted, and does nothing | Not available |
-| `mark_seen` | The person sees that you read their messages | The person's latest message, and every earlier one, shows as read (blue ticks) | Not available | Marks the conversation as read on Bluesky |
+| `mark_seen` | The person sees that you read their messages | The person's latest message, and every earlier one, shows as read (blue ticks) | Not available | Marks the conversation as read on Bluesky, up to the newest message SocialAPI has loaded |
 
 X and Zalo offer no sender action.
 
@@ -543,7 +543,7 @@ Check these in order when a send fails:
 6. **`422 platform.instagram.thread_unavailable`, `422 platform.facebook.thread_unavailable`.** The platform refused to deliver to this conversation, which can be restricted or unavailable.
 7. **`403 platform.instagram.permission_denied`, `403 platform.facebook.permission_denied`.** The platform scopes granted at connect do not cover the action. Reconnect the account and approve every scope.
 8. **`429 validation.interaction_limit_exhausted`, `429 platform.{platform}.rate_limit`.** `interaction_limit_exhausted` means the plan's interaction allowance is used up until `period_end`: upgrade the plan to continue sooner, see [Plans and usage](/guides/plans). `rate_limit` is the platform's own limit: wait for the `Retry-After` header when it is present, see [Rate limits](/guides/rate-limits). `429 messaging.velocity_limit` and `429 platform.{platform}.throttled`: wait for the `Retry-After` header, then retry.
-9. **`501 resource.not_supported`.** The platform has no DMs or no reactions.
+9. **`501 resource.not_supported`.** The platform has no DMs or no reactions, or you reacted in a conversation that came from a Telegram group.
 
 When a conversation or a message is missing from a list, force a refresh with [`POST /v1/inbox/sync`](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
