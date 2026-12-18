@@ -161,6 +161,33 @@ A document must be the only item in `media`. Documents publish on LinkedIn only:
 
 LinkedIn processes the document after upload: see [Video and document processing](#video-and-document-processing) for the errors it can return.
 
+### Video cover
+
+Set `cover_url` in `platform_data` to choose the cover image of a video post. The image must be a JPG or PNG, 50 MB or smaller, at a public URL.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/posts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "targets": [{ "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J" }],
+    "text": "A look inside our new office.",
+    "media": [{ "source_type": "media_id", "source": "f47ac10b-58cc-4372-a567-0e02b2c3d479" }],
+    "publish_now": true,
+    "platform_data": {
+      "linkedin": {
+        "cover_url": "https://cdn.example.com/media/office-cover.jpg"
+      }
+    }
+  }'
+```
+
+- **A failed cover never fails the post.** If the cover cannot be applied (the image does not download within 30 seconds, is not a JPG or PNG, is larger than 50 MB, or LinkedIn refuses it), the video publishes without your cover. The target is `published` with no `error`.
+- **Video sources.** The cover applies to a video sent as `media_id` or `url`. With a `platform_attachment_id` video, `cover_url` is not sent, and validation returns no warning.
+- **Posts without a video.** On a text, image, or document post, `cover_url` is not sent. `POST /v1/posts/validate` returns a warning on the field `cover_url`, and the post stays valid.
+- **No cover frame.** LinkedIn takes an image only. `video_cover_timestamp_ms`, which picks a frame of the video on other platforms, is not sent to LinkedIn and returns a validation warning. The platforms that take a frame are in [Video cover](/guides/publishing#video-cover).
+- **Invalid URL.** A `cover_url` that is not an absolute `http` or `https` URL fails validation with `400 publishing.validation_failed`.
+
 ### Platform data fields
 
 Send these keys in `platform_data.linkedin` on the post, which applies them to every LinkedIn target, member profile and company Page alike. To set them for one target, send them flat in that target's `platform_data` (`targets[].platform_data`, with no `linkedin` key). When both set the same key, the target's value wins.
@@ -175,9 +202,10 @@ Send these keys in `platform_data.linkedin` on the post, which applies them to e
 | `alt_text` | string | single image | Alt text for the image |
 | `alt_texts` | array of strings | multi-image | Alt text per image, matched to `media` by position |
 | `media_title` | string | single image, single video, document | Title of the attached file. On a document it takes precedence over `title` |
+| `cover_url` | string | single video | Absolute `http` or `https` URL of a JPG or PNG image, 50 MB or smaller, set as the video's cover. See [Video cover](#video-cover) |
 | `disable_reshare` | boolean | every post | When `true`, others cannot reshare the post |
 
-SocialAPI forwards any additional keys in `platform_data.linkedin` that the table above lists, and no others. LinkedIn has no other publish options that SocialAPI passes through: an unlisted key is ignored without a warning. A malformed `article_url`, a `cta_label` outside the list, or a `cta_label` or `cta_url` without `article_url` fails validation on that field.
+SocialAPI forwards any additional keys in `platform_data.linkedin` that the table above lists, and no others. LinkedIn has no other publish options that SocialAPI passes through: an unlisted key is ignored without a warning, except `video_cover_timestamp_ms`, which returns one. A malformed `article_url` or `cover_url`, a `cta_label` outside the list, or a `cta_label` or `cta_url` without `article_url` fails validation on that field.
 
 ### Scheduling
 
