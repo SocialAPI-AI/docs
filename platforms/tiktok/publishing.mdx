@@ -123,7 +123,7 @@ curl -X POST https://api.social-api.ai/v1/posts \
 
 ### Draft in the TikTok app
 
-Set `post_mode` to `"inbox"` to send a video or a photo carousel to the creator's TikTok drafts. TikTok then asks the creator for the audience, interaction settings, and disclosures in the app, so SocialAPI ignores `privacy_level`, the `disable_*` fields, `auto_add_music`, the branding fields, `is_aigc`, and `video_cover_timestamp_ms` on a draft. The creator also picks the sound in the app: a draft with `music_sound_id` or another sound key fails validation, see [Choose a sound](#choose-a-sound). A video draft carries no caption: the creator writes it in the app. A photo draft keeps the post `text` as its title and `description` as its caption. A draft needs the `video.upload` scope, and it returns no public post ID and no permalink.
+Set `post_mode` to `"inbox"` to send a video or a photo carousel to the creator's TikTok drafts. TikTok then asks the creator for the audience, interaction settings, and disclosures in the app, so SocialAPI ignores `privacy_level`, the `disable_*` fields, `auto_add_music`, the branding fields, `is_aigc`, and `video_cover_timestamp_ms` on a draft. The creator also picks the sound in the app: a draft with `music_sound_id` or another sound key fails validation: see [Choose a sound](#choose-a-sound). A video draft carries no caption: the creator writes it in the app. A photo draft keeps the post `text` as its title and `description` as its caption. A draft needs the `video.upload` scope, and it returns no public post ID and no permalink.
 
 ```json
 {
@@ -232,7 +232,7 @@ An unknown `genre` or `date_range`, a `country_code` that is not 2 uppercase let
 
 #### Add the sound to a post
 
-Every track has a `trending_clip`, a `full_clip`, or both. Pick `trending_clip` to use the popular part of the track, or `full_clip` for the whole track, such as a full song. On a video, `music_sound_start` and `music_sound_end` choose the part of the clip that plays. Send that clip's `sound_id` as `music_sound_id`:
+Every track has a `trending_clip`, a `full_clip`, or both. Pick `trending_clip` to use the popular part of the track, or `full_clip` for the whole track. On a video, `music_sound_start` and `music_sound_end` choose the part of the clip that plays. Send that clip's `sound_id` as `music_sound_id`:
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/posts \
@@ -257,7 +257,7 @@ curl -X POST https://api.social-api.ai/v1/posts \
 
 Response (HTTP 201): the post with `status: "publishing"`, as in [Create post](#3-create-post). The video plays the sound from second 5 to second 20 of the clip, at volume 70, over its own audio at volume 20.
 
-The 5 sound keys are in this table. `auto_add_music` is not a sound key.
+A sound key is one of these 5 keys. `auto_add_music` is not one of them.
 
 | Key | Posts | Range | Default |
 |---|---|---|---|
@@ -279,9 +279,9 @@ SocialAPI checks the sound keys before it sends anything to TikTok. `POST /v1/po
 - `validation.field_invalid`: a value is outside its range or has the wrong type, a photo post has a sound key other than `music_sound_id`, or a post with `post_mode: "inbox"` has a sound key.
 - `platform.tiktok.sounds_unavailable`: the account is not connected through TikTok Business. Such an account gets only this code for a sound problem, whichever sound key the post has.
 
-`POST /v1/posts` returns the same issues in `error.meta.issues` of `400 publishing.validation_failed`. A request that publishes a post from `draft` status, or that sends `skip_validation: true`, does not report them. If the post has a sound problem, its TikTok target fails when SocialAPI publishes it, and `targets[].error.code` holds the code of one problem on the post.
+When `POST /v1/posts` publishes or schedules a post, it returns the same issues in `error.meta.issues` of `400 publishing.validation_failed`. `PATCH /v1/posts/{post_id}` does the same when it edits the content of the post. Neither request checks the sound keys with `skip_validation: true`, and `POST /v1/posts` does not check them when it saves a post as a `draft`. If such a post still has a sound problem when SocialAPI publishes it, the TikTok target fails, and `targets[].error.code` holds the code of one problem on the post.
 
-`POST /v1/posts/validate` lists every sound problem. Validate again after you fix them: the checks against the account's allowed privacy levels and its longest video run only on a post without a sound problem.
+After you fix a sound problem, validate the post again: the checks that depend on the account, such as its allowed privacy levels and its longest video, run only on a post without a sound problem.
 
 ### Platform data fields
 
