@@ -101,13 +101,41 @@ Send these keys in `platform_data.twitter` on the post, which applies them to ev
 | `in_reply_to_tweet_id` | string | Publishes the post as a reply to this post |
 | `auto_populate_reply_metadata` | boolean | Adds the @mentions of the post you reply to. Needs `in_reply_to_tweet_id` |
 | `exclude_reply_user_ids` | array of strings | User IDs to leave out of the auto-added @mentions. Needs `in_reply_to_tweet_id` |
+| `cover_url` | string | Video posts. Absolute `http` or `https` URL of the cover image: JPEG, PNG, or WebP, at most 5 MB. See [Video cover](#video-cover) |
 | `thread` | array of objects | Continuation posts as `{"text": "..."}` objects. Equivalent to `segments`: send one of the two |
 
 SocialAPI forwards any additional keys in `platform_data.twitter` that the table above lists, and no others. X has no other publish options that SocialAPI passes through: an unlisted key is not sent, and validation returns a warning naming the key. A value of the wrong type, an unlisted `reply_settings` value, or a thread entry that is empty or longer than 280 characters fails validation on that field, and `POST /v1/posts/validate` reports it before anything is published. `auto_populate_reply_metadata` or `exclude_reply_user_ids` without `in_reply_to_tweet_id` returns a warning, because it has no effect.
 
 ### Video cover
 
-SocialAPI sends no video cover to X. If you send `cover_url` or `video_cover_timestamp_ms`, `POST /v1/posts/validate` returns a warning on each key, the key is not sent to X, and the post stays valid. The platforms that take a cover through SocialAPI are in [Video cover](/guides/publishing#video-cover).
+Set `cover_url` in `platform_data` to send X a cover image with a video post. The image must be a JPEG, PNG, or WebP, at most 5 MB, at a public URL.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/posts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "targets": [{ "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J" }],
+    "text": "The spring collection in 60 seconds.",
+    "media": [{ "source_type": "media_id", "source": "f47ac10b-58cc-4372-a567-0e02b2c3d479" }],
+    "publish_now": true,
+    "platform_data": {
+      "twitter": {
+        "cover_url": "https://cdn.example.com/media/spring-cover.jpg"
+      }
+    }
+  }'
+```
+
+The response is HTTP 201, as in [Create post](#3-create-post).
+
+- **What X shows.** X accepts a preview image on a post but does not document when it displays the image, so check the published post on X.
+- **A failed cover never fails the post.** If the cover cannot be used (the image does not download within 5 seconds, is not a JPEG, PNG, or WebP, is larger than 5 MB, or X refuses it), the video publishes without your cover. The target is `published` with no `error`.
+- **In a thread.** The cover applies to the video on the first post. Continuation posts are text only.
+- **Posts without a video.** On a text, image, or GIF post, `cover_url` is not sent. `POST /v1/posts/validate` returns a warning on the field `cover_url`, and the post stays valid.
+- **No cover frame.** X takes an image only. `video_cover_timestamp_ms`, which picks a frame of the video on other platforms, is not sent to X: `POST /v1/posts/validate` returns a warning on that field, and the post stays valid. The platforms that take a frame are in [Video cover](/guides/publishing#video-cover).
+- **Invalid URL.** A `cover_url` that is not an absolute `http` or `https` URL fails validation with `400 publishing.validation_failed`, with the issue on the field `cover_url`.
+- **After publishing.** The cover of a video that is already published on X cannot be changed through SocialAPI.
 
 ### Threads
 
