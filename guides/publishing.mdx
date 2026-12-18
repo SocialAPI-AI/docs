@@ -152,6 +152,84 @@ When both set the same key, the target's value wins. A platform slug used as a k
 
 The keys each platform accepts are on its publishing page, for example [YouTube platform data fields](/platforms/youtube/publishing#platform-data-fields).
 
+## Video cover
+
+A video cover is the picture a platform shows for a video before it plays. You choose it with one of 2 keys in `platform_data`: `cover_url` for an image of your own, or `video_cover_timestamp_ms` for a frame of the video.
+
+| Key | Type | Description |
+|---|---|---|
+| `cover_url` | string | Absolute `http` or `https` URL of the cover image. The URL must be public. A `media_id` is not accepted |
+| `video_cover_timestamp_ms` | integer, 0 or more | Milliseconds from the start of the video to the frame used as the cover |
+
+Through SocialAPI, each platform takes an image, a frame, both, or neither:
+
+| Platform | Cover image (`cover_url`) | Cover frame (`video_cover_timestamp_ms`) |
+|---|---|---|
+| [Instagram](/platforms/instagram/publishing#reel-cover), Reels only | Yes | Yes |
+| [Pinterest](/platforms/pinterest/publishing#video-cover), video Pins | Yes | Yes |
+| [TikTok](/platforms/tiktok/publishing#video-cover), default connection | Yes | Yes |
+| [TikTok](/platforms/tiktok/publishing#video-cover), creator connection | No | Yes |
+| [TikTok](/platforms/tiktok/publishing#video-cover), drafts | No | No |
+| [Facebook](/platforms/facebook/publishing#custom-cover), videos and Reels | Yes | No |
+| [LinkedIn](/platforms/linkedin/publishing#video-cover) | Yes | No |
+| [YouTube](/platforms/youtube/publishing#custom-thumbnail) | Yes | No |
+| [X](/platforms/twitter/publishing#video-cover) | Yes | No |
+| Threads, Bluesky, Google Business Profile, Zalo | No | No |
+
+When you send both keys to a platform that takes both, it gets the image. Put each key under the platform it is for:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/posts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Spring collection walkthrough",
+    "text": "The spring collection in 60 seconds.",
+    "publish_now": true,
+    "media": [{"source_type": "media_id", "source": "f47ac10b-58cc-4372-a567-0e02b2c3d479"}],
+    "platform_data": {
+      "youtube": {"cover_url": "https://cdn.example.com/media/spring-cover.jpg"},
+      "tiktok": {"video_cover_timestamp_ms": 5000}
+    },
+    "targets": [
+      {"account_id": "acc_01HZ9X9C4D5F6G7H8J1K2M3N"},
+      {"account_id": "acc_01HZ9XAD5F6G7H8J9K2M3N4P"}
+    ]
+  }'
+```
+
+The response is HTTP 201, as in [Your first post](#your-first-post). The image rules, the aliases, and what happens when a cover cannot be applied differ per platform and are on the pages linked in the table. Through SocialAPI, you can change the cover of an already published video on YouTube only: see [After publishing](/platforms/youtube/publishing#after-publishing).
+
+### Cover checks
+
+`POST /v1/posts/validate` checks the cover keys when you send `targets` or `account_ids`. With `platforms` alone, it does not check them.
+
+| You send | Result |
+|---|---|
+| A key the target does not take, or a cover key on a post without a video | A warning whose `field` is the key (`cover` on Instagram). The post stays valid and publishes without the key |
+| To a target that takes `cover_url`, a value that is not an absolute `http` or `https` URL | An error on the field `cover_url` |
+| To a target that takes `video_cover_timestamp_ms`, a value that is not a whole number of 0 or more, for example `"5000"`, `-1`, or `1.5` | An error on the field `video_cover_timestamp_ms` |
+| To a target that takes `video_cover_timestamp_ms`, a value at or past the end of the video | An error on the field `video_cover_timestamp_ms`, when SocialAPI knows the duration |
+
+SocialAPI knows the duration of an MP4, MOV, or WebM video you uploaded (`source_type: "media_id"`) when the file states it, rounded to the nearest second. A 10.4-second video counts as 10 seconds, so the highest timestamp it accepts is `9999`. For an M4V file or a video sent by `url`, SocialAPI does not compare the timestamp with the duration.
+
+`POST /v1/posts` returns `400 publishing.validation_failed` when you publish or schedule a post with one of these errors, unless you send `skip_validation: true`. A draft is checked when you publish it. The response of `POST /v1/posts` does not list warnings, so call `POST /v1/posts/validate` first to see them. For example, `cover_url` on a Threads target returns HTTP 200:
+
+```json
+{
+  "valid": true,
+  "errors": null,
+  "warnings": [
+    {
+      "platform": "threads",
+      "field": "cover_url",
+      "message": "Threads does not support \"cover_url\"; it will be ignored.",
+      "target": "acc_01HZ9X8B3C4D5F6G7H9J2K1M"
+    }
+  ]
+}
+```
+
 ## Validate before you publish
 
 `POST /v1/posts/validate` checks a post without creating it and costs no credit. Name the platforms with `platforms`, `account_ids`, or `targets`. It accepts the same `text`, `media`, `scheduled_at`, `segments`, and `platform_data` fields as `POST /v1/posts`.
@@ -171,12 +249,12 @@ Response (HTTP 200):
 ```json
 {
   "valid": true,
-  "errors": [],
-  "warnings": []
+  "errors": null,
+  "warnings": null
 }
 ```
 
-`errors` lists the violations that block publishing. `warnings` lists the rest, for example text within 10% of a platform's length limit. Each issue has `platform`, `field`, `message`, and, when it applies to one target, `target` and `segment_index`. A `scheduled_at` that is not in the future returns `400 validation.field_invalid`. Calling it without any platform returns `400 validation.field_required`.
+`errors` lists the violations that block publishing. `warnings` lists the rest, for example text within 10% of a platform's length limit. Each is `null` when it has nothing to list. Each issue has `platform`, `field`, `message`, and, when it applies to one target, `target` and `segment_index`. A `scheduled_at` that is not in the future returns `400 validation.field_invalid`. Calling it without any platform returns `400 validation.field_required`.
 
 `POST /v1/posts` runs the same validation unless you send `skip_validation: true`. A post with errors returns `400 publishing.validation_failed`, and `error.meta.issues` holds the same issues, each with an extra `type` key set to `error`. Drafts skip validation until you publish them.
 
@@ -205,13 +283,16 @@ Response (HTTP 200):
       "carousel": {"supported": true, "min_items": 2, "max_items": 10, "allow_video": true, "images_only": false, "photos_only": false},
       "scheduling": {"supported": true, "mode": "server_side"},
       "supports_platform_attachment_id": true,
-      "supports_mixed_media": false
+      "supports_mixed_media": false,
+      "video_cover": {"image": true, "frame": true}
     }
   }
 }
 ```
 
-The endpoint covers Instagram, Facebook, Threads, LinkedIn (`linkedin`, which covers member profiles and company Pages; `?platform=linkedin_page` returns `400 validation.field_invalid`), YouTube, TikTok, Google Business Profile, Bluesky, and X. `counting_mode` is `chars`, `utf16`, or `bytes`. TikTok's per-creator privacy levels and maximum duration come from `GET /v1/accounts/{account_id}/creator-info`. See [TikTok publishing](/platforms/tiktok/publishing).
+The endpoint covers Instagram, Facebook, Threads, LinkedIn (`linkedin`, which covers member profiles and company Pages; `?platform=linkedin_page` returns `400 validation.field_invalid`), YouTube, TikTok, Google Business Profile, Bluesky, Pinterest, and X. `counting_mode` is `chars`, `utf16`, `bytes`, or `weighted`. With `weighted`, used by X, a link counts as 23 characters and most Chinese, Japanese, Korean, and emoji characters count as 2. TikTok's per-creator privacy levels and maximum duration come from `GET /v1/accounts/{account_id}/creator-info`. See [TikTok publishing](/platforms/tiktok/publishing).
+
+`video_cover` says which cover a video post takes on the platform through SocialAPI: `image` is `cover_url`, and `frame` is `video_cover_timestamp_ms`. TikTok returns `true` for both, and the exceptions for creator connections and drafts are in [Video cover](#video-cover).
 
 `supports_mixed_media` is about `platform_attachment_id` items only: `false` means a `platform_attachment_id` item must be the only item in `media` and cannot sit next to `url` or `media_id` items. It does not limit a carousel, which can mix images and videos where `carousel.allow_video` is `true` and `carousel.images_only` is `false`, as on Instagram.
 

@@ -113,8 +113,8 @@ Send these keys in `platform_data.instagram` on the post, which applies them to 
 | `location_id` | numeric string | feed, reel, carousel (whole carousel, not per slide) | Geo-tags the post to a Facebook location page. Returns an error on stories. |
 | `share_to_feed` | boolean | reel | When `true`, the Reel also appears in the main profile feed. |
 | `collaborators` | string or array, up to 3 | feed, reel, carousel (whole carousel, not per slide) | Instagram usernames invited as collaborators. Leading `@` is stripped automatically. Accepts a single string, a comma-separated string, or a JSON array. |
-| `cover_url` | string (URL) | reel | Custom cover image for the Reel. Takes priority over `video_cover_timestamp_ms` and `thumb_offset` when more than one is set. |
-| `video_cover_timestamp_ms` | number, 0 or more | reel | Millisecond offset into the video used as the cover frame, when `cover_url` is not set. |
+| `cover_url` | string (URL) | reel | Absolute `http` or `https` URL of the cover image. Takes priority over `video_cover_timestamp_ms` and `thumb_offset` when more than one is set. See [Reel cover](#reel-cover). |
+| `video_cover_timestamp_ms` | integer, 0 or more | reel | Milliseconds from the start of the video to the frame used as the cover, when `cover_url` is not set. See [Reel cover](#reel-cover). |
 | `thumb_offset` | number, 0 or more | reel | Same as `video_cover_timestamp_ms`, kept as an alternate name. When both are set, `thumb_offset` is used. `cover_url` overrides both. |
 | `is_ai_generated` | boolean | feed, reel, stories, carousel (whole carousel, not per slide) | Adds Instagram's AI info label. See "AI-generated content" below. |
 | `user_tags` | array of `{username, x, y}` | feed (x and y required, 0 to 1), reel (username only) | Tags people in the post. Returns an error on carousels. |
@@ -123,7 +123,35 @@ Send these keys in `platform_data.instagram` on the post, which applies them to 
 | `branded_content_sponsor_ids` | array of 1 or 2 numeric strings | feed, reel, carousel | Facebook Login only. Instagram account IDs of the sponsors named on the paid-partnership label. On Instagram Login it fails validation. |
 | `trial_params` | `{graduation_strategy}` | reel | Sets how a trial Reel graduates to your full audience. `graduation_strategy` is `"MANUAL"` or `"SS_PERFORMANCE"`. |
 
-SocialAPI forwards any additional keys in `platform_data.instagram` that the table above lists for the post type you publish, and no others. Any other key, including a key listed for another post type, is not sent, and the response lists each one as a validation warning naming the key. `location_id` must be a string of digits, `share_to_feed` and `is_ai_generated` must be booleans, and `alt_text` on a Reel is not sent.
+SocialAPI forwards any additional keys in `platform_data.instagram` that the table above lists for the post type you publish, and no others. Any other key, including a key listed for another post type, is not sent, and `POST /v1/posts/validate` lists each one as a warning naming the key. `location_id` must be a string of digits, `share_to_feed` and `is_ai_generated` must be booleans, and `alt_text` on a Reel is not sent.
+
+### Reel cover
+
+A Reel takes either a cover image (`cover_url`) or a cover frame picked from the video (`video_cover_timestamp_ms`). With neither, Instagram uses the first frame.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/posts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "publish_now": true,
+    "targets": [{ "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J" }],
+    "text": "Behind the scenes of the spring shoot.",
+    "media": [{ "source_type": "media_id", "source": "f47ac10b-58cc-4372-a567-0e02b2c3d479" }],
+    "platform_data": {
+      "instagram": {
+        "content_type": "reel",
+        "video_cover_timestamp_ms": 5000
+      }
+    }
+  }'
+```
+
+- **Which key wins.** `cover_url` wins over both frame keys. `thumb_offset` is an alias of `video_cover_timestamp_ms`, and `thumb_offset` wins when you send both.
+- **Image rules.** Instagram asks for a JPEG of 8 MB or less on a public server, and recommends a 9:16 aspect ratio. Instagram crops any other ratio to its middle 9:16 area. When the Reel is shared to the feed, Instagram shows the middle 1:1 square of the cover, including a 9:16 one.
+- **A cover Instagram refuses.** SocialAPI does not check the image's type or size, and does not retry without the cover. If Instagram refuses the cover, the target fails: see [Errors](/guides/errors#instagram-and-facebook).
+- **Reels only.** On a feed, carousel, or Story post, SocialAPI sends none of the 3 keys. `POST /v1/posts/validate` then returns one warning on the field `cover`, and the post stays valid.
+- **Invalid values.** A `cover_url` that is not an absolute `http` or `https` URL fails validation with `400 publishing.validation_failed`. So does a `video_cover_timestamp_ms` that is not a whole number of 0 or more, or that is at or past the end of the video: see [Cover checks](/guides/publishing#cover-checks).
 
 ### AI-generated content
 
