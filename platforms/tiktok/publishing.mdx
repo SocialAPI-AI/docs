@@ -140,11 +140,11 @@ Set `post_mode` to `"inbox"` to send a video or a photo carousel to the creator'
 
 ### Choose a sound
 
-`platform_data.tiktok.music_sound_id` adds a sound you choose to a TikTok video or photo post. Sounds come from TikTok's Commercial Music Library, whose tracks TikTok clears in advance for business use, in posts and in ads. SocialAPI lists the library's trending tracks, up to 100 for each genre, country, and period.
+`platform_data.tiktok.music_sound_id` adds a sound you choose to a TikTok video or photo post. Sounds come from TikTok's Commercial Music Library, whose tracks TikTok clears in advance for business use, in posts and in ads. SocialAPI lists the library's trending tracks, up to 100 for each combination of genre, country, and period.
 
 Sounds work on accounts connected through TikTok Business, which is the default connection. On a [creator connection](/platforms/tiktok#creator-connection), or on an account connected before 2026-10-13 and not reconnected since, the sounds list returns `422 platform.tiktok.sounds_unavailable`, and a post with a sound fails validation with the same code on the issue. To use sounds on such an account, [reconnect it](/guides/connect-accounts#reconnect-an-account) through TikTok Business, with `metadata.connection_type` set to `"business"` or omitted.
 
-Both list endpoints need the `accounts:read` scope and cost no credits. AI agents use the [MCP tools](/integrations/tools#posts) `social_api_list_tiktok_sounds` and `social_api_list_tiktok_sound_genres`.
+Both list endpoints need the `accounts:read` scope on a [scoped API key](/guides/scoped-keys) and cost no credits. AI agents use the [MCP tools](/integrations/tools#posts) `social_api_list_tiktok_sounds` and `social_api_list_tiktok_sound_genres`.
 
 #### List the genres
 
@@ -223,7 +223,7 @@ Response (HTTP 200, first track shown):
 | `duration_ms` | Length in milliseconds. `0` when TikTok gives no length |
 | `preview_url` | A link that plays the track or the clip. It does not expire |
 | `genres` | TikTok's genre names for the track. Their spelling can differ from the genres list, so filter with a `value` from that list |
-| `rank` | The track's position in the country, `1` for the most popular. `0` when TikTok gives no rank |
+| `rank` | The track's position in the country, `1` for the most popular. `0` when TikTok gives no rank: those tracks come last |
 | `full_clip` | The full song, or `null` when TikTok offers no such clip |
 | `trending_clip` | The part of the track that was most popular over the last 30 days, or `null` when TikTok offers no such clip |
 | `genre`, `country_code`, `date_range` | The filters SocialAPI used, defaults included |
@@ -268,18 +268,18 @@ The 5 sound keys are in this table. `auto_add_music` is not a sound key.
 | `music_sound_end` | video | Integer, milliseconds into the sound, greater than `music_sound_start` | The sound runs to the end of the video |
 
 - **Video.** `music_sound_id` is enough. A video with a sound plays its own audio at volume 50 unless you set `video_original_sound_volume`.
-- **Photo post.** Send `music_sound_id` alone. The other 4 keys are for videos.
+- **Photo post.** `music_sound_id` is the only sound key a photo post takes. The post still needs `privacy_level`.
 - **Draft in the TikTok app.** Send no sound key with `post_mode: "inbox"`. The creator picks the sound in the TikTok app while finishing the draft.
 - **`auto_add_music`.** Use `music_sound_id` to choose the sound, or `auto_add_music: true` on a photo post to let TikTok pick a recommended track at random. A post takes one or the other.
 
-SocialAPI checks the sound keys before it sends anything to TikTok. `POST /v1/posts/validate` lists each problem in `errors`, with one of these values in `code`:
+SocialAPI checks the sound keys before it sends anything to TikTok. `POST /v1/posts/validate` lists each sound problem in `errors`, with one of these values in `code`:
 
 - `validation.field_required`: another sound key is set without `music_sound_id`.
 - `validation.field_conflict`: `music_sound_id` is set together with `auto_add_music: true`.
 - `validation.field_invalid`: a value is outside its range or has the wrong type, a photo post has a sound key other than `music_sound_id`, or a post with `post_mode: "inbox"` has a sound key.
 - `platform.tiktok.sounds_unavailable`: the account is not connected through TikTok Business.
 
-`POST /v1/posts` returns the same issues in `error.meta.issues` of `400 publishing.validation_failed`. When you publish a post saved in `draft` status, or create a post with `skip_validation: true`, the request is accepted. The target then fails, with the first of these codes in `targets[].error.code`.
+`POST /v1/posts` returns the same issues in `error.meta.issues` of `400 publishing.validation_failed`. When you publish a post saved in `draft` status, or create a post with `skip_validation: true`, the request is accepted. The target then fails. `targets[].error.code` holds the code of the first sound problem, in the order `POST /v1/posts/validate` lists them.
 
 ### Platform data fields
 
