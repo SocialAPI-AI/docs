@@ -3,7 +3,7 @@ title: Unified inbox
 description: Read and answer comments, direct messages, reviews, and mentions from every connected platform through one inbox API with one set of IDs and cursors.
 ---
 
-The unified inbox is SocialAPI's REST API for reading and answering what people send to your connected accounts: comments, direct messages (DMs), reviews, and mentions. Each area has its own endpoints. All of them use the same API key, the same [IDs](/guides/ids), the same cursor [pagination](/guides/pagination), and the same `501 resource.not_supported` answer when a platform lacks a feature.
+The unified inbox is SocialAPI's REST API for reading and answering what people send to your connected accounts: comments, direct messages (DMs), reviews, and mentions. Each area has its own endpoints. All of them use the same API key, the same [IDs](/guides/ids), the same cursor [pagination](/guides/pagination), and the same [error shape](/guides/errors).
 
 Replies and DMs cost interaction credits, and reads cost nothing. Which platforms support which action is in the [capability matrix](/platforms/overview).
 
@@ -14,9 +14,11 @@ An account needs the matching [permission](/guides/permissions) for each area: `
 | Area | What it covers | Guide |
 |---|---|---|
 | Comments | Comments and replies on your posts: list, reply, private reply, hide, delete, like | [Comments](/guides/comments) |
-| Direct messages | Conversations and messages: list, send text, attachments, and buttons, react, mark as read | [Direct messages](/guides/direct-messages) |
+| Direct messages | Conversations and messages: list, send text, attachments, voice notes, and buttons, reply, react, unsend, mark as read | [Direct messages](/guides/direct-messages) |
 | Reviews | Reviews of a business location or an app, and the business's public reply | [Reviews](/guides/reviews) |
 | Mentions | Posts and comments that tag your account, and replies to them | [Mentions](/guides/mentions) |
+
+To reuse the answers your team sends often, store them as [saved replies](#saved-replies).
 
 Answer Instagram and Facebook comments and DMs that match keywords without running a webhook handler by using an [Automation](/guides/automations).
 
@@ -66,17 +68,71 @@ Which platform emits which event is stated per event on [Webhook events](/guides
 Interaction credits count the replies and DMs you send. A plan with an interaction allowance returns `429 validation.interaction_limit_exhausted` when it is used up.
 
 - **1 credit:** a public reply to a comment, a reply to a review, a reply to a mention, and one DM request, however many messages it sends.
-- **No credit:** every read, private replies, hiding, liking, and deleting a comment, message reactions, and a manual sync.
+- **No credit:** every read, private replies, hiding, liking, and deleting a comment, message reactions, typing indicators and seen receipts, unsending a message, saved replies, and a manual sync.
 
 [Plans and usage](/guides/plans#what-counts-as-a-post-or-interaction) is the home of these rules.
+
+## Saved replies
+
+A saved reply is a text your team reuses, stored under a title. One list serves your whole SocialAPI account: every API key and every team member sees the same saved replies. Saved replies cost no credit.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/v1/inbox/saved-replies` | List the saved replies |
+| `POST` | `/v1/inbox/saved-replies` | Create a saved reply |
+| `PATCH` | `/v1/inbox/saved-replies/{saved_reply_id}` | Change the title, the text, or both |
+| `DELETE` | `/v1/inbox/saved-replies/{saved_reply_id}` | Delete a saved reply |
+
+Create one:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/inbox/saved-replies \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Opening hours",
+    "text": "We are open Monday to Friday, 9 am to 6 pm."
+  }'
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "id": "5d2f8a1c-6b3e-4f70-9a8d-1e2c3b4a5f60",
+  "title": "Opening hours",
+  "text": "We are open Monday to Friday, 9 am to 6 pm.",
+  "created_at": "2026-12-18T09:00:00Z",
+  "updated_at": "2026-12-18T09:00:00Z"
+}
+```
+
+| Field | Description |
+|---|---|
+| `id` | The saved reply's ID, a UUID. Use it as `{saved_reply_id}` |
+| `title` | Required on create. 1 to 100 characters |
+| `text` | Required on create. 1 to 4,096 characters. Line breaks are kept |
+| `created_at`, `updated_at` | When the saved reply was created and last changed, in ISO 8601 UTC |
+
+`GET` returns every saved reply in `data`, sorted by title, with no pagination. `PATCH` takes `title`, `text`, or both, keeps the field you leave out, and returns the saved reply (HTTP 200). `DELETE` returns HTTP 204.
+
+To use a saved reply, send its `text` as the `text` of a [DM](/guides/direct-messages#send-a-message), a [comment reply](/guides/comments#reply-to-a-comment), or a [review reply](/guides/reviews). The text limit of each platform still applies.
+
+| Error | When it occurs |
+|---|---|
+| `400 validation.field_invalid` | `title` or `text` is empty or too long |
+| `404 resource.not_found` | You have no saved reply with this ID |
+| `409 validation.saved_replies_limit` | You already have 500 saved replies, the most one SocialAPI account holds. Delete one first |
+
+AI agents use `social_api_list_saved_replies`, `social_api_create_saved_reply`, `social_api_update_saved_reply`, and `social_api_delete_saved_reply`.
 
 ## Fetch an inbound attachment
 
 `GET /v1/inbox/media/{media_id}` returns the bytes of an attachment that arrived with a WhatsApp or Telegram message, or that you sent from your media library. On every other platform, the attachment URL on a received message is the platform's own URL: you fetch it directly, and it expires when the platform says.
 
-WhatsApp and Telegram files can be downloaded only with the connected account's own credentials, which your API key cannot present. For those two platforms, `attachment_url` on the message and `content.media[].url` on the `dm.received` event are a SocialAPI URL of the form `https://api.social-api.ai/v1/inbox/media/{media_id}`. SocialAPI starts fetching the file when the message arrives. It stays available for 30 days, then returns `410`.
+WhatsApp and Telegram files can be downloaded only with the connected account's own credentials, which your API key cannot present. For those two platforms, `attachments[].url` and `attachment_url` on the message and `content.media[].url` on the `dm.received` event are a SocialAPI URL of the form `https://api.social-api.ai/v1/inbox/media/{media_id}`. SocialAPI starts fetching the file when the message arrives. It stays available for 30 days, then returns `410`.
 
-An attachment you send with `source_type: "media_id"` gets the same kind of URL on every platform: `attachment_url` on the sent message is `https://api.social-api.ai/v1/inbox/media/{media_id}`, available for 30 days after the send, even if you later delete the file from your media library. An attachment sent with `source_type: "url"` keeps the URL you sent.
+An attachment you send with `source_type: "media_id"` gets the same kind of URL on every platform that takes attachments: `attachments[].url` and `attachment_url` on the sent message are `https://api.social-api.ai/v1/inbox/media/{media_id}`, available for 30 days after the send, even if you later delete the file from your media library. An attachment sent with `source_type: "url"` keeps the URL you sent.
 
 ```bash
 curl "https://api.social-api.ai/v1/inbox/media/7f3c1e2a-9b4d-4e5f-8a6b-1c2d3e4f5a6b" \
@@ -150,12 +206,12 @@ A `POST` for a target that is already syncing returns that running job and start
 
 ## Scopes
 
-A scoped key needs the scope that each guide lists for an operation: `inbox:read`, `inbox:write`, `dms:read`, or `dms:send`. Starting or reading a sync needs `dms:read`. [Scoped API keys](/guides/scoped-keys#scopes) lists what each scope grants.
+A scoped key needs the scope that each guide lists for an operation: `inbox:read`, `inbox:write`, `dms:read`, or `dms:send`. Starting or reading a sync needs `dms:read`. Listing saved replies needs `inbox:read`, and creating, changing, or deleting one needs `inbox:write`. [Scoped API keys](/guides/scoped-keys#scopes) lists what each scope grants.
 
 ## Related
 
 - [Comments](/guides/comments): list, reply to, moderate, and privately answer comments.
-- [Direct messages](/guides/direct-messages): conversations, messages, attachments, and buttons.
+- [Direct messages](/guides/direct-messages): conversations, messages, attachments, voice notes, and reactions.
 - [Reviews](/guides/reviews): read Google Business Profile and App Store Connect reviews and reply.
 - [Mentions](/guides/mentions): list the posts that tag your account and reply.
 - [Webhook events](/guides/webhook-events): every inbox event and its payload.

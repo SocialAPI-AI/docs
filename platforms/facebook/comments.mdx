@@ -4,7 +4,7 @@ sidebarTitle: "Comments"
 description: List, reply to, hide, delete, and like comments on Facebook Page posts, and send private replies to commenters, through SocialAPI's comments API.
 ---
 
-SocialAPI reads the comments on the posts of a connected Facebook Page and acts on them as the Page: public replies, private replies, hide, unhide, delete, like, and unlike. Facebook supports every comment action, so every `capabilities` flag is `true` on a Facebook comment. A public reply costs 1 interaction credit, and every other comment call costs none. For the rules shared by every platform, see [Comments](/guides/comments).
+SocialAPI reads the comments on the posts of a connected Facebook Page and acts on them as the Page: public replies with text or a photo, private replies, hide, unhide, delete, like, and unlike. Facebook supports every comment action, so every `capabilities` flag is `true` on a Facebook comment. A public reply costs 1 interaction credit, and every other comment call costs none. For the rules shared by every platform, see [Comments](/guides/comments).
 
 ## Endpoints
 
@@ -91,7 +91,8 @@ Response (HTTP 200):
         "can_delete": true,
         "can_hide": true,
         "can_like": true,
-        "can_private_reply": true
+        "can_private_reply": true,
+        "can_reply_with_media": true
       }
     }
   ],
@@ -147,9 +148,33 @@ A connected Facebook account can hold more than 1 Page. Comment calls take no Pa
 
 ## Reply to a comment
 
-`POST /v1/inbox/comments/{post_id}` posts a public reply as the Page. `account_id` and `text` are required: a missing one returns `400 validation.field_required`. With `comment_id`, the reply answers that comment. Without it, the Page comments on the post.
+`POST /v1/inbox/comments/{post_id}` posts a public reply as the Page. `account_id` is required, and so is `text` unless the reply carries a photo. A missing one returns `400 validation.field_required`. With `comment_id`, the reply answers that comment. Without it, the Page comments on the post.
 
 A reply costs 1 interaction credit. When the plan's interaction allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. A reply that fails with a `validation.*` error returns its credit: see [When a credit comes back](/guides/plans#when-a-credit-comes-back).
+
+### Reply with a photo
+
+A public reply on Facebook can carry 1 photo: a JPEG, PNG, or GIF. Send it in `attachment`, with or without `text`:
+
+```bash
+curl -X POST "https://api.social-api.ai/v1/inbox/comments/104857392011223_822015663401928" \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "comment_id": "sapi_cmt_GXRM4BNTW7KFYSD3HAEV6QJZ2CLP9U1I",
+    "text": "Here is the autumn menu.",
+    "attachment": { "source_type": "url", "source": "https://cdn.example.com/menu.jpg", "type": "image" }
+  }'
+```
+
+The response has the same shape as for the reply in [List the comments on a Page post](#list-the-comments-on-a-page-post), and the reply costs the same 1 credit.
+
+| `attachment` key | Description |
+|---|---|
+| `source_type` | Required. `url` or `media_id`. Any other value returns `400 validation.attachment_invalid` |
+| `source` | Required. A public URL that Facebook can fetch without a login, or the ID of a file in your [media library](/guides/media) |
+| `type` | `image`, the default. Any other value returns `400 validation.attachment_invalid` |
 
 ## Private replies
 
@@ -229,7 +254,7 @@ Check these in order when a Facebook comment call fails or returns nothing:
 1. **`401`, `403 auth.insufficient_scope`.** The API key is invalid, or a scoped key lacks the scope in [Scopes](#scopes).
 2. **`404 account.not_found`, `403 account.reconnection_required`, `401 platform.facebook.auth`.** The `acc_` ID is not yours, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account).
 3. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `comments.read` to list comments and replies, `comments.write` to reply, hide, unhide, delete, like, or unlike, and `messages.write` for a private reply. `error.meta.permission` names it.
-4. **`400 validation.*`.** The request is wrong: a required field is missing, an attachment comes with `text` or `buttons`, a button breaks its limits, or, on `GET /v1/inbox/comments/{post_id}`, `post_id` cannot be a post ID, such as `posts` or a `sapi_cmt_` ID. For a `validation.*` error, `error.meta.field` names the field.
+4. **`400 validation.*`.** The request is wrong: a required field is missing, the attachment of a private reply comes with `text` or `buttons`, the `attachment` of a public reply is not a valid photo reference, a button breaks its limits, or, on `GET /v1/inbox/comments/{post_id}`, `post_id` cannot be a post ID, such as `posts` or a `sapi_cmt_` ID. For a `validation.*` error, `error.meta.field` names the field.
 5. **`400 validation.id_invalid`, `400 validation.id_platform_mismatch`.** The comment ID is the wrong type, or belongs to another platform.
 6. **`404 resource.not_found`.** The post or comment was deleted on Facebook.
 7. **`400 platform.facebook.private_reply_ineligible`.** The comment already received its private reply, or is older than 7 days. When `error.meta.blocked_locally` is `true`, or the reply was text only, this 400 is final. When Facebook refuses a reply that carried `buttons` or an attachment, the refusal can come from that content: send it once more as text only.
@@ -264,7 +289,7 @@ Facebook sends `comment.received` when a person comments on a Page post or edits
 | `social_api_list_inbox_posts` | List posts with their comment counts |
 | `social_api_list_post_comments` | List the comments on one post |
 | `social_api_get_comment_replies` | List the replies to one comment |
-| `social_api_reply_to_comment` | Reply publicly to a post or a comment. The text is 2,200 bytes at most |
+| `social_api_reply_to_comment` | Reply publicly to a post or a comment. The text is 2,200 bytes at most. `attachment` adds a photo |
 | `social_api_private_reply_to_comment` | Send a private reply. The text is 1,000 bytes at most |
 | `social_api_hide_comment`, `social_api_unhide_comment` | Hide or unhide a comment |
 | `social_api_delete_comment` | Delete a comment |

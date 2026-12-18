@@ -51,7 +51,28 @@ Response (HTTP 200):
       "status": "active",
       "unread_count": 1,
       "created_at": "2026-10-13T14:30:00Z",
-      "updated_at": "2026-10-13T14:30:00Z"
+      "updated_at": "2026-10-13T14:30:00Z",
+      "last_message_attachment": null,
+      "capabilities": {
+        "attachments": [
+          { "type": "image", "mime_types": ["image/jpeg", "image/png", "image/gif"], "max_bytes": 26214400 },
+          { "type": "video", "mime_types": ["video/*"], "max_bytes": 26214400 },
+          { "type": "audio", "mime_types": ["audio/*"], "max_bytes": 26214400 },
+          { "type": "file", "mime_types": ["*/*"], "max_bytes": 26214400 }
+        ],
+        "max_attachments": 10,
+        "voice": true,
+        "max_text_length": 2000,
+        "text_formats": ["plain"],
+        "reply_to": true,
+        "reactions": true,
+        "reaction_emojis": null,
+        "unsend": false,
+        "unsend_window_seconds": null,
+        "typing": true,
+        "typing_marks_seen": false,
+        "mark_seen": true
+      }
     }
   ],
   "pagination": { "has_more": false, "next_cursor": "" },
@@ -111,7 +132,8 @@ A connected Facebook account can hold more than 1 Page, and each conversation be
 `GET /v1/inbox/conversations/{conversation_id}/messages` lists the messages of a conversation, newest first, in the shape described in [Read messages](/guides/direct-messages#read-messages).
 
 - **Messages sent outside SocialAPI.** A message typed in Facebook's own apps, such as Meta Business Suite, appears as an `outgoing` message.
-- **Attachments.** `attachment_type` and `attachment_url` hold the first attachment of a message. The `dm.received` event carries every attachment.
+- **Attachments.** `attachments` lists every attachment of a message. `attachment_type` and `attachment_url` hold the first one.
+- **Reactions.** `reactions` holds the person's reaction and the Page's.
 - **Replies.** A message that replies to an earlier one carries `reply_to` with the earlier message's `platform_id`.
 - **Status.** An outgoing message moves from `pending` to `sent`, `delivered`, and `read` as Facebook reports it.
 
@@ -124,11 +146,12 @@ When a conversation or a message is missing from a list, force a refresh with [`
 | Field | On Facebook |
 |---|---|
 | `text` | Facebook accepts up to 2,000 characters per message |
-| `attachments` | Images, videos, audio, and files. Facebook accepts files up to 25 MB. Facebook fetches a `url` attachment, so it must be reachable without a login. A `platform_attachment_id` needs `type`, or the call returns `400 validation.attachment_type_required` |
+| `attachments` | Images, videos, audio, and files. Facebook accepts files up to 25 MB. Facebook fetches a `url` attachment, so it must be reachable without a login. `voice: true` on a `media_id` recording converts it to a format Facebook takes, and the person receives an audio message: see [Voice notes](/guides/direct-messages#voice-notes). A `platform_attachment_id` needs `type`, or the call returns `400 validation.attachment_type_required` |
 | `reply_to_message_id` | Makes the first message of the request a reply to the message with this `platform_id` |
 | `quick_replies`, `buttons`, `cards` | Supported. See [Interactive messages](#interactive-messages) |
 | `message_tag` | Not available. Any value returns `422 messaging.tag_not_supported`, and nothing is sent |
-| `caption`, `voice`, `list_sections`, `list_button` | Ignored on Facebook |
+| `text_format` | `plain` only. `markers` returns `400 validation.text_format_unsupported` |
+| `caption`, `list_sections`, `list_button` | Ignored on Facebook |
 
 SocialAPI sends the text first, then each attachment in order, as separate messages, and the request costs 1 interaction credit. If a send fails part way, the earlier messages stay delivered, and the error carries `error.meta.sent_count` and `error.meta.failed_index`.
 
@@ -171,7 +194,7 @@ Response (HTTP 200):
 { "success": true }
 ```
 
-`reaction` is one emoji, sent as the character, not a name such as `love`. A name or plain text returns `400 validation.invalid_reaction`, and a `POST` without `reaction` returns `400 validation.field_required`. A reaction costs no credit. SocialAPI sends no event when the person reacts to a message.
+`reaction` is one emoji, sent as the character, not a name such as `love`. A name or plain text returns `400 validation.invalid_reaction`, and a `POST` without `reaction` returns `400 validation.field_required`. A reaction costs no credit. SocialAPI sends no event when the person reacts to a message: their reaction appears in the message's [`reactions`](/guides/direct-messages#reactions-on-a-message).
 
 ## Typing indicators and seen receipts
 
@@ -179,7 +202,7 @@ Response (HTTP 200):
 
 | `action` | What the person sees |
 |---|---|
-| `typing_on` | A typing indicator. Send `typing_off` to clear it |
+| `typing_on` | A typing indicator, for 20 seconds or until you send a message or `typing_off` |
 | `typing_off` | The typing indicator disappears |
 | `mark_seen` | The Page has seen their messages |
 
@@ -204,6 +227,7 @@ Each event carries `page_id`. The payloads are in [Webhook events](/guides/webho
 | Messaging window | 24 hours from the person's last message |
 | Text per message | 2,000 characters |
 | Attachment size | 25 MB, Facebook's limit |
+| Voice note sent by `media_id` | 5 minutes and 25 MB |
 | Quick replies | 13 per message, 20 characters per title |
 | Buttons | 3 per message or card, 20 characters per title, 640 characters of body text |
 | Cards | 10 per message, 80 characters per title and subtitle |

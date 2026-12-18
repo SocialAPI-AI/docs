@@ -1,10 +1,10 @@
 ---
 title: Bluesky direct messages
 sidebarTitle: "Messages"
-description: Read and send Bluesky direct messages through SocialAPI with an app password that has DM access, with text-only sending, inbox sync, and errors.
+description: Read and send Bluesky direct messages through SocialAPI with an app password that has DM access: text replies, reactions, seen receipts, and sync.
 ---
 
-SocialAPI lists the direct message (DM) conversations of a connected Bluesky account, reads their messages, and sends text replies. DMs work only when the account's app password was created with direct message access. Bluesky has no messaging window: you can reply in a conversation at any time. Each send request costs 1 interaction credit, and reads cost none. The cross-platform rules are on [Direct messages](/guides/direct-messages).
+SocialAPI lists the direct message (DM) conversations of a connected Bluesky account, reads their messages, sends text replies, reacts to messages, and marks conversations as seen. DMs work only when the account's app password was created with direct message access. Bluesky has no messaging window: you can reply in a conversation at any time. Each send request costs 1 interaction credit, and reads cost none. The cross-platform rules are on [Direct messages](/guides/direct-messages).
 
 ## Endpoints
 
@@ -14,11 +14,14 @@ SocialAPI lists the direct message (DM) conversations of a connected Bluesky acc
 | `GET` | `/v1/inbox/conversations/{conversation_id}` | Get one conversation |
 | `PATCH` | `/v1/inbox/conversations/{conversation_id}` | Archive a conversation, or set it back to `active` |
 | `POST` | `/v1/inbox/conversations/{conversation_id}/read` | Mark a conversation as read in SocialAPI |
+| `POST` | `/v1/inbox/conversations/{conversation_id}/sender-action` | Mark a conversation as seen on Bluesky |
 | `GET` | `/v1/inbox/conversations/{conversation_id}/messages` | List the messages of a conversation |
 | `POST` | `/v1/inbox/conversations/{conversation_id}/messages` | Send a text message |
+| `POST` | `/v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` | React to a message |
+| `DELETE` | `/v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` | Remove your reaction |
 | `POST` | `/v1/inbox/sync` | Load new conversations, or new messages of one conversation |
 
-`{conversation_id}` is the conversation `id` that `GET /v1/inbox/conversations` returns. Reactions and typing indicators are not available on Bluesky: see [What Bluesky does not support](#what-bluesky-does-not-support).
+`{conversation_id}` is the conversation `id` that `GET /v1/inbox/conversations` returns, and `{message_id}` is a message's `platform_id`. Typing indicators and attachments are not available on Bluesky: see [What Bluesky does not support](#what-bluesky-does-not-support).
 
 ## Direct message access
 
@@ -60,7 +63,23 @@ Response (HTTP 200):
       "status": "active",
       "unread_count": 0,
       "created_at": "2026-10-17T10:31:00Z",
-      "updated_at": "2026-10-17T10:31:00Z"
+      "updated_at": "2026-10-17T10:31:00Z",
+      "last_message_attachment": null,
+      "capabilities": {
+        "attachments": [],
+        "max_attachments": 0,
+        "voice": false,
+        "max_text_length": 1000,
+        "text_formats": ["plain"],
+        "reply_to": true,
+        "reactions": true,
+        "reaction_emojis": null,
+        "unsend": false,
+        "unsend_window_seconds": null,
+        "typing": false,
+        "typing_marks_seen": false,
+        "mark_seen": true
+      }
     }
   ],
   "pagination": { "has_more": false, "next_cursor": "" },
@@ -148,7 +167,8 @@ Response (HTTP 202):
 `GET /v1/inbox/conversations/{conversation_id}/messages` lists the messages of a conversation, newest first, with the fields in [Read messages](/guides/direct-messages#read-messages). On Bluesky:
 
 - `platform_id` is Bluesky's message ID, and `sender_id` is the sender's DID.
-- `attachment_type`, `attachment_url`, and `reply_to` are `null` on every message read from Bluesky: SocialAPI reads only the text of a Bluesky message. A message you sent through SocialAPI with an attachment keeps its `attachment_type` and `attachment_url` in the list, although Bluesky received an empty message.
+- `attachment_type`, `attachment_url`, and `reply_to` are `null`, and `attachments` is `[]`, on every message read from Bluesky: SocialAPI reads only the text of a Bluesky message.
+- `reactions` holds only the reactions you add through SocialAPI. A reaction the person adds does not appear.
 - A conversation's history starts with its 100 most recent messages. Older messages are not available.
 - Bluesky reports no delivery or read receipts, so the `status` of an outgoing message does not change after the send.
 
@@ -160,20 +180,30 @@ Response (HTTP 202):
 |---|---|
 | `account_id` | Required. The connected account that owns the conversation. Another account returns `404 conversation.not_found` |
 | `text` | The message, up to 1,000 characters (Bluesky counts graphemes, so each emoji counts as 1), and at most 10,000 bytes. Longer text returns `400 validation.platform_param`, and the credit comes back. Send `text` on every Bluesky request |
-| `attachments`, `attachment_url` | Do not send attachments: each one is sent as an extra empty Bluesky message, and the file is not delivered. Put a link in `text` instead |
+| `attachments`, `attachment_url` | Return `400 validation.attachment_unsupported`: SocialAPI sends nothing, not even the `text`, and uses no credit. Put a link in `text` instead |
+| `text_format` | `plain` only. `markers` returns `400 validation.text_format_unsupported` |
 | `quick_replies`, `buttons`, `cards`, `list_sections`, `list_button` | Not sent. The text goes out alone |
-| `reply_to_message_id` | Ignored |
+| `reply_to_message_id` | Makes the message a reply to the message with this `platform_id` |
 | `message_tag` | Returns `422 messaging.tag_not_supported`. Bluesky has no message tags |
 
 SocialAPI turns no link, hashtag, or `@handle` in a DM into a link or mention: the text is sent as plain text. A request costs 1 interaction credit. When the allowance is used up, the call returns `429 validation.interaction_limit_exhausted`.
 
 When the conversation is locked on Bluesky, the call returns `503 platform.bluesky.ConvoLocked` and the credit stays spent. The credit comes back only when the call fails with a `validation.*` error: see [When a credit comes back](/guides/plans#when-a-credit-comes-back).
 
+## React to a message
+
+`POST /v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` puts your emoji on a message. Bluesky accepts any single emoji. A new reaction replaces every other reaction your account has on that message, including those made in the Bluesky app. `DELETE` on the same path, with `account_id` as a query parameter, removes them. A reaction costs no credit. The request is in [React to a message](/guides/direct-messages#react-to-a-message).
+
+## Mark a conversation as seen
+
+`POST /v1/inbox/conversations/{conversation_id}/sender-action` with `action` set to `mark_seen` marks the conversation as read on Bluesky. It costs no credit. `POST /v1/inbox/conversations/{conversation_id}/read` marks it as read in SocialAPI only. The request is in [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts).
+
 ## What Bluesky does not support
 
-- **Reactions.** `POST` and `DELETE /v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` return `501 resource.not_supported`.
-- **Typing indicators and seen receipts.** `POST /v1/inbox/conversations/{conversation_id}/sender-action` returns `501 resource.not_supported`. `POST /v1/inbox/conversations/{conversation_id}/read` returns `{ "success": true }`, and the person sees nothing.
-- **Attachments and interactive content.** Text only. Each attachment is sent as an extra empty message.
+- **Typing indicators.** `typing_on` and `typing_off` return `400 validation.sender_action_unsupported`.
+- **Attachments and voice notes.** Text only. A request with an attachment returns `400 validation.attachment_unsupported` and sends nothing.
+- **Interactive content and formatted text.** `quick_replies`, `buttons`, `cards`, and lists are not sent, and `text_format: "markers"` returns `400 validation.text_format_unsupported`.
+- **Unsending a message.** The call returns `400 validation.unsend_unsupported`.
 - **Starting a conversation.** SocialAPI sends only into a conversation that exists on Bluesky and appears in `GET /v1/inbox/conversations`.
 - **A private reply to a comment.** Bluesky has no comment-to-DM path: see [Bluesky comments](/platforms/bluesky/comments#what-bluesky-does-not-support).
 
@@ -206,7 +236,7 @@ Check these in order when a Bluesky DM call fails:
 11. **`429 platform.bluesky.rate_limit`.** Bluesky's limit is used up. Wait, then retry.
 12. **`429 validation.interaction_limit_exhausted`.** Your plan's interaction allowance is used up: see [Plans and usage](/guides/plans).
 13. **`429 inbox.sync_rate_limited`.** A second sync of the same target within 5 minutes of the last one you started, after it finished. Wait for the seconds in `Retry-After`.
-14. **`501 resource.not_supported`.** A reaction, a typing indicator, or a seen receipt.
+14. **`400 validation.attachment_unsupported`, `400 validation.sender_action_unsupported`, `400 validation.text_format_unsupported`, `400 validation.unsend_unsupported`.** Bluesky DMs have no attachments, typing indicators, formatted text, or unsend: see [What Bluesky does not support](#what-bluesky-does-not-support).
 15. **`503 platform.bluesky.api_error`.** The request to Bluesky failed, or Bluesky answered with no error name. Retry.
 
 Any other Bluesky refusal returns `503 platform.bluesky.{error}`, where `{error}` is Bluesky's error name, and `error.message` carries Bluesky's reason. Bluesky's own codes are in [Errors: Bluesky](/guides/errors#bluesky), and the DM codes in [Errors](/guides/errors).
@@ -216,7 +246,7 @@ Any other Bluesky refusal returns `503 platform.bluesky.{error}`, where `{error}
 | Scope | Operations |
 |---|---|
 | `dms:read` | List and get conversations, list messages, start or read an inbox sync |
-| `dms:send` | Send a message |
+| `dms:send` | Send a message, add or remove a reaction, mark a conversation as seen |
 
 ## Events
 
@@ -230,10 +260,11 @@ SocialAPI sends no `dm.*` event for a Bluesky account: no `dm.received`, no `dm.
 | `social_api_get_conversation` | Get one conversation |
 | `social_api_list_messages` | List the messages of a conversation, newest first |
 | `social_api_send_dm` | Send a text message. The text is 1,000 bytes at most. Quick replies and buttons are not sent on Bluesky |
+| `social_api_send_sender_action` | Mark a conversation as seen on Bluesky with `mark_seen` |
 | `social_api_update_conversation` | Archive a conversation, or set it back to `active` |
 | `social_api_mark_conversation_read` | Mark a conversation as read in SocialAPI |
 
-There is no tool for inbox sync. See [MCP tools](/integrations/tools#direct-messages).
+There is no tool for inbox sync or for reactions. See [MCP tools](/integrations/tools#direct-messages).
 
 ## Related
 

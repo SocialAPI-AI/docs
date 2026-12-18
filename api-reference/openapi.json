@@ -7500,7 +7500,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Posts a reply on the platform. If comment_id is provided, replies to that specific comment (threaded reply); otherwise replies to the post itself (top-level comment). Consumes 1 interaction credit.",
+        "description": "Posts a reply on the platform. If comment_id is provided, replies to that specific comment (threaded reply); otherwise replies to the post itself (top-level comment). Consumes 1 interaction credit.\n\nOn Facebook a reply can carry one image in attachment, with or without text.",
         "tags": [
           "Inbox Comments"
         ],
@@ -7522,18 +7522,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "account_id": {
-                    "type": "string"
-                  },
-                  "comment_id": {
-                    "type": "string"
-                  },
-                  "text": {
-                    "type": "string"
-                  }
-                }
+                "$ref": "#/components/schemas/ReplyCommentRequest"
               }
             }
           },
@@ -7552,7 +7541,7 @@
             }
           },
           "400": {
-            "description": "Missing required fields",
+            "description": "Missing required fields, an invalid attachment (validation.attachment_invalid), or an attachment on a platform whose comment replies take text only (validation.attachment_unsupported)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8826,7 +8815,7 @@
             }
           },
           "400": {
-            "description": "Invalid request body, missing required fields, or messaging window closed (platform.instagram.window_closed / platform.facebook.window_closed: the recipient must message you first to reopen the 24-hour window). After the platform refuses a thread for a closed window, later untagged sends on it fail with the same code, at no credit cost, until the recipient messages you again. messaging.human_agent_window_closed: message_tag was sent after the human agent window closed, so the person must message you first.",
+            "description": "Invalid request body, missing required fields, a text_format this platform does not take (validation.text_format_unsupported: send plain), or messaging window closed (platform.instagram.window_closed / platform.facebook.window_closed: the recipient must message you first to reopen the 24-hour window). After the platform refuses a thread for a closed window, later untagged sends on it fail with the same code, at no credit cost, until the recipient messages you again. messaging.human_agent_window_closed: message_tag was sent after the human agent window closed, so the person must message you first. validation.voice_note_invalid: the recording is unreadable, longer than 5 minutes or larger than 25 MB. Send a shorter or re-recorded file.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8898,6 +8887,108 @@
         }
       }
     },
+    "/inbox/conversations/{conversation_id}/messages/{message_id}": {
+      "delete": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Deletes a message you sent, for you and for the other participant. Free: no interaction credit is used.\n\nAvailable when the conversation's capabilities.unsend is true, within capabilities.unsend_window_seconds of sending. Telegram allows 48 hours.",
+        "tags": [
+          "Inbox"
+        ],
+        "summary": "Unsend a message",
+        "operationId": "unsendMessage",
+        "parameters": [
+          {
+            "example": "7f1c4e2b-2841-41a8-85d7-27b0f37ac067",
+            "description": "Conversation ID",
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "example": "4182",
+            "description": "The message's platform_id",
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Message unsent"
+          },
+          "400": {
+            "description": "Messages on this platform cannot be unsent (validation.unsend_unsupported), the other participant sent the message (validation.unsend_not_own), or it was sent too long ago (validation.unsend_window_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key's scopes do not include dms:send, or the account lacks the messages.write permission (account.permission_missing)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Conversation or message not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream platform API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/inbox/conversations/{conversation_id}/messages/{message_id}/reaction": {
       "post": {
         "security": [
@@ -8905,7 +8996,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Adds or replaces the account's emoji reaction on a message. Send the emoji character itself. Supported on Instagram and Facebook Messenger.",
+        "description": "Adds or replaces the account's emoji reaction on a message. Send the emoji character itself. Available when the conversation's capabilities.reactions is true. When capabilities.reaction_emojis is a list, use one of its emojis.",
         "tags": [
           "Inbox"
         ],
@@ -8956,7 +9047,7 @@
             }
           },
           "400": {
-            "description": "Invalid body, missing account_id, or reaction is not a single emoji",
+            "description": "Invalid body, missing account_id, or a reaction that is not a single emoji the platform accepts (validation.invalid_reaction)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9210,7 +9301,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Shows the other participant a typing indicator, or marks their messages as seen, without sending a message. Free: no interaction credit is used.\n\nSupported on Instagram, Facebook Messenger and WhatsApp. On Instagram and Messenger the typing indicator clears after 20 seconds or when you send a message. On WhatsApp, typing_on also marks the contact's latest message as read, clears after 25 seconds or when you reply, and needs at least one message from the contact. WhatsApp has no typing_off and returns 400. Marking a message seen on WhatsApp also marks every earlier message in the chat as read.",
+        "description": "Shows the other participant a typing indicator, or marks their messages as seen, without sending a message. Free: no interaction credit is used.\n\nAvailable when the conversation's capabilities.typing or capabilities.mark_seen is true. On Instagram and Messenger the typing indicator clears after 20 seconds or when you send a message. On WhatsApp, typing_on also marks the contact's latest message as read, clears after 25 seconds or when you reply, and needs at least one message from the contact. On WhatsApp, mark_seen also marks every earlier message in the chat as read. On Telegram, typing_on clears after about 5 seconds and mark_seen is not supported. On WhatsApp and Telegram, typing_off is accepted and does nothing. Bluesky supports mark_seen, not typing. An action the platform does not offer returns 400 validation.sender_action_unsupported.",
         "tags": [
           "Inbox"
         ],
@@ -9251,7 +9342,7 @@
             }
           },
           "400": {
-            "description": "Invalid body, missing account_id, unknown action, or an action the platform does not offer",
+            "description": "Invalid body, missing account_id, unknown action, or an action the platform does not offer (validation.sender_action_unsupported)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9282,16 +9373,6 @@
           },
           "429": {
             "description": "Rate limit exceeded",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Platform does not support sender actions",
             "content": {
               "application/json": {
                 "schema": {
@@ -9638,6 +9719,279 @@
           },
           "429": {
             "description": "Monthly interaction limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inbox/saved-replies": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Lists your saved replies, sorted by title. A saved reply is a titled text you keep to answer faster. Every API key and every team member sees the same list. To send one, pass its text to the send message or comment reply endpoint. Free: no interaction credit is used.",
+        "tags": [
+          "Inbox"
+        ],
+        "summary": "List saved replies",
+        "operationId": "listSavedReplies",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReplyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key's scopes do not include inbox:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Creates a saved reply from a title and a text. You can keep up to 500. Free: no interaction credit is used.",
+        "tags": [
+          "Inbox"
+        ],
+        "summary": "Create a saved reply",
+        "operationId": "createSavedReply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSavedReplyParams"
+              }
+            }
+          },
+          "description": "Title and text",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body (validation.body_invalid), or a title or text that is empty or too long (validation.field_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key's scopes do not include inbox:write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "You already have 500 saved replies. Delete one to add another (validation.saved_replies_limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inbox/saved-replies/{saved_reply_id}": {
+      "delete": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Deletes a saved reply. Messages you already sent with its text are not affected. Free: no interaction credit is used.",
+        "tags": [
+          "Inbox"
+        ],
+        "summary": "Delete a saved reply",
+        "operationId": "deleteSavedReply",
+        "parameters": [
+          {
+            "example": "3f0c9a52-6d1e-4f7b-9a53-0c2f1f6f7e11",
+            "description": "Saved reply ID",
+            "name": "saved_reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Saved reply deleted"
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key's scopes do not include inbox:write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Saved reply not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Updates the fields you send and keeps the rest. Free: no interaction credit is used.",
+        "tags": [
+          "Inbox"
+        ],
+        "summary": "Update a saved reply",
+        "operationId": "updateSavedReply",
+        "parameters": [
+          {
+            "example": "3f0c9a52-6d1e-4f7b-9a53-0c2f1f6f7e11",
+            "description": "Saved reply ID",
+            "name": "saved_reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSavedReplyParams"
+              }
+            }
+          },
+          "description": "Fields to change",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body (validation.body_invalid), or a title or text that is empty or too long (validation.field_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key's scopes do not include inbox:write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Saved reply not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -10518,7 +10872,7 @@
         "parameters": [
           {
             "example": "image/jpeg",
-            "description": "MIME type (e.g. image/jpeg, video/mp4, or application/pdf for a LinkedIn document post)",
+            "description": "MIME type of the file, such as image/jpeg, video/mp4, audio/ogg or application/pdf",
             "name": "media_type",
             "in": "query",
             "required": true,
@@ -20976,6 +21330,39 @@
           }
         }
       },
+      "AttachmentCapability": {
+        "type": "object",
+        "required": [
+          "max_bytes",
+          "mime_types",
+          "type"
+        ],
+        "properties": {
+          "max_bytes": {
+            "type": "integer",
+            "example": 8388608
+          },
+          "mime_types": {
+            "description": "MimeTypes lists the accepted MIME types. An entry can be a wildcard, such as video/* or */*.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SendAttachmentType"
+              }
+            ],
+            "example": "image"
+          }
+        }
+      },
       "Author": {
         "type": "object",
         "properties": {
@@ -21272,6 +21659,58 @@
           }
         }
       },
+      "CommentAttachmentInput": {
+        "type": "object",
+        "required": [
+          "source",
+          "source_type"
+        ],
+        "properties": {
+          "source": {
+            "description": "Source is the URL or the media id.",
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "source_type": {
+            "description": "SourceType is url for a publicly reachable image URL, or media_id for a file in your SocialAPI media library.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAttachmentSourceType"
+              }
+            ],
+            "example": "media_id"
+          },
+          "type": {
+            "description": "Type is always image: JPEG, PNG or GIF.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAttachmentType"
+              }
+            ],
+            "example": "image"
+          }
+        }
+      },
+      "CommentAttachmentSourceType": {
+        "type": "string",
+        "enum": [
+          "url",
+          "media_id"
+        ],
+        "x-enum-varnames": [
+          "CommentAttachmentSourceTypeURL",
+          "CommentAttachmentSourceTypeMediaID"
+        ]
+      },
+      "CommentAttachmentType": {
+        "type": "string",
+        "enum": [
+          "image"
+        ],
+        "x-enum-varnames": [
+          "CommentAttachmentTypeImage"
+        ]
+      },
       "CommentCapabilities": {
         "type": "object",
         "required": [
@@ -21279,7 +21718,8 @@
           "can_hide",
           "can_like",
           "can_private_reply",
-          "can_reply"
+          "can_reply",
+          "can_reply_with_media"
         ],
         "properties": {
           "can_delete": {
@@ -21299,6 +21739,11 @@
             "example": true
           },
           "can_reply": {
+            "type": "boolean",
+            "example": true
+          },
+          "can_reply_with_media": {
+            "description": "CanReplyWithMedia is true when a reply to this comment can carry an image.",
             "type": "boolean",
             "example": true
           }
@@ -21597,6 +22042,93 @@
           "text": {
             "type": "string",
             "example": "Love this product! Really glad I found it."
+          }
+        }
+      },
+      "ConversationCapabilities": {
+        "type": "object",
+        "required": [
+          "attachments",
+          "mark_seen",
+          "max_attachments",
+          "max_text_length",
+          "reaction_emojis",
+          "reactions",
+          "reply_to",
+          "text_formats",
+          "typing",
+          "typing_marks_seen",
+          "unsend",
+          "unsend_window_seconds",
+          "voice"
+        ],
+        "properties": {
+          "attachments": {
+            "description": "Attachments is empty when the platform takes no attachments. A type can appear more than once, with a different size limit per MIME type.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentCapability"
+            }
+          },
+          "mark_seen": {
+            "description": "MarkSeen is true when the mark_seen sender action is available.",
+            "type": "boolean"
+          },
+          "max_attachments": {
+            "description": "MaxAttachments is how many attachments one send can carry. Each is delivered as its own message.",
+            "type": "integer",
+            "example": 10
+          },
+          "max_text_length": {
+            "type": "integer",
+            "example": 1000
+          },
+          "reaction_emojis": {
+            "description": "ReactionEmojis lists the only emojis the platform accepts as a reaction. Null when any single emoji works.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "reactions": {
+            "type": "boolean"
+          },
+          "reply_to": {
+            "description": "ReplyTo is true when a message can quote an earlier one with reply_to_message_id.",
+            "type": "boolean"
+          },
+          "text_formats": {
+            "description": "TextFormats lists the values text_format accepts.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DMTextFormat"
+            },
+            "example": [
+              "plain"
+            ]
+          },
+          "typing": {
+            "description": "Typing is true when the typing_on sender action is available.",
+            "type": "boolean"
+          },
+          "typing_marks_seen": {
+            "description": "TypingMarksSeen is true when showing the typing indicator also marks the contact's messages as seen.",
+            "type": "boolean"
+          },
+          "unsend": {
+            "description": "Unsend is true when a message you sent can be deleted for both sides.",
+            "type": "boolean"
+          },
+          "unsend_window_seconds": {
+            "description": "UnsendWindowSeconds is how many seconds after sending a message can still be unsent. Null when the platform sets no limit, or when unsend is false.",
+            "type": "integer",
+            "example": 172800,
+            "nullable": true
+          },
+          "voice": {
+            "description": "Voice is true when an audio attachment can be sent as a voice note.",
+            "type": "boolean"
           }
         }
       },
@@ -22051,6 +22583,29 @@
           }
         }
       },
+      "CreateSavedReplyParams": {
+        "type": "object",
+        "required": [
+          "text",
+          "title"
+        ],
+        "properties": {
+          "text": {
+            "description": "The reply itself, 1 to 4096 characters. Line breaks are kept. Required.",
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "example": "We are open Monday to Friday, 9:00 to 18:00."
+          },
+          "title": {
+            "description": "Name shown in the list, 1 to 100 characters. Required.",
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "example": "Opening hours"
+          }
+        }
+      },
       "CreateWebhookRequest": {
         "type": "object",
         "required": [
@@ -22201,11 +22756,22 @@
             "example": "image"
           },
           "voice": {
-            "description": "Voice sends an audio attachment as a native voice note (waveform and\nplayback-speed controls) instead of a file bubble. WhatsApp only, and only\nfor audio whose file is Ogg encoded with the OPUS codec; WhatsApp rejects\nany other container or codec. Ignored on other platforms.",
+            "description": "Voice sends an audio attachment as a voice note. With a media_id source, a\nWebM, Ogg or MP4 recording of up to 5 minutes and 25 MB arrives as a native\nvoice note on WhatsApp and Telegram, and as audio on Instagram and Facebook.\nWith a url source the file is sent as it is, so on WhatsApp it must be Ogg\nencoded with the OPUS codec. Ignored on other platforms.",
             "type": "boolean",
             "example": true
           }
         }
+      },
+      "DMTextFormat": {
+        "type": "string",
+        "enum": [
+          "plain",
+          "markers"
+        ],
+        "x-enum-varnames": [
+          "DMTextFormatPlain",
+          "DMTextFormatMarkers"
+        ]
       },
       "DailyInsight": {
         "type": "object",
@@ -24758,10 +25324,12 @@
         "type": "object",
         "required": [
           "account_id",
+          "capabilities",
           "created_at",
           "id",
           "last_message",
           "last_message_at",
+          "last_message_attachment",
           "participant_id",
           "participant_name",
           "participant_picture",
@@ -24776,6 +25344,14 @@
           "account_id": {
             "type": "string"
           },
+          "capabilities": {
+            "description": "Capabilities is what you can send and do in this conversation.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConversationCapabilities"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -24789,6 +25365,15 @@
           "last_message_at": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          },
+          "last_message_attachment": {
+            "description": "LastMessageAttachment is the first attachment of the latest message, or null when that message has none.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastMessageAttachment"
+              }
+            ],
             "nullable": true
           },
           "page_id": {
@@ -24829,11 +25414,13 @@
         "required": [
           "attachment_type",
           "attachment_url",
+          "attachments",
           "conversation_id",
           "created_at",
           "direction",
           "id",
           "platform_id",
+          "reactions",
           "reply_to",
           "sender_id",
           "sender_name",
@@ -24841,12 +25428,21 @@
         ],
         "properties": {
           "attachment_type": {
+            "description": "AttachmentType is the platform's own label for the first attachment, such as document or share. Use the type in attachments for a normalized value.",
             "type": "string",
             "nullable": true
           },
           "attachment_url": {
+            "description": "AttachmentURL is the URL of the first attachment.",
             "type": "string",
             "nullable": true
+          },
+          "attachments": {
+            "description": "Attachments lists every attachment of the message, empty when there is none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageAttachment"
+            }
           },
           "conversation_id": {
             "type": "string"
@@ -24863,6 +25459,13 @@
           },
           "platform_id": {
             "type": "string"
+          },
+          "reactions": {
+            "description": "Reactions lists the emojis on the message, at most one from each side.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageReaction"
+            }
           },
           "reply_to": {
             "description": "ReplyTo is the message this one replies to, or null when it is not a reply.",
@@ -25667,6 +26270,28 @@
           "KeywordMatchExact"
         ]
       },
+      "LastMessageAttachment": {
+        "type": "object",
+        "required": [
+          "type",
+          "voice"
+        ],
+        "properties": {
+          "type": {
+            "description": "Type is the normalized kind of the attachment, as in a message's attachments.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MessageAttachmentType"
+              }
+            ],
+            "example": "audio"
+          },
+          "voice": {
+            "description": "Voice is true for a recorded voice note.",
+            "type": "boolean"
+          }
+        }
+      },
       "LinkedInInsightsResponse": {
         "type": "object",
         "required": [
@@ -26109,6 +26734,63 @@
           }
         }
       },
+      "MessageAttachment": {
+        "type": "object",
+        "required": [
+          "type",
+          "url",
+          "voice"
+        ],
+        "properties": {
+          "mime_type": {
+            "description": "MimeType is omitted when unknown.",
+            "type": "string",
+            "example": "image/jpeg"
+          },
+          "name": {
+            "description": "Name is the file name, or the title of shared content. Omitted when unknown.",
+            "type": "string"
+          },
+          "size": {
+            "description": "Size is in bytes. Omitted when unknown.",
+            "type": "integer"
+          },
+          "type": {
+            "description": "Type is the normalized kind of the attachment. Anything that is not an image, a video, an audio clip or a sticker is a file, shared posts and reels included.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MessageAttachmentType"
+              }
+            ],
+            "example": "image"
+          },
+          "url": {
+            "description": "URL is the attachment's URL, empty when there is none to open.",
+            "type": "string"
+          },
+          "voice": {
+            "description": "Voice is true for a recorded voice note.",
+            "type": "boolean"
+          }
+        }
+      },
+      "MessageAttachmentType": {
+        "type": "string",
+        "enum": [
+          "image",
+          "video",
+          "audio",
+          "file",
+          "sticker"
+        ],
+        "x-enum-varnames": [
+          "MessageAttachmentTypeImage",
+          "MessageAttachmentTypeVideo",
+          "MessageAttachmentTypeAudio",
+          "MessageAttachmentTypeFile",
+          "MessageAttachmentTypeSticker"
+        ]
+      },
       "MessageButton": {
         "type": "object",
         "required": [
@@ -26227,6 +26909,33 @@
           "title": {
             "type": "string",
             "example": "Track my order"
+          }
+        }
+      },
+      "MessageReaction": {
+        "type": "object",
+        "required": [
+          "actor",
+          "created_at",
+          "emoji"
+        ],
+        "properties": {
+          "actor": {
+            "description": "Actor is contact for the other participant, account for your connected account.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReactionActor"
+              }
+            ],
+            "example": "contact"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "emoji": {
+            "type": "string",
+            "example": "❤️"
           }
         }
       },
@@ -28485,6 +29194,47 @@
           }
         }
       },
+      "ReactionActor": {
+        "type": "string",
+        "enum": [
+          "contact",
+          "account"
+        ],
+        "x-enum-varnames": [
+          "ReactionActorContact",
+          "ReactionActorAccount"
+        ]
+      },
+      "ReplyCommentRequest": {
+        "type": "object",
+        "required": [
+          "account_id"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "example": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J"
+          },
+          "attachment": {
+            "description": "Attachment sends one image with the reply. Available when the comment's capabilities.can_reply_with_media is true.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommentAttachmentInput"
+              }
+            ]
+          },
+          "comment_id": {
+            "description": "CommentID is the comment to reply to. Leave it out to comment on the post itself.",
+            "type": "string",
+            "example": "17858893269577012"
+          },
+          "text": {
+            "description": "Text is required unless an attachment is sent.",
+            "type": "string",
+            "example": "Thank you!"
+          }
+        }
+      },
       "ReplyReviewRequest": {
         "type": "object",
         "required": [
@@ -28766,6 +29516,58 @@
           }
         }
       },
+      "SavedReply": {
+        "type": "object",
+        "required": [
+          "created_at",
+          "id",
+          "text",
+          "title",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "description": "When the saved reply was created.",
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "description": "Saved reply ID.",
+            "type": "string",
+            "example": "3f0c9a52-6d1e-4f7b-9a53-0c2f1f6f7e11"
+          },
+          "text": {
+            "description": "The reply itself. Line breaks are kept.",
+            "type": "string",
+            "example": "We are open Monday to Friday, 9:00 to 18:00."
+          },
+          "title": {
+            "description": "Name shown in the list.",
+            "type": "string",
+            "example": "Opening hours"
+          },
+          "updated_at": {
+            "description": "When the saved reply was last changed.",
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SavedReplyListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "description": "Saved replies, sorted by title.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedReply"
+            }
+          }
+        }
+      },
       "SchedulingConstraints": {
         "type": "object",
         "required": [
@@ -28825,6 +29627,21 @@
             "example": "accounts/123/locations/456"
           }
         }
+      },
+      "SendAttachmentType": {
+        "type": "string",
+        "enum": [
+          "image",
+          "video",
+          "audio",
+          "file"
+        ],
+        "x-enum-varnames": [
+          "SendAttachmentTypeImage",
+          "SendAttachmentTypeVideo",
+          "SendAttachmentTypeAudio",
+          "SendAttachmentTypeFile"
+        ]
       },
       "SendMessageRequest": {
         "type": "object",
@@ -28887,13 +29704,22 @@
             }
           },
           "reply_to_message_id": {
-            "description": "ReplyToMessageID makes the first sent bubble a reply to a specific prior\nmessage (Meta reply_to.mid). Instagram/Facebook only.",
+            "description": "ReplyToMessageID makes the first sent message a reply to an earlier one. Set it to that message's platform_id. Available when the conversation's capabilities.reply_to is true.",
             "type": "string",
             "example": "m_1234567890"
           },
           "text": {
             "type": "string",
             "example": "Thanks for your message!"
+          },
+          "text_format": {
+            "description": "TextFormat is plain by default: the text and captions are sent exactly as written. With markers, *bold*, _italic_, ~strike~ and ```mono``` at word boundaries are shown as formatted text. Use a format listed in the conversation's capabilities.text_formats.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DMTextFormat"
+              }
+            ],
+            "example": "plain"
           }
         }
       },
@@ -30255,6 +31081,25 @@
             "description": "When the Queue was last changed.",
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "UpdateSavedReplyParams": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "description": "New text, 1 to 4096 characters. Line breaks are kept.",
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "example": "We are open Monday to Friday, 9:00 to 18:00."
+          },
+          "title": {
+            "description": "New title, 1 to 100 characters.",
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "example": "Opening hours"
           }
         }
       },

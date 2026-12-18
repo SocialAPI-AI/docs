@@ -53,7 +53,28 @@ Response (HTTP 200):
       "status": "active",
       "unread_count": 1,
       "created_at": "2026-10-13T14:30:00Z",
-      "updated_at": "2026-10-13T14:30:00Z"
+      "updated_at": "2026-10-13T14:30:00Z",
+      "last_message_attachment": null,
+      "capabilities": {
+        "attachments": [
+          { "type": "image", "mime_types": ["image/jpeg", "image/png"], "max_bytes": 8388608 },
+          { "type": "video", "mime_types": ["video/mp4", "video/quicktime", "video/webm"], "max_bytes": 26214400 },
+          { "type": "audio", "mime_types": ["audio/aac", "audio/m4a", "audio/x-m4a", "audio/wav", "audio/mp4"], "max_bytes": 26214400 },
+          { "type": "file", "mime_types": ["application/pdf"], "max_bytes": 26214400 }
+        ],
+        "max_attachments": 10,
+        "voice": true,
+        "max_text_length": 1000,
+        "text_formats": ["plain"],
+        "reply_to": true,
+        "reactions": true,
+        "reaction_emojis": null,
+        "unsend": false,
+        "unsend_window_seconds": null,
+        "typing": true,
+        "typing_marks_seen": false,
+        "mark_seen": true
+      }
     }
   ],
   "pagination": { "has_more": false, "next_cursor": "" },
@@ -126,13 +147,16 @@ Instagram sets these sizes and refuses a larger message:
 |---|---|---|
 | Text | UTF-8 | 1,000 bytes |
 | Image | PNG, JPEG | 8 MB |
-| Video | MP4, OGG, AVI, MOV, WebM | 25 MB |
+| Video | MP4, MOV, WebM | 25 MB |
 | Audio | AAC, M4A, WAV, MP4 | 25 MB |
 | File | PDF | 25 MB |
 
 - **Attachment sources.** Each item of `attachments[]` has a `source_type` of `url`, `media_id`, or `platform_attachment_id`. `type` is required with `platform_attachment_id`: without it, the request returns `400 validation.attachment_type_required`. Instagram fetches a `url` attachment itself, so the URL must be reachable without a login. If Instagram cannot fetch or accept the file, the send returns `422 platform.instagram.attachment_failed`.
+- **Voice notes.** `voice: true` on a `media_id` recording of up to 5 minutes and 25 MB converts it to a format Instagram takes. The person receives an audio message. See [Voice notes](/guides/direct-messages#voice-notes).
+- **Files.** PDF is the only document format Instagram accepts.
+- **Plain text only.** `text_format: "markers"` returns `400 validation.text_format_unsupported`.
 - **Interactive content.** Up to 13 quick replies, a button template with 1 to 3 buttons, or up to 10 cards, 1 of the 3 per message. The rules are in [Interactive messages](/guides/direct-messages#interactive-messages). A tap on a quick reply or a `postback` button arrives as a `dm.postback` event.
-- **Threaded replies.** `reply_to_message_id` works on Facebook Login. On Instagram Login, a send with it returns `422 platform.instagram.invalid_parameter`. Send the message without it.
+- **Threaded replies.** `reply_to_message_id` works on Facebook Login. On Instagram Login, a send with it returns `422 platform.instagram.invalid_parameter`, although `capabilities.reply_to` is `true` on both login paths. Send the message without it.
 
 ## React to a message
 
@@ -151,11 +175,11 @@ Response (HTTP 200):
 { "success": true }
 ```
 
-A reaction the person adds to one of your messages sends no event.
+The person's reaction and yours appear in the message's [`reactions`](/guides/direct-messages#reactions-on-a-message). A reaction the person adds sends no event: list the messages to read it.
 
 ## Typing indicators and seen receipts
 
-`POST /v1/inbox/conversations/{conversation_id}/sender-action` with `action` set to `typing_on` or `typing_off` shows or hides a typing indicator, and `mark_seen` marks the person's messages as seen. Instagram shows the action only while the person is signed in. If Instagram refuses the action because the window is closed or a scope is missing, the call returns `400 platform.instagram.window_closed` or `403 platform.instagram.permission_denied`. It works on both login paths and costs no credit. The request and the `action` values are in [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts).
+`POST /v1/inbox/conversations/{conversation_id}/sender-action` with `action` set to `typing_on` or `typing_off` shows or hides a typing indicator, which also clears after 20 seconds or when you send a message, and `mark_seen` marks the person's messages as seen. Instagram shows the action only while the person is signed in. If Instagram refuses the action because the window is closed or a scope is missing, the call returns `400 platform.instagram.window_closed` or `403 platform.instagram.permission_denied`. It works on both login paths and costs no credit. The request and the `action` values are in [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts).
 
 Instagram does not report when the person is typing, so SocialAPI has no event for it.
 
@@ -221,7 +245,7 @@ Every scope SocialAPI requests is listed in [Instagram scopes](/platforms/instag
 ## What Instagram does not allow
 
 - **Messaging a person first.** The account can message a person only after the person messaged it, or through a [private reply](/platforms/instagram/comments#send-a-private-reply) to their comment.
-- **Unsending or deleting a sent DM.** Instagram does not let apps unsend or delete a message. Only the Instagram app can.
+- **Unsending or deleting a sent DM.** Instagram does not let apps unsend or delete a message. Only the Instagram app can. The unsend endpoint returns `400 validation.unsend_unsupported`.
 - **HUMAN_AGENT on Facebook Login.** Connect the account through Instagram Login to reply after 24 hours.
 - **Threaded replies on Instagram Login.** `reply_to_message_id` fails. Send the message without it.
 - **Old message requests.** Instagram does not return conversations in the account's Requests folder that have had no activity for 30 days.
@@ -235,6 +259,7 @@ Every scope SocialAPI requests is listed in [Instagram scopes](/platforms/instag
 | Text | 1,000 bytes of UTF-8 |
 | Images | 8 MB |
 | Video, audio, and PDF files | 25 MB |
+| Voice note sent by `media_id` | 5 minutes and 25 MB |
 | Quick replies | 13 per message, 20 characters per title |
 | Buttons | 3 per message or card, 20 characters per title, 640 characters of body text |
 | Cards | 10 per message, 80 characters per title and subtitle |

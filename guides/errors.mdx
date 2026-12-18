@@ -282,9 +282,9 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 422 | `platform.instagram.invalid_parameter` | Instagram rejected a parameter. Retrying unchanged will not help |
 | 403 | `platform.instagram.permission_denied`, `platform.facebook.permission_denied`, `platform.whatsapp.permission_denied` | The scopes granted to the connected account do not cover the action |
 | 400 | `platform.whatsapp.invalid_parameter` | WhatsApp rejected a parameter. `error.message` carries WhatsApp's reason |
-| 400 | `validation.field_required` | The message has no `text`, attachment, or interactive content. A review ID or a comment path parameter is missing |
-| 400 | `validation.field_invalid` | `status` is not `active` or `archived`, `moderation_status` is not an allowed value, or `order` is not `newest`, `rating_asc`, or `rating_desc` |
-| 400 | `validation.attachment_invalid` | An attachment has no `source_type` |
+| 400 | `validation.field_required` | The message has no `text`, attachment, or interactive content. A comment reply has no `text` and no `attachment`. A review ID or a comment path parameter is missing |
+| 400 | `validation.field_invalid` | `status` is not `active` or `archived`, `moderation_status` is not an allowed value, `order` is not `newest`, `rating_asc`, or `rating_desc`, `text_format` is not `plain` or `markers`, or the `title` or `text` of a saved reply is empty or too long |
+| 400 | `validation.attachment_invalid` | An attachment has no `source`, or its `source_type` is missing or not an allowed value. On a comment reply, `source_type` is `url` or `media_id`, and `type` is `image` |
 | 400 | `validation.attachment_type_required` | An attachment of source `platform_attachment_id` has no `type` |
 | 400 | `validation.field_not_supported` | A private reply carries `attachment` on a platform whose private replies take none. `meta.field` is `attachment` |
 | 400 | `validation.comment_urn` | LinkedIn: the comment ID on a delete does not start with `sapi_` and is not a LinkedIn comment URN |
@@ -297,9 +297,16 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `messaging.human_agent_window_closed` | The person's last message is more than 7 days old, so even `HUMAN_AGENT` cannot reach them. The person must message you first |
 | 400 | `validation.message_required` | `message_id` is missing when reacting to a message |
 | 400 | `validation.participant_required` | `participant_id` is missing when reacting to a message, the conversation has no participant for a sender action, or the conversation's X participant is unknown |
-| 400 | `validation.invalid_reaction` | The reaction is not a single emoji character |
+| 400 | `validation.invalid_reaction` | The reaction is not a single emoji character, or it is not one of the emojis in `capabilities.reaction_emojis` on the conversation, when that list is set |
 | 400 | `validation.invalid_action` | `action` on a sender action is not `typing_on`, `typing_off`, or `mark_seen` |
-| 400 | `validation.action_unsupported` | The platform does not offer this sender action: WhatsApp has no `typing_off` |
+| 400 | `validation.sender_action_unsupported` | The platform does not offer this sender action. Read `capabilities.typing` and `capabilities.mark_seen` on the conversation. See [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts) |
+| 400 | `validation.text_format_unsupported` | `text_format` is `markers` on a platform that sends plain text only. WhatsApp and Telegram accept `markers` |
+| 400 | `validation.voice_note_invalid` | A voice note from the media library is longer than 5 minutes, larger than 25 MB, or not a readable recording. Nothing is sent and no credit is used. See [Voice notes](/guides/direct-messages#voice-notes) |
+| 400 | `validation.voice_unsupported` | WhatsApp and Telegram: `voice` is `true` on an attachment that is not audio |
+| 400 | `validation.unsend_unsupported` | The platform does not let SocialAPI unsend a message. Only Telegram does. See [Unsend a message](/guides/direct-messages#unsend-a-message) |
+| 400 | `validation.unsend_not_own` | The message to unsend was sent by the person, not by your account |
+| 400 | `validation.unsend_window_expired` | The message is too old to unsend. Telegram allows it within 48 hours of sending |
+| 409 | `validation.saved_replies_limit` | Your SocialAPI account already has 500 [saved replies](/guides/inbox#saved-replies). Delete one before you create another |
 | 400 | `validation.no_inbound_message` | A WhatsApp sender action was sent on a conversation where the person has sent no message |
 | 400 | `validation.interactive_conflict` | More than one of `quick_replies`, `buttons`, and `cards` (Instagram, Facebook), or of `buttons` and `list_sections` (WhatsApp), was sent |
 | 400 | `validation.too_many_quick_replies`, `validation.too_many_buttons`, `validation.too_many_cards`, `validation.too_many_sections`, `validation.too_many_rows` | An interactive message exceeds a count limit. Instagram and Facebook: 13 quick replies, 3 buttons per card, 10 cards. WhatsApp: 3 buttons, 10 sections, 10 rows across all sections |
@@ -309,7 +316,7 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `validation.button_type_unsupported` | A WhatsApp button is neither `postback` nor `url`, or a `url` button is sent beside other buttons. Send up to 3 `postback` buttons, or 1 `url` button alone |
 | 400 | `validation.cards_unsupported`, `validation.quick_replies_unsupported` | WhatsApp has no carousel or quick replies, and `cards` or `quick_replies` was sent together with `buttons` or `list_sections`. Use buttons or `list_sections` |
 | 400 | `validation.duplicate_payload` | WhatsApp button payloads or list row IDs are not unique |
-| 400 | `validation.attachment_unsupported` | X direct messages cannot carry attachments through the API. Send text only |
+| 400 | `validation.attachment_unsupported` | A DM on X or Bluesky, or a comment reply on a platform other than Facebook, carries an attachment. Nothing is sent and no credit is used. Send text only |
 | 400 | `validation.text_required` | X requires message text |
 | 403 | `platform.bluesky.not_own_record` | Bluesky lets you delete only your own replies. Hide the reply instead |
 | 403 | `platform.bluesky.not_thread_owner` | Only the author of the original Bluesky post can hide replies to it |
@@ -614,7 +621,6 @@ WhatsApp has the most codes because of its messaging window, frequency caps, and
 | 400 | `validation.attachment_id_unsupported` | WhatsApp does not accept `platform_attachment_id`. Send the media as a `url` or `media_id` |
 | 400 | `validation.caption_unsupported` | A WhatsApp audio message cannot carry a caption |
 | 400 | `validation.image_format_unsupported` | A WhatsApp image is not JPEG or PNG |
-| 400 | `validation.voice_unsupported` | `voice` was set on an attachment that is not audio |
 | 404 | `whatsapp.no_account` | No WhatsApp account is connected |
 | 503 | `whatsapp.unknown` | WhatsApp reported an unknown error (its code 131000). Retry with backoff |
 | 503 | `platform.whatsapp.api_error` | WhatsApp refused the request with a code SocialAPI does not map, or SocialAPI got no usable answer from WhatsApp. When WhatsApp refused it, `meta.platform_code` holds Meta's numeric code, and `meta.platform_subcode` its subcode when Meta sent one: fix the request when the code names a parameter problem (for example `132000`), otherwise retry with backoff. Without `platform_code`, the request can still have run: see [Create requests are not idempotent](/guides/ids#create-requests-are-not-idempotent) before you repeat a send |
