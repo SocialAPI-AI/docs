@@ -1,0 +1,306 @@
+---
+title: "Google Ads keywords"
+sidebarTitle: "Keywords"
+description: "Add, list, pause, and delete Google Ads keywords and negative keywords, and read clicks, spend, and search terms per keyword through one API."
+icon: "key"
+tag: "Beta"
+---
+
+A keyword is a word or phrase that makes the ads of an ad set eligible for matching Google searches. A negative keyword keeps ads from showing on matching searches, for one ad set or for a whole campaign. These endpoints add, list, change, and delete both kinds on a connected Google Ads account, and cost no credits.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access). Meta Ads and TikTok Ads accounts return `501 resource.not_supported` on these endpoints.
+</Note>
+
+## Endpoints
+
+Every path starts with `/v1/accounts/{account_id}/ads`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/keywords` | List keywords and negative keywords |
+| `POST` | `/keywords` | Add a keyword or a negative keyword |
+| `PATCH` | `/keywords/{keyword_id}` | Pause or resume a keyword, or change its bid |
+| `DELETE` | `/keywords/{keyword_id}` | Delete a keyword or a negative keyword |
+| `POST` | `/query` | Read [figures per keyword](#read-figures-per-keyword) and [search terms](#read-search-terms) |
+
+## Add a keyword
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/keywords \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ad_set_id": "154321098765",
+    "text": "sourdough bakery",
+    "match_type": "phrase",
+    "bid_amount": "0.80"
+  }'
+```
+
+Response (HTTP 201), with `raw` trimmed:
+
+```json
+{
+  "id": "154321098765~300000000501",
+  "text": "sourdough bakery",
+  "match_type": "phrase",
+  "negative": false,
+  "campaign_id": "21098765432",
+  "ad_set_id": "154321098765",
+  "status": "paused",
+  "platform_status": "PAUSED",
+  "bid_amount": "0.80",
+  "raw": { "criterionId": "300000000501" }
+}
+```
+
+The keyword is paused because the request has no `status`. Set it to `active` with [`PATCH`](#pause-resume-or-change-a-bid), or send `"status": "active"` when you add it.
+
+| Field | Required | Description |
+|---|---|---|
+| `text` | Yes | The word or phrase: see [Keyword text](#keyword-text) |
+| `match_type` | Yes | `exact`, `phrase`, or `broad`: how closely a search has to match the keyword |
+| `ad_set_id` | For a keyword | The ad set the keyword belongs to. A negative keyword takes `ad_set_id` or `campaign_id`, not both |
+| `campaign_id` | No | The campaign a negative keyword belongs to. Negative keywords only |
+| `negative` | No | `true` for a negative keyword. Default `false` |
+| `status` | No | `active` or `paused`. Default `paused`. Not for a negative keyword |
+| `bid_amount` | No | The highest price for one click, as a [decimal string](/guides/ads/conventions#money). Not for a negative keyword |
+
+Google uses a keyword's `bid_amount` only when the campaign's bidding strategy takes keyword bids, such as `manual_cpc`. With another strategy, Google ignores the bid and returns no error. A keyword without a bid uses the bid of its ad set.
+
+You can also send keywords while you [create an ad set](/platforms/google-ads#ad-sets). Those keywords start `active`, while a keyword added with `POST /keywords` starts `paused`.
+
+### Keyword text
+
+- At most 80 characters, 255 bytes in UTF-8, and 10 words.
+- None of these characters: ``@ % ^ ! ( ) = { } ; ~ ` < > ? \ |``. Line breaks and mathematical symbols other than `+` are refused too.
+- An asterisk, and a 4-byte character such as an emoji, are accepted in a negative keyword only.
+
+Text outside these rules returns `400 validation.field_invalid`, with `text` in `error.meta.field`.
+
+## Add a negative keyword
+
+Set `negative` to `true`. This request keeps every ad of a campaign from showing on searches that contain the word "recipe":
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/keywords \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "campaign_id": "21098765432",
+    "text": "recipe",
+    "match_type": "broad",
+    "negative": true
+  }'
+```
+
+Response (HTTP 201), with `raw` trimmed:
+
+```json
+{
+  "id": "c~21098765432~300000000601",
+  "text": "recipe",
+  "match_type": "broad",
+  "negative": true,
+  "campaign_id": "21098765432",
+  "raw": { "criterionId": "300000000601" }
+}
+```
+
+To limit the negative keyword to one ad set, send `ad_set_id` instead of `campaign_id`. The response then carries `ad_set_id` too.
+
+A negative keyword has no `status`, `platform_status`, or `bid_amount`. There is nothing to activate: it applies until you delete it.
+
+## List keywords
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/keywords?campaign_id=21098765432" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "data": [
+    {
+      "id": "154321098765~300000000501",
+      "text": "sourdough bakery",
+      "match_type": "phrase",
+      "negative": false,
+      "campaign_id": "21098765432",
+      "ad_set_id": "154321098765",
+      "status": "paused",
+      "platform_status": "PAUSED",
+      "bid_amount": "0.80",
+      "raw": { "criterionId": "300000000501", "approvalStatus": "APPROVED" }
+    },
+    {
+      "id": "c~21098765432~300000000601",
+      "text": "recipe",
+      "match_type": "broad",
+      "negative": true,
+      "campaign_id": "21098765432",
+      "raw": { "criterionId": "300000000601" }
+    }
+  ],
+  "pagination": { "limit": 20, "has_more": false }
+}
+```
+
+| Parameter | Description |
+|---|---|
+| None | Every keyword and negative keyword of the ad account's ad sets, then the negative keywords of its campaigns |
+| `campaign_id` | The keywords and negative keywords of that campaign's ad sets, then the campaign's own negative keywords |
+| `ad_set_id` | The keywords and negative keywords of that ad set. The negative keywords of its campaign are left out |
+| `limit`, `cursor` | [Pages of results](/guides/ads/conventions#pages-of-results) |
+
+| Field | Description |
+|---|---|
+| `id` | The keyword's ID. Pass it back exactly as you received it |
+| `campaign_id` | The campaign the keyword is in, directly or through its ad set |
+| `ad_set_id` | The ad set the keyword belongs to. Absent for a negative keyword of a campaign |
+| `status`, `platform_status` | `active` or `paused`, and Google's own value. Absent for a negative keyword |
+| `bid_amount` | The keyword's own bid. Absent when the keyword uses the bid of its ad set |
+| `raw` | Google's own fields, such as `approvalStatus` for a keyword of an ad set |
+
+Deleted keywords, and the keywords of deleted campaigns and ad sets, are not listed.
+
+## Pause, resume, or change a bid
+
+`PATCH` takes `status` (`active` or `paused`), `bid_amount`, or both. A field you leave out keeps its value.
+
+```bash
+curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/keywords/154321098765~300000000501 \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "active", "bid_amount": "0.95"}'
+```
+
+The response (HTTP 200) is the keyword with its new values. An active keyword can show an ad only when its ad set, its campaign, and an ad in the ad set are `active` too.
+
+- **Text and match type** cannot change. Delete the keyword and add a new one.
+- **Removing a bid** works the same way: delete the keyword, then add it again without `bid_amount`.
+- **A negative keyword** cannot be changed. `PATCH` returns `400 validation.field_immutable`. Delete it and add a new one.
+
+## Delete a keyword
+
+`DELETE` removes a keyword or a negative keyword, and cannot be undone. The response is HTTP 204 with no body.
+
+```bash
+curl -X DELETE https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/keywords/c~21098765432~300000000601 \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Deleting the same keyword again returns `404 resource.not_found`.
+
+## Read figures per keyword
+
+Keywords carry no figures. Read them with a [Google Ads query](/guides/ads/insights#run-a-google-ads-query) on `keyword_view`:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/query \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "SELECT ad_group.id, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM keyword_view WHERE segments.date DURING LAST_7_DAYS AND campaign.id = 21098765432"
+  }'
+```
+
+Response (HTTP 200), without Google's `resourceName` fields:
+
+```json
+{
+  "rows": [
+    {
+      "adGroup": { "id": "154321098765" },
+      "adGroupCriterion": {
+        "keyword": { "text": "sourdough bakery", "matchType": "PHRASE" }
+      },
+      "metrics": {
+        "impressions": "840",
+        "clicks": "31",
+        "costMicros": "22480000",
+        "conversions": 4
+      }
+    }
+  ]
+}
+```
+
+- `costMicros` is in micros: `"22480000"` is 22.48 in the ad account's currency.
+- To match a row with a keyword of `GET /keywords`, compare the ad set ID (`adGroup.id`), the text, and the match type. Google writes the match type in capitals.
+- Google leaves out negative keywords, and keywords without an impression in the period.
+
+## Read search terms
+
+A search term is what a person typed into Google before your ad showed. `search_term_view` reports them, so you can find new keywords and the searches to exclude:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/query \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "SELECT ad_group.id, search_term_view.search_term, search_term_view.status, metrics.impressions, metrics.clicks, metrics.cost_micros FROM search_term_view WHERE segments.date DURING LAST_7_DAYS AND campaign.id = 21098765432 ORDER BY metrics.impressions DESC LIMIT 100"
+  }'
+```
+
+Response (HTTP 200), without Google's `resourceName` fields:
+
+```json
+{
+  "rows": [
+    {
+      "adGroup": { "id": "154321098765" },
+      "searchTermView": { "searchTerm": "sourdough recipe", "status": "NONE" },
+      "metrics": { "impressions": "120", "clicks": "9", "costMicros": "6300000" }
+    }
+  ]
+}
+```
+
+- `status` says whether the search term is already one of your keywords: `ADDED` for a keyword, `EXCLUDED` for a negative keyword, `ADDED_EXCLUDED` for both, and `NONE` for neither.
+- One search term has one row per ad set in which it showed an ad.
+- Google leaves out search terms that too few people searched for. Their clicks still count in the campaign's figures.
+- Performance Max campaigns are not in `search_term_view`. Query `campaign_search_term_view` for them.
+
+To stop paying for a search term, [add it as a negative keyword](#add-a-negative-keyword).
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| `text` | 80 characters, 255 bytes in UTF-8, and 10 words |
+| Keywords per request | 1 |
+| Negative keywords per campaign | 10,000, and 1,000 on Display and Video campaigns. Google sets both |
+| Items per page of `GET /keywords` | 1 to 100, default 20 |
+
+## Errors and debugging
+
+The codes shared by every ads endpoint are on the [overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.field_required` | `text` is missing, or a keyword has no `ad_set_id`, or a negative keyword has neither `ad_set_id` nor `campaign_id`. `meta.field` names it |
+| 400 | `validation.field_invalid` | `text` breaks a [text rule](#keyword-text), `match_type` is missing or has another value, a keyword names a `campaign_id`, a negative keyword has both parents, a `status`, or a `bid_amount`, or `cursor` is not valid. `meta.field` names it |
+| 400 | `validation.status_invalid` | `status` is not `active` or `paused` |
+| 400 | `validation.money_invalid` | `bid_amount` is a string that does not hold a decimal number |
+| 400 | `validation.field_immutable` | `PATCH` on a negative keyword |
+| 400 | `validation.platform_param` | Google refused the keyword. `meta.platform_code` carries Google's code |
+| 404 | `resource.not_found` | The keyword, the ad set, or the campaign does not exist in this ad account |
+| 501 | `resource.not_supported` | The account is a Meta or TikTok ad account |
+
+## Scopes
+
+Listing keywords and running queries need the `ads:read` key scope and the `ads.read` permission. Adding, changing, and deleting keywords need `ads:write` and `ads.write`.
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has `social_api_list_ad_keywords`, `social_api_create_ad_keyword`, `social_api_update_ad_keyword`, and `social_api_delete_ad_keyword`. `social_api_run_ads_query` reads the figures and the search terms.
+
+## Related
+
+- [Google Ads](/platforms/google-ads): campaigns, ad sets, and bidding strategies on Google
+- [Insights](/guides/ads/insights): figures per campaign, ad set, and ad, and the query endpoint
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): create the ad set a keyword belongs to

@@ -33,6 +33,8 @@ SocialAPI connects a TikTok ad account through TikTok's authorization screen for
 | Boost a post | Yes | TikTok posts, as Spark Ads. Needs the post owner's authorization |
 | Insights | Yes | Up to 5,000 rows per request |
 | Targeting search | Partial | `interest`, `behavior`, and `location`. `demographic`, `keyword`, and `topic` return `501 resource.not_supported` |
+| Ad assets | Partial | `identity` and `dataset`: see [Ad assets](/guides/ads/assets). Other types return `501 resource.not_supported` |
+| Keywords | No | `/keywords` returns `501 resource.not_supported`. For a Search campaign, use `options.search_keywords` on the ad set |
 | Audiences | Yes | Customer lists, lookalikes, and adding or removing members |
 | Lead forms and leads | Yes | Listing leads needs `form_id` |
 | Conversions | Yes | Web, offline, and CRM events. App events need TikTok's approval |
@@ -134,19 +136,59 @@ An ad carries its content in `creative`. Sending `creative_id` returns `400 vali
 ```
 
 - `body` is the ad's text. TikTok ads have no headline, so `title` is not used.
-- `options.identity_type` and `options.identity_id` name the TikTok account the ad is shown as. Use `TT_USER` for a TikTok account linked to the ad account, or `BC_AUTH_TT` with `options.identity_authorized_bc_id` for an account authorized through Business Center. TikTok refuses `CUSTOMIZED_USER` for ads that run on TikTok.
+- `options.identity_type` and `options.identity_id` name the TikTok account the ad is shown as. Use `TT_USER` for a TikTok account linked to the ad account, or `BC_AUTH_TT` with `options.identity_authorized_bc_id` for an account authorized through Business Center. TikTok refuses `CUSTOMIZED_USER` for ads that run on TikTok. To find the values, see [Find an identity](#find-an-identity).
 - **Video ad:** `media_ids` holds the video, then its cover image.
 - **Image ad:** `media_ids` holds 1 to 35 images. In the `options` of `creative`, set `ad_format` to `CAROUSEL_ADS` and `music_id` to a TikTok music ID. `SINGLE_IMAGE` runs only on an ad set whose `options.placements` leaves TikTok out. In an Upgraded Smart+ campaign, use a video or an existing photo post instead of images.
 - **Existing TikTok post:** set `post_id` to TikTok's ID of the post, not its SocialAPI ID. In the `options` of `creative`, set `ad_format` to `SINGLE_VIDEO`, or to `CAROUSEL_ADS` for a photo post, and name the identity of the account that published the post. To create the campaign and the ad set at the same time, [boost the post](#boost-a-tiktok-post).
 
-TikTok ads carry no `review_status` field. Read TikTok's own status in `platform_status`, or subscribe to [`ads.review_status.changed`](/guides/ads/webhooks).
+### Find an identity
+
+[`GET /assets?type=identity`](/guides/ads/assets) lists the identities the ad account can use:
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/assets?type=identity" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "data": [
+    {
+      "id": "7300000000000000001",
+      "name": "Acme Bakery",
+      "type": "identity",
+      "subtype": "TT_USER",
+      "raw": { "identity_id": "7300000000000000001", "identity_type": "TT_USER" }
+    }
+  ]
+}
+```
+
+Send `id` as `identity_id` and `subtype` as `identity_type`. When `subtype` is `BC_AUTH_TT`, also send `raw.identity_authorized_bc_id` as `identity_authorized_bc_id`.
+
+### Review status of an ad
+
+Listing or reading TikTok ads returns the outcome of TikTok's review in `review_status`: `approved`, `rejected`, or `limited`, which means that the ad can run in only some of the countries it targets. `review_feedback` holds TikTok's reasons, separated by semicolons. These are the ID, name, and review fields of a rejected ad:
+
+```json
+{
+  "id": "1780000000000003",
+  "name": "Sourdough video",
+  "review_status": "rejected",
+  "review_feedback": "Misleading claim; Poor landing page"
+}
+```
+
+Both fields are absent while TikTok has no outcome to report, for example during the first review. `platform_status` always carries TikTok's own status. To get an event when a review ends, subscribe to [`ads.review_status.changed`](/guides/ads/webhooks).
 
 ## Boost a TikTok post
 
 [`POST /boosts`](/guides/ads/campaigns#boost-a-post) turns a TikTok post into a Spark Ad. TikTok needs the post owner's authorization, in one of 2 forms:
 
 - **An authorization code.** The post owner turns on ad authorization for the post in the TikTok app and gives you the code. Send it as `options.auth_code`.
-- **A linked TikTok account.** When the TikTok account is linked to the ad account in TikTok Ads Manager, send its identity as `options.identity_id`. `options.identity_type` is `TT_USER` by default. For an account authorized through Business Center, send `BC_AUTH_TT` with `options.identity_authorized_bc_id`.
+- **A linked TikTok account.** When the TikTok account is linked to the ad account in TikTok Ads Manager, send its identity as `options.identity_id`: see [Find an identity](#find-an-identity). `options.identity_type` is `TT_USER` by default. For an account authorized through Business Center, send `BC_AUTH_TT` with `options.identity_authorized_bc_id`.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/boosts \
@@ -216,6 +258,8 @@ A TikTok audience has no `description`: sending one returns `400 validation.fiel
 | `physical_store`, `system_generated` | Offline Event Set ID | None |
 | `crm` | CRM Event Set ID | `lead_id` |
 
+[`GET /assets?type=dataset`](/guides/ads/assets) lists the ad account's pixels, with the Pixel Code in `id`. The ID of an Offline Event Set or a CRM Event Set is in TikTok Events Manager.
+
 TikTok accepts app events only from ad accounts it has approved. To get the approval, contact your TikTok representative.
 
 Set `options.test_event_code` to the test code from TikTok Events Manager to send an event as a test.
@@ -257,5 +301,6 @@ TikTok's screen shows the permissions of SocialAPI's app and has no separate sco
 
 - [Ads API overview](/guides/ads/overview): concepts, endpoints, and your first campaign
 - [Campaigns, ad sets, and ads](/guides/ads/campaigns): the fields shared by every ads platform
+- [Ad assets](/guides/ads/assets): find your identities and Pixel Codes
 - [Ads webhooks](/guides/ads/webhooks): lead and review events
 - [TikTok](/platforms/tiktok): publish the posts you boost

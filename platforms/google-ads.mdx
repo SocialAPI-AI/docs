@@ -6,7 +6,7 @@ icon: "google"
 tag: "Beta"
 ---
 
-SocialAPI connects a Google Ads account through Google's consent screen. It creates and changes campaigns, ad groups, and ads, reports insights, and runs queries in the Google Ads Query Language. It also manages customer lists, reads leads, and sends conversions. SocialAPI's own Google app connects the account, so you need no developer token.
+SocialAPI connects a Google Ads account through Google's consent screen. It creates and changes campaigns, ad groups, ads, and keywords, reports insights, and runs queries in the Google Ads Query Language. It also manages customer lists, reads leads, and sends conversions. SocialAPI's own Google app connects the account, so you need no developer token.
 
 <Note>
   Google Ads is in beta: your SocialAPI account needs access before you can connect. See [Beta access](/guides/ads/beta-access).
@@ -33,6 +33,8 @@ SocialAPI connects a Google Ads account through Google's consent screen. It crea
 | Boost a post | No | Google has no boost. `501 resource.not_supported` |
 | Insights | Yes | Any Google metric, with the breakdowns in [Insights and queries](#insights-and-queries) |
 | Targeting search | Partial | `location`, `interest`, `topic`, and `keyword`. `behavior` and `demographic` return `400 validation.field_invalid` |
+| Ad assets | Partial | `conversion_action`: see [Ad assets](/guides/ads/assets). Other types return `501 resource.not_supported` |
+| Keywords | Yes | Keywords of ad sets, and negative keywords of ad sets and campaigns: see [Keywords](/guides/ads/keywords) |
 | Audiences | Partial | Customer lists, and adding or removing members. A lookalike returns `501 resource.not_supported` |
 | Lead forms and leads | Yes | Google keeps leads for 60 days |
 | Conversions | Yes | Sent to a conversion action |
@@ -117,8 +119,24 @@ An ad set is a Google ad group. `bid_amount` is the cost-per-click bid. This bod
 
 - `targeting` takes `keywords`, `interests`, and `topics`. Keywords in `targeting` are broad match. For another match type, use `options.keywords`.
 - A budget, a schedule, `optimization_goal`, `billing_event`, or another targeting field returns `400 validation.field_invalid`. Set the budget, the schedule, and the locations on the campaign.
-- On `PATCH`, the `targeting`, `options.keywords`, and `options.negative_keywords` you send are added to the ad set's existing ones. The same applies to `options.locations` and `options.negative_keywords` on a campaign. Remove one in Google Ads.
-- Responses carry no `targeting`. To read the keywords back, use [`POST /query`](/guides/ads/insights#run-a-google-ads-query).
+- On `PATCH`, the `targeting`, `options.keywords`, and `options.negative_keywords` you send are added to the ad set's existing ones. The same applies to `options.locations` and `options.negative_keywords` on a campaign. Remove a keyword or a negative keyword with [`DELETE /keywords/{keyword_id}`](/guides/ads/keywords#delete-a-keyword), and an interest, a topic, or a location in Google Ads.
+- Responses carry no `targeting`. To read the keywords back, use [`GET /keywords`](/guides/ads/keywords#list-keywords).
+- Keywords you send with an ad set start `active`.
+
+## Keywords
+
+A keyword belongs to an ad set, and a negative keyword belongs to an ad set or to a campaign. `/keywords` adds, lists, changes, and deletes them one at a time. This body for `POST /keywords` keeps the ads of a campaign from showing on searches for recipes:
+
+```json
+{
+  "campaign_id": "21098765432",
+  "text": "recipe",
+  "match_type": "broad",
+  "negative": true
+}
+```
+
+The fields, the text rules, and the queries for figures per keyword and search terms are in [Google Ads keywords](/guides/ads/keywords). A Performance Max campaign has no ad sets, so it takes negative keywords on the campaign only.
 
 ## Ads
 
@@ -224,7 +242,7 @@ Google sends each new lead to a webhook that you set on the lead form. Without t
 
 ## Conversions
 
-`destination_id` is the numeric ID of a conversion action in Google Ads. The transaction ID that Google receives is `custom_data.order_id`, or `event_id` when there is no order ID. `click_id` in `user_data` is the `gclid`. The fields are in [Conversions](/guides/ads/conversions).
+`destination_id` is the numeric ID of a conversion action in Google Ads. [`GET /assets?type=conversion_action`](/guides/ads/assets) lists the enabled ones that the ad account owns. The transaction ID that Google receives is `custom_data.order_id`, or `event_id` when there is no order ID. `click_id` in `user_data` is the `gclid`. The fields are in [Conversions](/guides/ads/conversions).
 
 ## Options
 
@@ -297,5 +315,6 @@ Google has one scope for reading and writing campaigns. An account connected wit
 
 - [Ads API overview](/guides/ads/overview): concepts, endpoints, and your first campaign
 - [Campaigns, ad sets, and ads](/guides/ads/campaigns): the fields shared by every ads platform
+- [Keywords](/guides/ads/keywords): manage keywords and read search terms
 - [Insights](/guides/ads/insights): reports and Google Ads queries
 - [Ads webhooks](/guides/ads/webhooks): lead and review events

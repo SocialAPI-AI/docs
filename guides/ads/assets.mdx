@@ -1,0 +1,103 @@
+---
+title: "Ad assets"
+description: "List the Facebook Pages, Instagram accounts, datasets, TikTok identities, and Google conversion actions that your ads and conversions name by ID."
+icon: "address-book"
+tag: "Beta"
+---
+
+An ad asset is an object that already exists on the ads platform and that an ad, a boost, or a conversion event names by its ID: a Facebook Page, an Instagram account, a dataset or pixel, a TikTok identity, or a Google conversion action. `GET /v1/accounts/{account_id}/ads/assets` lists the assets of one connected ad account, so you can copy the ID from the response instead of looking for it on the platform. It costs no credits.
+
+<Note>
+  The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
+</Note>
+
+## Endpoint
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/v1/accounts/{account_id}/ads/assets` | List the ad assets of one type |
+
+## List the Facebook Pages
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/assets?type=page" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "data": [
+    {
+      "id": "104857392011223",
+      "name": "Acme Bakery",
+      "type": "page",
+      "raw": { "id": "104857392011223" }
+    }
+  ]
+}
+```
+
+Send this `id` as `options.page_id` when you [create an ad](/guides/ads/campaigns#create-an-ad) or [boost a post](/guides/ads/campaigns#boost-a-post).
+
+`type` is the only parameter, and it is required. The response holds every asset of that type, with no pages of results. `data` is empty when the ad account has none.
+
+| Field | Description |
+|---|---|
+| `id` | The value the other ads endpoints take |
+| `name` | The asset's name on the platform. For an Instagram account, its username, or the name of its Facebook Page when Meta gives no username |
+| `type` | The type you asked for |
+| `subtype` | TikTok identities only: the value to send as `options.identity_type`, such as `TT_USER` |
+| `parent_id` | Instagram accounts only: the ID of the Facebook Page the account is linked to |
+| `raw` | The platform's own fields |
+
+## Types and where each ID goes
+
+| `type` | Platform | What it lists | Where the `id` goes |
+|---|---|---|---|
+| `page` | Meta Ads | The Facebook Pages shared with the connection | `options.page_id` of a creative or a boost |
+| `instagram_account` | Meta Ads | The Instagram accounts linked to those Pages | `options.instagram_user_id` of a creative or a boost |
+| `dataset` | Meta Ads | The ad account's datasets and pixels | `destination_id` of [conversions](/guides/ads/conversions) |
+| `dataset` | TikTok Ads | The ad account's pixels. The `id` is the Pixel Code | `destination_id` of website conversions |
+| `identity` | TikTok Ads | The TikTok identities the ad account can use | `options.identity_id` of a creative or a boost, with `subtype` as `options.identity_type` |
+| `conversion_action` | Google Ads | The enabled conversion actions that this ad account owns | `destination_id` of [conversions](/guides/ads/conversions) |
+| `business` | Meta Ads | The business portfolio that owns the ad account. Empty when the ad account belongs to a person | No ads endpoint takes it. Use it to see which business owns the ad account |
+
+- **TikTok identities of type `BC_AUTH_TT`** also need their Business Center. Send `raw.identity_authorized_bc_id` as `options.identity_authorized_bc_id`.
+- **TikTok pixels in an ad set** use another ID. Send `raw.pixel_id`, not `id`, as `options.pixel_id`.
+- **TikTok events from an app, a store, or a CRM** go to a destination that this endpoint does not list. Read its ID in TikTok Events Manager.
+- **Google conversion actions that a manager account owns** are left out, because the ad account cannot send conversions to them.
+
+To find a lead form's ID, use [`GET /lead-forms`](/guides/ads/leads). To find the ID of a location or an interest, use [targeting search](/guides/ads/campaigns#search-targeting).
+
+## When an asset is missing
+
+- **A Facebook Page or an Instagram account:** [reconnect the ad account](/guides/connect-accounts#reconnect-an-account), and select the Page on Meta's screen. An Instagram account appears through the Page it is linked to.
+- **A dataset, a pixel, an identity, or a conversion action:** check in the ads platform that it belongs to this ad account. On Google, check that the conversion action is enabled.
+
+SocialAPI lists ad assets and does not create them. Create them on the ads platform.
+
+## Errors and debugging
+
+The codes shared by every ads endpoint are on the [overview](/guides/ads/overview#errors-and-debugging).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.field_invalid` | `type` is missing or is not one of the types above. `meta.field` is `type` |
+| 403 | `platform.meta_ads.insufficient_scope` | Meta refused the list because the connection lacks a Meta scope. `meta.scope` names it, such as `business_management` for `type=business`. Reconnect the account and accept every permission on Meta's screen |
+| 501 | `resource.not_supported` | The platform has no assets of this type, for example `type=page` on Google Ads. `meta.capability` names the type, such as `page assets` |
+
+## Scopes
+
+The endpoint needs the `ads:read` key scope and the `ads.read` permission.
+
+## Use from an AI agent
+
+The [MCP server](/integrations/overview) has `social_api_list_ad_assets`.
+
+## Related
+
+- [Campaigns, ad sets, and ads](/guides/ads/campaigns): use a Page or an identity in an ad or a boost
+- [Conversions](/guides/ads/conversions): send events to a dataset, a pixel, or a conversion action
+- [Meta Ads](/platforms/meta-ads), [Google Ads](/platforms/google-ads), and [TikTok Ads](/platforms/tiktok-ads): options and limits per platform
