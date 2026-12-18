@@ -171,7 +171,7 @@ Send `value` as `genre` when you list sounds, and show `label` to your users. UR
 
 #### List the trending sounds
 
-`GET /v1/platforms/tiktok/accounts/{account_id}/sounds` returns the trending tracks, ordered by `rank`. All 3 query parameters are optional:
+`GET /v1/platforms/tiktok/accounts/{account_id}/sounds` returns the trending tracks, ordered by `rank`. It has no search by name or artist: filter it by genre, country, and period. All 3 query parameters are optional:
 
 | Parameter | Default | Values |
 |---|---|---|
@@ -224,7 +224,7 @@ Response (HTTP 200, first track shown):
 | `preview_url` | A link that plays the track or the clip. It does not expire |
 | `genres` | TikTok's genre names for the track. Their spelling can differ from the genres list, so filter with a `value` from that list |
 | `rank` | The track's position in the country, `1` for the most popular. `0` when TikTok gives no rank: those tracks come last |
-| `full_clip` | The full song, or `null` when TikTok offers no such clip |
+| `full_clip` | The whole track, or `null` when TikTok offers no such clip |
 | `trending_clip` | The part of the track that was most popular over the last 30 days, or `null` when TikTok offers no such clip |
 | `genre`, `country_code`, `date_range` | The filters SocialAPI used, defaults included |
 
@@ -232,7 +232,7 @@ An unknown `genre` or `date_range`, a `country_code` that is not 2 uppercase let
 
 #### Add the sound to a post
 
-Every track has a `trending_clip`, a `full_clip`, or both. Pick `trending_clip` to use the popular part of the track, or `full_clip` for the full song. On a video, `music_sound_start` and `music_sound_end` choose the part of the clip that plays. Send that clip's `sound_id` as `music_sound_id`:
+Every track has a `trending_clip`, a `full_clip`, or both. Pick `trending_clip` to use the popular part of the track, or `full_clip` for the whole track, such as a full song. On a video, `music_sound_start` and `music_sound_end` choose the part of the clip that plays. Send that clip's `sound_id` as `music_sound_id`:
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/posts \
@@ -277,9 +277,11 @@ SocialAPI checks the sound keys before it sends anything to TikTok. `POST /v1/po
 - `validation.field_required`: another sound key is set without `music_sound_id`.
 - `validation.field_conflict`: `music_sound_id` is set together with `auto_add_music: true`.
 - `validation.field_invalid`: a value is outside its range or has the wrong type, a photo post has a sound key other than `music_sound_id`, or a post with `post_mode: "inbox"` has a sound key.
-- `platform.tiktok.sounds_unavailable`: the account is not connected through TikTok Business.
+- `platform.tiktok.sounds_unavailable`: the account is not connected through TikTok Business. Such an account gets only this code for a sound problem, whichever sound key the post has.
 
-`POST /v1/posts` returns the same issues in `error.meta.issues` of `400 publishing.validation_failed`. A post with a sound problem is accepted in 2 cases: when you publish it from `draft` status, and when you create it with `skip_validation: true`. Its TikTok target then fails, and `targets[].error.code` holds the code of one problem on the post. To see every problem, call `POST /v1/posts/validate`.
+`POST /v1/posts` returns the same issues in `error.meta.issues` of `400 publishing.validation_failed`. A request that publishes a post from `draft` status, or that sends `skip_validation: true`, does not report them. If the post has a sound problem, its TikTok target fails when SocialAPI publishes it, and `targets[].error.code` holds the code of one problem on the post.
+
+`POST /v1/posts/validate` lists every sound problem. Validate again after you fix them: the checks against the account's allowed privacy levels and its longest video run only on a post without a sound problem.
 
 ### Platform data fields
 
