@@ -3,7 +3,7 @@ title: "Rate limits"
 description: "Stay within SocialAPI's request rate limit, posting velocity caps, and each platform's own limits, and handle HTTP 429 with Retry-After."
 ---
 
-SocialAPI applies its own rate limits: a [request rate limit](#request-rate-limit) per SocialAPI account, a [posting velocity cap](#posting-velocity-caps) per publish target, and messaging limits per sending account, listed in [Every 429 code](#every-429-code). Each platform also applies its own limits. All of them answer HTTP 429. Read the `Retry-After` header when it is present and wait that many seconds before you send the request again.
+SocialAPI applies its own rate limits: a [request rate limit](#request-rate-limit) per SocialAPI account, a [posting velocity cap](#posting-velocity-caps) per publish target, and [messaging limits](#messaging-limits) per sending Instagram account, Facebook Page, or WhatsApp number. Each platform also applies its own limits. All of them answer HTTP 429. Read the `Retry-After` header when it is present and wait that many seconds before you send the request again.
 
 These limits do not depend on your plan, and upgrading does not raise them. The request rate limit grows with your connected accounts. Post and interaction allowances per billing period are on [Plans and usage](/guides/plans).
 
@@ -33,7 +33,7 @@ A 429 from SocialAPI's own limits on `/v1` uses the standard error envelope. `er
 | `publishing.velocity_limit` | [Posts per hour and per 24 hours](#posting-velocity-caps) for one publish target | Yes |
 | `platform.{platform}.rate_limit` | The [platform's own limit](#platform-limits) | When the platform reports a wait |
 | `platform.{platform}.throttled` | Calls for an account or Page paused after the platform refused it with its own limit | Yes |
-| `messaging.velocity_limit` | How fast one sending Instagram account, Facebook Page, or WhatsApp number sends DMs, WhatsApp template messages, comment and mention replies, and private replies | Yes |
+| `messaging.velocity_limit` | How fast one sending Instagram account, Facebook Page, or WhatsApp number sends. On Instagram and Facebook, public replies, private replies, and DMs are limited separately. See [Messaging limits](#messaging-limits) | Yes, up to 1 hour for a private reply |
 | `messaging.recipient_limit` | How many different people are messaged per calendar day (UTC). See [Errors](/guides/errors#inbox-comments-messages-and-reviews) | Yes |
 | `whatsapp.frequency_cap`, `whatsapp.pair_rate_limit`, `whatsapp.throughput_exceeded` | WhatsApp's own limits on one person or one number. See [WhatsApp messages](/platforms/whatsapp/messages#errors-and-debugging) | No |
 | `inbox.sync_rate_limited` | Repeated `POST /v1/inbox/sync` for the same target. See [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually) | Yes |
@@ -98,6 +98,22 @@ After a platform refuses an account with its own limit, for example Instagram's 
 - **Immediate publish during a long pause:** the request returns `429 platform.{platform}.throttled` with `Retry-After` and creates nothing. A refused request spends no post credit. Send it again after the wait, or schedule the post instead.
 - **Immediate publish during a short pause:** the request is accepted and the post is published when the pause ends.
 - **Scheduled post:** a scheduled post is never failed by a pause. The target stays `pending`, and SocialAPI publishes it when the pause ends.
+
+## Messaging limits
+
+SocialAPI limits how fast one Instagram account, Facebook Page, or WhatsApp number sends. A send past a limit returns `429 messaging.velocity_limit`: wait the number of seconds in `Retry-After`, then send it again.
+
+On Instagram and Facebook, SocialAPI limits three kinds of send separately for each sending Instagram account or Facebook Page:
+
+- **Public replies:** replies to comments and mentions, and comments you add to a post.
+- **Private replies:** the single DM that answers a comment.
+- **DMs:** messages sent in a conversation.
+
+Reaching one of these limits does not stop the other two kinds of send. An account at its private reply limit can still send public replies and DMs.
+
+Private replies also have an hourly limit, counted over a rolling hour, so `Retry-After` on a private reply can be up to 1 hour. Keep the refused private replies and send them after that wait: a comment accepts its private reply for 7 days.
+
+On WhatsApp, all sends from one number share one limit, template messages included.
 
 ## Platform limits
 
