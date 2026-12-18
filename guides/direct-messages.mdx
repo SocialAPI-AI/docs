@@ -131,7 +131,7 @@ The conversation's `capabilities` say what you can send into it: see [What a con
 | `platform` | The platform slug |
 | `platform_id` | The platform's ID of the conversation |
 | `participant_id`, `participant_name`, `participant_picture` | The other person. The name and picture are empty when the platform gives none. On X, a group conversation names one member, or none: see [X conversations](/platforms/twitter/messages#conversations) |
-| `last_message`, `last_message_at` | The latest message text and its time. `last_message` is `[Attachment]` when that message has an attachment and no text. After you send `text` and attachments in one request, it is the `text`. On a conversation loaded from the platform's history, it can be empty or hold an earlier text when the latest message has no text |
+| `last_message`, `last_message_at` | The latest message text and its time. `last_message` is `[Attachment]` when that message has an attachment and no text. After you send `text` and attachments in one request, it is the `text`. When the latest message has neither text nor an attachment, such as a location on WhatsApp or Telegram, `last_message` keeps the earlier text, or is empty when there is none. `last_message_at` is still the time of the latest message. On a conversation loaded from the platform's history, the same can happen when the latest message has an attachment and no text |
 | `last_message_attachment` | The kind of the latest message's first attachment, as `{ "type": "audio", "voice": true }`, or `null` when that message has none. On a conversation loaded from the platform's history, it can be `null` until you list the conversation's messages. `type` and `voice` mean the same as in [a message's `attachments`](#attachments-of-a-message) |
 | `capabilities` | What you can send and do in this conversation: see [What a conversation supports](#what-a-conversation-supports) |
 | `status` | `active` or `archived` |
@@ -191,7 +191,7 @@ This table shows what `capabilities.attachments` lists on each platform.
 
 Telegram and Zalo take fewer files than `capabilities` lists:
 
-- **Telegram.** For a `url` and for a `media_id`, Telegram's documentation names PDF and ZIP as the only document types that work, and MP3 and M4A as the audio types.
+- **Telegram.** For a `url` and for a `media_id`, Telegram's documentation names PDF and ZIP as the only document types that work, and MP3 and M4A as the audio types. A video that is not MP4 can arrive as a document.
 - **Zalo.** Of the attachments you send by `url` or `media_id`, only images reach the person. A sticker works as a `platform_attachment_id`. A file needs an upload token from Zalo, and SocialAPI has no endpoint to get one: see [Zalo attachments](/platforms/zalo/messages#attachments).
 
 ## Read messages
@@ -253,12 +253,12 @@ Response (HTTP 200):
 
 | `attachments[]` key | Description |
 |---|---|
-| `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file`. Its `url` is the link to the reel for a shared Instagram reel, and the post's image or video on Instagram's servers for a shared Instagram post |
+| `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file`. Its `url` is a link to the post or reel, or to its image or video on Instagram's servers. A photo a person sends on Zalo is also a `file`, and its `attachment_type` is `photo` |
 | `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, it is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
 | `mime_type` | The MIME type. Absent when unknown |
 | `name` | The file name, or the title of shared content. Absent when unknown |
 | `size` | The size in bytes. Absent when unknown |
-| `voice` | `true` for a voice note the person sends on WhatsApp, Telegram, or Zalo, and for audio you send with `voice: true`. Instagram and Facebook do not mark a received voice note: it has `type` `audio` and `voice` `false` |
+| `voice` | `true` for a voice note the person sends on WhatsApp, Telegram, or Zalo, and for audio you send with `voice: true`. Instagram and Facebook do not mark a received voice note: it has `type` `audio` and `voice` `false`. The same applies to a voice note imported from the chat history of the WhatsApp Business app |
 
 ### Reactions on a message
 
@@ -448,7 +448,7 @@ Response (HTTP 200):
 { "success": true }
 ```
 
-`reaction` is the emoji character itself, a single emoji. Anything else returns `400 validation.invalid_reaction`. When `capabilities.reaction_emojis` is a list, as on Telegram, send one of its emojis exactly as listed: any other emoji returns the same error. `DELETE` on the same path, with `account_id` as a query parameter, removes the reaction. A reaction costs no credit.
+`reaction` is the emoji character itself, a single emoji. A name or plain text returns `400 validation.invalid_reaction`. When `capabilities.reaction_emojis` is a list, as on Telegram, send one of its emojis exactly as listed: any other emoji returns the same error. `DELETE` on the same path, with `account_id` as a query parameter, removes the reaction. A reaction costs no credit.
 
 Your reaction then appears in the message's [`reactions`](#reactions-on-a-message) with `actor` set to `account`. A reaction made in the WhatsApp Business app on your phone does not appear there.
 
@@ -565,7 +565,7 @@ SocialAPI sends DM events to your [webhook endpoint](/guides/webhooks): [`dm.rec
 | `social_api_list_conversations` | List conversations, most recent activity first |
 | `social_api_get_conversation` | Get one conversation |
 | `social_api_list_messages` | List the messages of a conversation, newest first |
-| `social_api_send_dm` | Send a text message with optional quick replies, buttons, or `text_format`. The text is 1,000 bytes at most. The tool sends no attachments, no cards, and no reply to a specific message: use the REST endpoint for them |
+| `social_api_send_dm` | Send a text message with optional quick replies, buttons, `text_format`, or, on Instagram Login, `message_tag`. The text is 1,000 bytes at most. The tool sends no attachments, no cards, and no reply to a specific message: use the REST endpoint for them |
 | `social_api_unsend_message` | Unsend a message you sent (Telegram, within 48 hours) |
 | `social_api_update_conversation` | Archive a conversation, or set it back to `active` |
 | `social_api_mark_conversation_read` | Mark a conversation as read in SocialAPI |
