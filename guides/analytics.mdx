@@ -131,7 +131,7 @@ Response (HTTP 200), with `top_posts` and `activity` trimmed to one entry:
 
 - **Engagements:** `engagements` is `likes` + `comments` + `shares` + `saves`. `views` is reported apart, because only some platforms report it. See which platforms report each figure in [Read live post metrics](#read-live-post-metrics).
 - **Counters:** the figures are as of `metrics_synced_at`. To refresh an account's counters first, call [`POST /v1/accounts/{account_id}/sync`](#refresh-an-accounts-posts).
-- **Posts counted:** every published target in range, including posts published outside SocialAPI that appear in `GET /v1/posts`. A post published to 2 accounts counts as 2 posts and can appear twice in `top_posts`. Posts whose `hidden` field is `true` are left out. Posts of accounts you disconnected stay in.
+- **Posts counted:** every published target in range, including posts published outside SocialAPI that appear in `GET /v1/posts`. A post published to 2 accounts counts as 2 posts and can appear twice in `top_posts`. Posts whose `hidden` field is `true` are left out. [Disconnecting an account](/guides/connect-accounts#disconnect-an-account) takes its posts out of the overview, past ranges included.
 - **Comparing periods:** ask for a range of at most half your history depth to get a complete `previous`. With a 30-day depth, compare 15 days with the 15 days before.
 - **Time zone:** `from`, `to`, `by_day`, and `best_times` are cut in `tz`, and today is today in `tz`. `activity` days are UTC, as in daily history.
 - **Excluded accounts:** an account without `analytics.read` is left out of every figure and counted in `accounts_excluded`. Check it before you compare 2 overviews.
@@ -247,7 +247,7 @@ Response (HTTP 200):
 | `points[].dimension` | Breakdown metrics only. The value this point counts, such as `FR`, `25-34`, or `love` |
 | `points[].value` | The figure for the day, a whole number. See [Units](#units) |
 | `points[].change` | The difference from the previous point. Present on a `gauge` only, and absent on the first point |
-| `points[].days_spanned` | How many days `change` covers. Larger than 1 when a day is missing. Divide `change` by it before you chart growth |
+| `points[].days_spanned` | How many days `change` covers. Larger than 1 when a day is missing, or when the metric is not read every day. Divide `change` by it before you chart growth |
 | `points[].subjects_counted` | How many accounts, Pages, or post targets the value sums. At least 1 |
 | `coverage` | How much of the range has data. See [Coverage](#coverage) |
 
@@ -296,10 +296,10 @@ Every value is a whole number:
 | Counts | As the platform gives them | `12430` followers |
 | Percentages, shares, and ratios | Hundredths of a percent | `7554` is 75.54%, and a ratio of 1.2 is `12000` |
 | Watch times on Facebook, Instagram, and TikTok | Milliseconds | `4118` is 4.118 seconds |
-| `youtube_estimated_minutes_watched` | Minutes | `320` |
+| `youtube_estimated_minutes_watched` and its breakdowns, such as `youtube_estimated_minutes_watched_by_device_type` | Minutes | `320` |
 | `youtube_average_view_duration`, `first_response_median_seconds` | Seconds | `95` |
 
-An average or a median, such as `youtube_average_view_duration` or `first_response_median_seconds`, is returned per account, per Page, or per post target. A read that covers several of them leaves it out: read each account, or each Page with `page_id`, on its own.
+An average, a rate, or a median, such as `youtube_average_view_duration`, `tiktok_post_full_video_watched_rate`, or `first_response_median_seconds`, is returned per account, per Page, or per post target. A read that covers several of them leaves it out: read each account, or each Page with `page_id`, on its own.
 
 ## Metrics
 
@@ -311,11 +311,13 @@ Each platform's metrics keep the platform's own names, with a prefix such as `in
 | [Facebook](/platforms/facebook#daily-insights) | `page_follows` | Views, unique viewers, engagements, video views, new follows and unfollows | Followers by country and city | Views, unique viewers, clicks, reactions by type, Reel and video watch time | 2 years back |
 | [Threads](/platforms/threads#daily-insights) | `threads_followers_count` | Views, likes, replies, reposts, quotes, clicks | Followers by country, city, age, gender | Views, likes, replies, reposts, quotes, shares | 2 years back |
 | [LinkedIn](/platforms/linkedin#daily-insights) | `linkedin_follower_count` | Page views, unique visitors, organic and paid follower gains (company Page) | Followers by country, metro area, seniority, industry, function (company Page) | Impressions, members reached, clicks, reactions by type | 12 months back |
-| [YouTube](/platforms/youtube#daily-insights) | `subscriber_count` | Views, minutes watched, average view duration and percentage | Viewers by age and gender, views by country | Views and watch time per day, audience retention | 2 years back |
-| [TikTok](/platforms/tiktok#daily-insights) | `followers_count`, `following_count` | Video views, profile views, engaged audience, new and lost followers, link and contact clicks | Audience by age, gender, country, city, and active hours | Views, reach, favorites, watch time | 60 days back |
+| [YouTube](/platforms/youtube#daily-insights) | `subscriber_count` | Views, engaged views, minutes watched, average view duration and percentage, likes, dislikes, comments, shares, subscribers gained and lost, playlist adds and removals | Viewers by age and gender, views by country, traffic source, device, and more | Views, watch time, and engagement per day, traffic sources, audience retention | 2 years back |
+| [TikTok](/platforms/tiktok#daily-insights) | `followers_count`, `following_count` | Video views, profile views, engaged audience, new and lost followers, link and contact clicks | Audience by age, gender, country, city, and active hours | Views, reach, favorites, watch time, completion rate, retention, new followers, profile views, clicks, traffic sources, viewers by gender, country, and city | 60 days back |
 | [Google Business Profile](/platforms/google#daily-history) | None | Impressions, calls, website clicks, direction requests, bookings, orders | None | None | As far back as Google serves, about 18 months |
 | Bluesky | `followers_count`, `following_count` | None | None | None | The day you connect the account |
 | Zalo | `followers_count` | None | None | None | The day you connect the account |
+
+YouTube Analytics data and Instagram story insights are being made available progressively: see [Insights that need a permission](#insights-that-need-a-permission).
 
 "Earliest day" is for daily insights, and your plan's [history depth](#history-depth) applies on top of it. Follower counts and demographics start when you connect the account. X, Pinterest, WhatsApp, and Telegram accounts have no follower or insight history.
 
@@ -323,16 +325,18 @@ A brand with accounts on several platforms returns one follower series per metri
 
 ### Post history
 
-`GET /v1/posts/{post_id}/analytics` follows a post for its first 30 days after publishing, one point per day. After that, its last point is its final figure. A post that was older than that when you connected the account can have no points.
+`GET /v1/posts/{post_id}/analytics` follows a post for its first 30 days after publishing, with one point per day for most metrics. After that, its last point is its final figure. A post that was older than that when you connected the account can have no points.
 
 - **On every platform with post history:** `post_likes`, `post_comments`, and `post_shares`, the post's running totals. A count the platform does not publish is `0`.
-- **On platforms with post insights:** the platform's own metrics, such as `instagram_post_reach`, `post_media_view`, `threads_post_views`, `linkedin_post_impression_count`, or `tiktok_post_video_views`. They are running totals too: `change` is what the last day added.
-- **On YouTube:** `youtube_views` and `youtube_estimated_minutes_watched` are counts per day, so sum them.
+- **On platforms with post insights:** the platform's own metrics, such as `instagram_post_reach`, `post_media_view`, `threads_post_views`, `linkedin_post_impression_count`, or `tiktok_post_video_views`. Most of them are running totals too: `change` is what was added since the previous point. An average, a rate, or a percentage is not a total, for example a Reel's average watch time, `tiktok_post_full_video_watched_rate`, or a TikTok breakdown: `change` is how far the figure moved.
+- **On YouTube:** the `flow` metrics, such as `youtube_views`, `youtube_estimated_minutes_watched`, and `youtube_likes`, are counts per day, so sum them. The split by traffic source has one reading every seventh day.
+- **On TikTok:** the retention and like curves, the breakdowns, and the link and contact clicks have one reading every seventh day.
+- **Metrics read every seventh day:** `change` covers the number of days in `days_spanned`, 7 when no reading is missing.
 - **On X:** off until you turn it on for the account, because X bills post reads to your own X app. See [Turn on post history for X](/platforms/twitter#turn-on-post-history).
 - **On a LinkedIn member profile:** the `linkedin_post_*` metrics only.
 - **On Pinterest and Google Business Profile:** posts have no history.
 
-A post with 2 or more targets returns one series per metric, summed across its targets. An average, such as a Reel's average watch time, is left out when several targets have it.
+A post with 2 or more targets returns one series per metric, summed across its targets. An average or a rate, such as a Reel's average watch time, is left out when several targets have it.
 
 ### Inbox metrics
 
@@ -353,7 +357,7 @@ Days are UTC. Today's figures can be up to 24 hours behind. The counts of what y
 
 ### Insights that need a permission
 
-YouTube Analytics data, TikTok insights, and Instagram story insights are being made available progressively. Until an account has them, these metrics are absent and `coverage` shows the gap. The steps below apply once the data is available for the account.
+YouTube Analytics data and Instagram story insights are being made available progressively. Until an account has them, these metrics are absent and `coverage` shows the gap. For these two, the steps below apply once the data is available for the account.
 
 Every metric needs `analytics.read` on the account. Some also need a permission the person grants on the platform's consent screen. Without it, the other metrics keep working and these have no series. Reconnect the account and accept the permission to add them: see [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
 
@@ -367,13 +371,23 @@ Every metric needs `analytics.read` on the account. Some also need a permission 
 | LinkedIn | `r_organization_social_feed` | Reactions by type on company Page posts |
 | YouTube | `yt-analytics.readonly` | Everything except `subscriber_count` and the `post_*` counts |
 | TikTok | `user.insights` | Daily insights and audience breakdowns |
-| TikTok | `video.list`, and `video.insights` for watch times | Post insights |
+| TikTok | `video.list` | Views, reach, likes, comments, shares, and favorites of a post |
+| TikTok | `video.insights` | Every other post insight: watch times, completion rate, retention, clicks, traffic sources, and viewer breakdowns |
+
+To see which accounts share only part of their analytics, read `partial_permissions` in `GET /v1/accounts`. When `analytics.read` is in that list, the permission works but the person did not grant everything behind it. Reconnect the account and have the person accept everything on the consent screen: `partial_permissions` goes back to `[]`.
+
+- **TikTok:** `analytics.read` appears once TikTok has declined a request for the insights, so an account you just connected shows `[]` at first. See [TikTok daily insights](/platforms/tiktok#daily-insights).
+- **YouTube:** a channel shows `[]` until YouTube Analytics data is available for it.
+- **Facebook:** `[]` can hide a missing `pages_manage_engagement`. Facebook's consent screen asks for it when the connection includes `comments.write`. When an account has no Reel and video insights, reconnect it with `comments.write` among its [permissions](/guides/permissions), and have the person accept `pages_manage_engagement`.
+- **LinkedIn:** an account always shows `[]`, even without `r_organization_social_feed`. LinkedIn's consent screen asks for it when the connection includes `comments.read`. When a company Page has no reactions by type, reconnect it with `comments.read` among its [permissions](/guides/permissions), and have the person accept `r_organization_social_feed`.
+
+The field is described in [What an account can do right now](/guides/permissions#what-an-account-can-do-right-now).
 
 ### Account, brand, and post reads
 
 - **Account:** `GET /v1/accounts/{account_id}/analytics` returns the account's series and, for an account with Pages, the series of its Pages summed. Add `page_id` for one Page. An unknown account returns `404 account.not_found`, an unknown Page returns `404 resource.not_found`, and an account without `analytics.read` returns `403 account.permission_missing`.
-- **Brand:** `GET /v1/brands/{brand_id}/analytics` sums every account and Page in the brand per metric and day. The sum includes accounts you disconnected, so history does not disappear when an account disconnects. An account without `analytics.read` is left out of the sum. A breakdown with `partition: false`, an average, and a median are returned only when 1 account or Page of the brand has them. A brand-restricted key reads only its own brands. An unknown brand returns `404 resource.not_found`. `day_tz` is `mixed` when platforms cut days differently.
-- **Post:** `GET /v1/posts/{post_id}/analytics` takes the SocialAPI post ID (a UUID), not the platform's post ID. A post that does not exist, or one your key cannot see, returns `404 resource.not_found`. A target whose account lacks `analytics.read` is left out of the total, and a post with no target left returns `403 account.permission_missing`.
+- **Brand:** `GET /v1/brands/{brand_id}/analytics` sums every account and Page in the brand per metric and day. The sum covers the accounts the brand holds now, including one that waits to be reconnected: reconnecting it keeps its history as long as the person still grants its [permissions](/guides/permissions#removing-a-permission-deletes-data). [Disconnecting an account](/guides/connect-accounts#disconnect-an-account) deletes its analytics history, so its figures leave the sum, past days included. An account without `analytics.read` is left out of the sum. A breakdown with `partition: false`, an average, and a median are returned only when 1 account or Page of the brand has them. A brand-restricted key reads only its own brands. An unknown brand returns `404 resource.not_found`. `day_tz` is `mixed` when platforms cut days differently.
+- **Post:** `GET /v1/posts/{post_id}/analytics` takes the SocialAPI post ID (a UUID), not the platform's post ID. When `DELETE /v1/posts/{post_id}` [deletes a post](/guides/delivery#delete-a-post), on any platform, it deletes the post's analytics too, so read what you need first. When SocialAPI keeps the post because another platform could not delete its copy, the analytics of a video the request deleted from YouTube are still deleted at once. On the other platforms, the request leaves the analytics in place. When you [unpublish a post](/guides/delivery#unpublish-a-post), the same applies: the request deletes only the analytics of a video it removed from YouTube. A post that does not exist, or one your key cannot see, returns `404 resource.not_found`. A target whose account lacks `analytics.read` is left out of the total, and a post with no target left returns `403 account.permission_missing`.
 
 ## Read live post metrics
 
