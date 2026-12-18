@@ -14375,6 +14375,134 @@
         }
       }
     },
+    "/platforms/tiktok/accounts/{account_id}/sounds": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Lists up to 100 popular tracks from TikTok's Commercial Music Library that a post from this account can use, ordered by rank. To add one to a post, send a clip's sound_id as platform_data.tiktok.music_sound_id. Available for TikTok accounts connected through TikTok Business. Costs no credit.",
+        "tags": [
+          "TikTok"
+        ],
+        "summary": "List popular TikTok sounds",
+        "operationId": "listTiktokSounds",
+        "parameters": [
+          {
+            "description": "Connected account ID",
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A value from GET /platforms/tiktok/sound-genres. Default ALL.",
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Two uppercase letters, ISO 3166-1 alpha-2. Default US.",
+            "name": "country_code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Period the tracks were popular in. Default 7DAY.",
+            "name": "date_range",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1DAY",
+                "7DAY",
+                "30DAY",
+                "90DAY"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TikTokSoundsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "TikTok refused the request because the account did not grant a permission. Reconnect the account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation.field_invalid: the account is not a TikTok account, or a query parameter is invalid (the message names it). platform.tiktok.sounds_unavailable: the account is connected through TikTok Login Kit. Reconnect it to choose sounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "TikTok rate limit reached. Retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "TikTok could not be reached. Retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platforms/tiktok/accounts/{account_id}/summary": {
       "get": {
         "security": [
@@ -14532,6 +14660,43 @@
           },
           "503": {
             "description": "The sync could not be started. Retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platforms/tiktok/sound-genres": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Lists the genres GET /platforms/tiktok/accounts/{account_id}/sounds accepts in its genre parameter, ALL first. Costs no credit.",
+        "tags": [
+          "TikTok"
+        ],
+        "summary": "List TikTok sound genres",
+        "operationId": "listTiktokSoundGenres",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TikTokSoundGenresResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
             "content": {
               "application/json": {
                 "schema": {
@@ -29175,7 +29340,7 @@
         ],
         "properties": {
           "counting_mode": {
-            "description": "\"chars\" (default), \"utf16\", \"bytes\"",
+            "description": "\"chars\" (default), \"utf16\", \"bytes\", \"weighted\" (X: most CJK, emoji and some punctuation such as \"…\" count 2, a link counts 23)",
             "type": "string"
           },
           "max_hashtags": {
@@ -29377,6 +29542,173 @@
           },
           "video_count": {
             "type": "integer"
+          }
+        }
+      },
+      "TikTokSound": {
+        "type": "object",
+        "required": [
+          "artist",
+          "duration_ms",
+          "full_clip",
+          "genres",
+          "music_id",
+          "name",
+          "preview_url",
+          "rank",
+          "thumbnail_url",
+          "trending_clip"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string",
+            "example": "Artist name"
+          },
+          "duration_ms": {
+            "description": "The track length in milliseconds. TikTok reports 0 for some tracks that are only part of a longer piece.",
+            "type": "integer",
+            "example": 182000
+          },
+          "full_clip": {
+            "description": "The full-length clip, or null when TikTok offers none.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TikTokSoundClip"
+              }
+            ],
+            "nullable": true
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "POP"
+            ]
+          },
+          "music_id": {
+            "description": "Identifies the track. It is not the value a post sends: use a clip's sound_id.",
+            "type": "string",
+            "example": "7316010000000000001"
+          },
+          "name": {
+            "type": "string",
+            "example": "Track name"
+          },
+          "preview_url": {
+            "description": "Plays the track. The link does not expire.",
+            "type": "string",
+            "example": "https://example.com/preview.mp3"
+          },
+          "rank": {
+            "description": "The track's position in the chosen country, 1 for the most popular.",
+            "type": "integer",
+            "example": 1
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "example": "https://example.com/thumb.jpg"
+          },
+          "trending_clip": {
+            "description": "The most popular part of the track over the last 30 days, or null when TikTok offers none.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TikTokSoundClip"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "TikTokSoundClip": {
+        "type": "object",
+        "required": [
+          "duration_ms",
+          "preview_url",
+          "sound_id"
+        ],
+        "properties": {
+          "duration_ms": {
+            "description": "The clip length in milliseconds.",
+            "type": "integer",
+            "example": 30000
+          },
+          "preview_url": {
+            "description": "Plays the clip. The link does not expire.",
+            "type": "string",
+            "example": "https://example.com/preview.mp3"
+          },
+          "sound_id": {
+            "description": "The value to send as platform_data.tiktok.music_sound_id when publishing.",
+            "type": "string",
+            "example": "7316010000000000101"
+          }
+        }
+      },
+      "TikTokSoundGenre": {
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "description": "A readable English name.",
+            "type": "string",
+            "example": "Pop"
+          },
+          "value": {
+            "description": "What the genre query parameter of the sounds list takes.",
+            "type": "string",
+            "example": "POP"
+          }
+        }
+      },
+      "TikTokSoundGenresResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TikTokSoundGenre"
+            }
+          }
+        }
+      },
+      "TikTokSoundsResponse": {
+        "type": "object",
+        "required": [
+          "country_code",
+          "data",
+          "date_range",
+          "genre"
+        ],
+        "properties": {
+          "country_code": {
+            "description": "The country used, US by default.",
+            "type": "string",
+            "example": "US"
+          },
+          "data": {
+            "description": "At most 100 tracks, ordered by rank. It is empty when TikTok has none for the filters.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TikTokSound"
+            }
+          },
+          "date_range": {
+            "description": "The period used, 7DAY by default.",
+            "type": "string",
+            "example": "7DAY"
+          },
+          "genre": {
+            "description": "The genre used, ALL by default.",
+            "type": "string",
+            "example": "ALL"
           }
         }
       },
@@ -30227,6 +30559,11 @@
           "platform"
         ],
         "properties": {
+          "code": {
+            "description": "The error code of the issue when it has one, such as validation.field_required. Creating the post with the same input fails with publishing.validation_failed, and the code is in its list of issues. If the post is already saved, for example as a draft, publishing it fails the target, and the first of these codes is the target's error code.",
+            "type": "string",
+            "example": "validation.field_required"
+          },
           "field": {
             "type": "string",
             "example": "text"
