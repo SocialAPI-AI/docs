@@ -454,7 +454,7 @@ The `attachment_url` of a received file, and its `url` in `attachments`, is a So
 
 The person's reaction and yours appear in the message's [`reactions`](/guides/direct-messages#reactions-on-a-message), at most 1 from each side. A reaction the business makes in the WhatsApp Business app on its phone does not appear there. The person's reaction sends no webhook event: list the messages to read it. A reaction you add sends a `dm.status.sent` event, whose `id` matches no message you sent: ignore it.
 
-WhatsApp does not deliver your reaction to a message that is more than 30 days old or that was deleted. The call still returns `{ "success": true }`, and the reaction shows in `reactions`, but the person does not see it.
+WhatsApp does not deliver your reaction to a message that is more than 30 days old or that was deleted. The call still returns `{ "success": true }`, and the reaction shows in `reactions`, but the person does not see it. A `dm.status.failed` event reports the failure, with `error_code` `131009` and an `id` that matches no message you sent.
 
 ## Delivery and read receipts
 
@@ -468,7 +468,7 @@ WhatsApp reports what happens to each message you send, and SocialAPI turns each
 | `dm.status.read` | The person read the message |
 | `dm.status.failed` | WhatsApp could not deliver the message. `error_code`, `error_title`, and `error_message` hold WhatsApp's reason |
 
-The `id` on these events is the SocialAPI message ID that the send returned. The payloads are in [Webhook events](/guides/webhook-events#dm-status-sent-dm-status-delivered-dm-status-read-and-dm-status-failed).
+The `id` on these events is the SocialAPI message ID that the send returned. On an event about a [reaction](#reactions) you added, it matches no message you sent. The payloads are in [Webhook events](/guides/webhook-events#dm-status-sent-dm-status-delivered-dm-status-read-and-dm-status-failed).
 
 To show the person that you read their messages, or that you are typing, call `POST /v1/inbox/conversations/{conversation_id}/sender-action` (see [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts)). On WhatsApp:
 
@@ -486,7 +486,7 @@ Sender actions cost no credit. `POST /v1/inbox/conversations/{conversation_id}/r
 | A free-form message more than 24 hours after the person's last message | `400 whatsapp.window_closed` | [Send a template](#send-a-template) |
 | A message to a number with no conversation | No conversation `id` to send to | [Send a template](#send-a-template), which creates the conversation; free-form replies work once the person answers |
 | Unsend a message | `400 validation.unsend_unsupported` | None |
-| A WebP or GIF image | `400 validation.image_format_unsupported` | JPEG or PNG, or `type: "file"` to send the file as a document |
+| An image URL whose path ends in `.webp` or `.gif` | `400 validation.image_format_unsupported` | JPEG or PNG, or `type: "file"` to send the file as a document |
 | `quick_replies` or `cards` | Next to `buttons` or `list_sections`: `400 validation.quick_replies_unsupported` or `400 validation.cards_unsupported`. On their own, they are dropped and only `text` is sent. Without `text`, the send fails | [Reply buttons](#reply-buttons) or a [list](#lists) |
 | A phone number button | `400 validation.button_type_unsupported` | A template with a `PHONE_NUMBER` button |
 | `message_tag` | `422 messaging.tag_not_supported` | Send without it |
