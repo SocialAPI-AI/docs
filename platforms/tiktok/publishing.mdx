@@ -123,7 +123,7 @@ curl -X POST https://api.social-api.ai/v1/posts \
 
 ### Draft in the TikTok app
 
-Set `post_mode` to `"inbox"` to send a video or a photo carousel to the creator's TikTok drafts. TikTok then asks the creator for the audience, interaction settings, and disclosures in the app, so SocialAPI ignores `privacy_level`, the `disable_*` fields, `auto_add_music`, the branding fields, `is_aigc`, and `video_cover_timestamp_ms` on a draft. A video draft carries no caption: the creator writes it in the app. A photo draft keeps the post `text` as its title and `description` as its caption. A draft needs the `video.upload` scope, and it returns no public post ID and no permalink.
+Set `post_mode` to `"inbox"` to send a video or a photo carousel to the creator's TikTok drafts. TikTok then asks the creator for the audience, interaction settings, and disclosures in the app, so SocialAPI ignores `privacy_level`, the `disable_*` fields, `auto_add_music`, the branding fields, `is_aigc`, and `video_cover_timestamp_ms` on a draft. The creator also picks the sound in the app. A draft with `music_sound_id` or another sound key fails validation: see [Choose a sound](#choose-a-sound). A video draft carries no caption: the creator writes it in the app. A photo draft keeps the post `text` as its title and `description` as its caption. A draft needs the `video.upload` scope, and it returns no public post ID and no permalink.
 
 ```json
 {
@@ -137,6 +137,151 @@ Set `post_mode` to `"inbox"` to send a video or a photo carousel to the creator'
   }
 }
 ```
+
+### Choose a sound
+
+`platform_data.tiktok.music_sound_id` adds a sound you choose to a TikTok video or photo post. Sounds come from TikTok's Commercial Music Library, whose tracks TikTok clears in advance for business use, in posts and in ads. SocialAPI lists the library's trending tracks, up to 100 for each combination of genre, country, and period.
+
+Sounds work on accounts connected through TikTok Business, which is the default connection. On a [creator connection](/platforms/tiktok#creator-connection), or on an account connected before 2026-10-13 and not reconnected since, the sounds list returns `422 platform.tiktok.sounds_unavailable`, and a post with a sound fails validation with the same code on the issue. To use sounds on such an account, [reconnect it](/guides/connect-accounts#reconnect-an-account) through TikTok Business, with `metadata.connection_type` set to `"business"` or omitted.
+
+Both list endpoints need the `accounts:read` scope on a [scoped API key](/guides/scoped-keys) and cost no credits. AI agents use the [MCP tools](/integrations/tools#posts) `social_api_list_tiktok_sounds` and `social_api_list_tiktok_sound_genres`.
+
+#### List the genres
+
+`GET /v1/platforms/tiktok/sound-genres` returns the genres you can filter sounds by, with `ALL` first. It takes no account.
+
+```bash
+curl https://api.social-api.ai/v1/platforms/tiktok/sound-genres \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200, first 3 genres shown):
+
+```json
+{
+  "data": [
+    { "value": "ALL", "label": "All genres" },
+    { "value": "ROCK", "label": "Rock" },
+    { "value": "POP", "label": "Pop" }
+  ]
+}
+```
+
+Send `value` as `genre` when you list sounds, and show `label` to your users. URL-encode a `value` that contains `/` or `&`: `R&B/SOUL` becomes `R%26B%2FSOUL`.
+
+#### List the trending sounds
+
+`GET /v1/platforms/tiktok/accounts/{account_id}/sounds` returns the trending tracks, ordered by `rank`. It has no search by name or artist: filter it by genre, country, and period. All 3 query parameters are optional:
+
+| Parameter | Default | Values |
+|---|---|---|
+| `genre` | `ALL` | A `value` from the genres list |
+| `country_code` | `US` | The country the tracks are popular in: 2 uppercase letters, ISO 3166-1 alpha-2 |
+| `date_range` | `7DAY` | The period the tracks have been popular in, counted back from today: `1DAY`, `7DAY`, `30DAY`, or `90DAY` |
+
+```bash
+curl "https://api.social-api.ai/v1/platforms/tiktok/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/sounds?genre=POP&country_code=US&date_range=7DAY" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200, first track shown):
+
+```json
+{
+  "data": [
+    {
+      "music_id": "7316010000000000001",
+      "name": "Golden Hour Drive",
+      "artist": "Nora Vale",
+      "duration_ms": 182000,
+      "thumbnail_url": "https://example.com/thumb.jpg",
+      "preview_url": "https://example.com/preview.mp3",
+      "genres": ["POP"],
+      "rank": 1,
+      "full_clip": {
+        "sound_id": "7316010000000000101",
+        "preview_url": "https://example.com/preview.mp3",
+        "duration_ms": 182000
+      },
+      "trending_clip": {
+        "sound_id": "7316010000000000102",
+        "preview_url": "https://example.com/trending.mp3",
+        "duration_ms": 30000
+      }
+    }
+  ],
+  "genre": "POP",
+  "country_code": "US",
+  "date_range": "7DAY"
+}
+```
+
+| Field | Description |
+|---|---|
+| `data` | At most 100 tracks, with no further page. `[]` when TikTok has none for the filters |
+| `music_id` | The ID of the track. A post takes the `sound_id` of a clip instead |
+| `duration_ms` | Length in milliseconds. `0` when TikTok gives no length |
+| `preview_url` | A link that plays the track or the clip. It does not expire |
+| `genres` | TikTok's genre names for the track. Their spelling can differ from the genres list, so filter with a `value` from that list |
+| `rank` | The track's position in the country, `1` for the most popular. `0` when TikTok gives no rank: those tracks come last |
+| `full_clip` | The whole track, or `null` when TikTok offers no such clip |
+| `trending_clip` | The part of the track that was most popular over the last 30 days, or `null` when TikTok offers no such clip |
+| `genre`, `country_code`, `date_range` | The filters SocialAPI used, defaults included |
+
+An unknown `genre` or `date_range`, a `country_code` that is not 2 uppercase letters, or an account on another platform returns `422 validation.field_invalid`, and `meta.field` names the parameter. The errors TikTok itself returns, such as `429 platform.tiktok.rate_limit`, are in [Errors](/guides/errors#tiktok).
+
+#### Add the sound to a post
+
+Every track has a `trending_clip`, a `full_clip`, or both. Pick `trending_clip` to use the popular part of the track, or `full_clip` for the whole track. On a video, `music_sound_start` and `music_sound_end` choose the part of the clip that plays. Send that clip's `sound_id` as `music_sound_id`:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/posts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "targets": [{ "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J" }],
+    "text": "My latest video #fyp",
+    "media": [{ "source_type": "media_id", "source": "f47ac10b-58cc-4372-a567-0e02b2c3d479" }],
+    "publish_now": true,
+    "platform_data": {
+      "tiktok": {
+        "music_sound_id": "7316010000000000102",
+        "music_sound_volume": 70,
+        "video_original_sound_volume": 20,
+        "music_sound_start": 5000,
+        "music_sound_end": 20000
+      }
+    }
+  }'
+```
+
+Response (HTTP 201): the post with `status: "publishing"`, as in [Create post](#3-create-post). The video plays the sound from second 5 to second 20 of the clip, at volume 70, over its own audio at volume 20.
+
+A sound key is one of these 5 keys. `auto_add_music` is not one of them.
+
+| Key | Posts | Range | Default |
+|---|---|---|---|
+| `music_sound_id` | video, photo | The `sound_id` of a clip | No chosen sound |
+| `music_sound_volume` | video | Integer, 0 to 100 | `50` |
+| `video_original_sound_volume` | video | Integer, 0 to 100 | `50` |
+| `music_sound_start` | video | Integer, milliseconds into the sound, 0 or more | `0` |
+| `music_sound_end` | video | Integer, milliseconds into the sound, greater than `music_sound_start` | The sound runs to the end of the video |
+
+- **Video.** `music_sound_id` is enough. A video with a sound plays its own audio at volume 50 unless you set `video_original_sound_volume`.
+- **Photo post.** `music_sound_id` is the only sound key a photo post takes. The post still needs `privacy_level`.
+- **Draft in the TikTok app.** Send no sound key with `post_mode: "inbox"`. The creator picks the sound in the TikTok app while finishing the draft.
+- **`auto_add_music`.** Use `music_sound_id` to choose the sound, or `auto_add_music: true` on a photo post to let TikTok pick a recommended track at random. A post cannot use both.
+
+SocialAPI checks the sound keys before it sends anything to TikTok. A validation issue about a sound has one of these values in `code`:
+
+- `validation.field_required`: another sound key is set without `music_sound_id`.
+- `validation.field_conflict`: `music_sound_id` is set together with `auto_add_music: true`.
+- `validation.field_invalid`: a value is outside its range or has the wrong type, a photo post has a sound key other than `music_sound_id`, or a post with `post_mode: "inbox"` has a sound key.
+- `platform.tiktok.sounds_unavailable`: the account is not connected through TikTok Business. Such an account gets only this code for a sound problem, whichever sound key the post has.
+
+Validation issues are in `errors` of `POST /v1/posts/validate` and in `error.meta.issues` of `400 publishing.validation_failed`: see [Validate before you publish](/guides/publishing#validate-before-you-publish). To check the sound keys with `POST /v1/posts/validate`, name the TikTok account in `targets` or `account_ids`. After you fix a sound problem, validate the post again: the checks that depend on the account, such as its allowed privacy levels and its longest video, run only on a post without a sound problem.
+
+If a post still has a sound problem when SocialAPI publishes it, the TikTok target fails, and `targets[].error.code` holds the code of one problem on the post.
 
 ### Platform data fields
 
@@ -155,7 +300,12 @@ Send these keys in `platform_data.tiktok` on the post, which applies them to eve
 | `is_aigc` | boolean | No | video | Labels the video as AI-generated content. Ignored on a photo carousel |
 | `video_cover_timestamp_ms` | number, 0 or more | No | video | Millisecond offset of the cover frame. An offset past the end of the video fails the target |
 | `photo_cover_index` | number, 0 or more | No | photo | 0-based index of the cover image. Defaults to `0` |
-| `auto_add_music` | boolean | No | photo | Adds music TikTok recommends |
+| `auto_add_music` | boolean | No | photo | `true` lets TikTok add a recommended track, picked at random. Cannot be `true` together with `music_sound_id` |
+| `music_sound_id` | string | No | video, photo | The sound to add: the `sound_id` of a clip from the [sounds list](#choose-a-sound). Needs an account connected through TikTok Business. Required when another sound key is set |
+| `music_sound_volume` | integer, 0 to 100 | No | video | Volume of the chosen sound. Defaults to `50` |
+| `video_original_sound_volume` | integer, 0 to 100 | No | video | Volume of the video's own audio when a sound is chosen. Defaults to `50` |
+| `music_sound_start` | integer, 0 or more | No | video | Where the sound starts, in milliseconds into the sound. Defaults to `0` |
+| `music_sound_end` | integer, greater than `music_sound_start` | No | video | Where the sound ends, in milliseconds into the sound. When omitted, the sound runs to the end of the video |
 | `description` | string | No | photo | The carousel caption, with hashtags and mentions, up to 4,000 UTF-16 characters. The post `text` stays the title. A longer value, or one that is not a string, fails validation on the field `description`. Ignored on a video: its caption is the post `text` |
 
 SocialAPI forwards any additional keys in `platform_data.tiktok` that the table above lists, and no others. TikTok has no other publish options that SocialAPI passes through: an unlisted key is ignored without a warning.
@@ -348,6 +498,7 @@ A publish that fails puts a structured error on the target, in `targets[].error`
 - `403 platform.tiktok.40001`, `403 platform.tiktok.40118`, `403 platform.tiktok.40125`: the authorization lacks a scope, such as `video.publish`. Reconnect the account.
 - `429 platform.tiktok.rate_limit`: TikTok's own request limit. Wait 5 minutes, then retry. If the error repeats after that, TikTok's daily limit is reached: retry after 00:00 UTC.
 - `400 platform.tiktok.40002`: TikTok refused a parameter or a media file. The same status comes with the codes `40000`, `40011`, `40904` to `40908`, `40914`, and `40915`. `message` carries TikTok's reason. Fix the field it names.
+- `422 platform.tiktok.sounds_unavailable`: the post has a sound key and the account is not connected through TikTok Business. Reconnect the account through TikTok Business: see [Choose a sound](#choose-a-sound).
 - `422 platform.tiktok.publish_failed`: TikTok rejected the post while processing it, or could not report the outcome. `message` carries TikTok's reason.
 - `503 platform.tiktok.api_error`: TikTok returned no usable answer, or accepted the post without a publish ID. Check the account in the TikTok app before retrying.
 - Any other TikTok code returns `503`, with that code after `platform.tiktok.` and TikTok's reason in `message`.
