@@ -229,12 +229,12 @@ Telegram has no message history, so `POST /v1/inbox/sync` adds no messages. Pagi
 SocialAPI sends the text first, then each attachment in order, each as its own Telegram message. These rules are specific to Telegram:
 
 - **How a file is shown.** The attachment's `type` decides: `image` is sent as a photo, `video` as a video, `audio` as an audio file, and `file` as a document. An `image` whose file name ends in `.gif` is sent as an animation. When you omit `type`, SocialAPI reads it from the file extension, and an extension that is not a known image, video, or audio extension sends a document. For a `url` attachment the file name is the end of the URL path, without the query string. For a `media_id` attachment it is the file name you uploaded to your [media library](/guides/media).
-- **Which files Telegram takes.** For a `url` and for a `media_id`, Telegram's documentation names PDF and ZIP as the only document types that work, and MP3 and M4A as the audio types. A video that is not MP4 can arrive as a document. `capabilities.attachments` lists wider types, `*/*` and `audio/*`.
+- **Files and audio.** A `file` attachment can have any format, up to 20 MB, sent as a `url` or a `media_id`. MP3 and M4A audio arrives as audio. Audio in another format arrives as a file, unless you send it as a voice note. A video that is not MP4 can arrive as a document.
 - **Voice notes.** `voice: true` sends audio as a voice note. SocialAPI converts a recording sent by `media_id`, of up to 5 minutes and 25 MB, to the format Telegram takes. A longer, larger, or unreadable recording returns `400 validation.voice_note_invalid`. A file sent by `url` goes out as it is, so it must be Ogg with the OPUS codec: Telegram shows a file of up to 1 MB as a voice note, and delivers a larger one, up to 20 MB, as a file. With a `type` other than `audio`, `voice: true` returns `400 validation.voice_unsupported`. See [Voice notes](/guides/direct-messages#voice-notes).
 - **Formatted text.** `text_format: "markers"` shows `*bold*`, `_italic_`, `~strike~`, and monospace text between triple backticks as formatted text, in `text` and in captions. The person does not see the markers. See [Format the text](/guides/direct-messages#format-the-text).
 - **Captions.** An attachment's `caption` is shown under the file. The message `text` is always a separate message, also when you send the single file with the deprecated `attachment_url` field.
 - **No `platform_attachment_id`.** Send files as `url` or `media_id` attachments. A `platform_attachment_id` attachment fails with `400 validation.telegram_bad_request`, or with `400 validation.attachment_type_required` when it has no `type`.
-- **Public URLs.** Telegram downloads a `url` attachment itself, so the URL must be reachable without a login. A URL Telegram cannot fetch fails with `400 validation.telegram_bad_request`.
+- **Public URLs.** A `url` attachment must be reachable without a login. The error for a file that cannot be downloaded, or is over its size limit, depends on the file. A photo, a video, a voice note, a PDF, ZIP, or GIF file, and MP3 or M4A audio return `400 validation.telegram_bad_request`. Every other `file` or `audio` attachment returns `422 platform.telegram.attachment_failed`.
 - **Interactive content is not sent.** `quick_replies`, `buttons`, `cards`, `list_sections`, and `list_button` are ignored: SocialAPI sends the `text` without them, then any attachments. A request with `quick_replies`, `buttons`, `cards`, or `list_sections` and no `text` fails with `400 validation.telegram_bad_request` and sends nothing, even when it carries attachments.
 - **Replies to a message.** `reply_to_message_id` makes the first message of the request a reply to the message with this `platform_id`. A value that is not a number returns `400 validation.id_invalid`.
 - **No message tags.** A request with `message_tag` returns `422 messaging.tag_not_supported` and sends nothing.
@@ -274,7 +274,7 @@ Telegram does not tell bots when a person reacts in a private chat, so the perso
 | Conversations per page (REST) | Default 25, up to 100 |
 | Messages per page (REST) | Default 25, up to 200 |
 
-Telegram enforces the text, caption, and file limits. A request over one of them fails with `400 validation.telegram_bad_request`, and `error.message` carries Telegram's own description. Telegram's guideline for bots is at most 1 message per second in one chat and 30 messages per second across all chats. When Telegram rate-limits the bot, the send fails with `429 platform.telegram.rate_limit`: wait the number of seconds in the `Retry-After` header before you retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
+A request over the text or caption limit fails with `400 validation.telegram_bad_request`, and `error.message` carries Telegram's own description. A file over its limit fails with one of the errors in [Send messages](#send-messages). Telegram's guideline for bots is at most 1 message per second in one chat and 30 messages per second across all chats. When Telegram rate-limits the bot, the send fails with `429 platform.telegram.rate_limit`: wait the number of seconds in the `Retry-After` header before you retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
 
 ## Cost
 
@@ -288,16 +288,17 @@ Check these in order when a Telegram send fails:
 
 1. **`403 telegram.cannot_message`.** The person has not messaged the bot, or blocked it. Wait for the person to write to the bot.
 2. **`400 validation.telegram_bad_request`.** Telegram rejected the content: text or caption too long, a file over its size limit, or a URL Telegram could not fetch. Read `error.message` for Telegram's reason, fix the request, and send again.
-3. **`400 validation.*`.** The request is wrong, for example `validation.id_invalid` on a message ID or `validation.voice_unsupported` on a voice note. The codes are in the sections above.
-4. **`404 media.not_found`.** A `media_id` does not exist, is not yours, or has not finished uploading. Nothing was sent and no credit was used. Check it in your media library and send again.
-5. **`422 messaging.tag_not_supported`.** Remove `message_tag` from the request.
-6. **`429 platform.telegram.rate_limit`.** Wait for the seconds in `Retry-After`, then retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
-7. **`401 platform.telegram.auth`.** Telegram rejected the bot token, for example after `/revoke` in @BotFather. Connect the bot again with the new token: see [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
-8. **`503 platform.telegram.api_error`.** Telegram did not answer, or answered with an error SocialAPI does not map. Retry with backoff. If it persists, check that the conversation still exists in Telegram.
-9. **`403 account.permission_missing`.** The account lacks the `messages.write` [permission](/guides/permissions).
-10. **`403 auth.insufficient_scope`.** The API key is a [scoped key](/guides/scoped-keys) without `dms:send`.
-11. **`404 conversation.not_found`.** The conversation does not exist, is not yours, or belongs to another connected account than `account_id`.
-12. **`429 validation.interaction_limit_exhausted`.** Your interaction credits for the billing period are used up: see [Plans and usage](/guides/plans#when-you-reach-an-allowance).
+3. **`422 platform.telegram.attachment_failed`.** SocialAPI could not download a `file` or `audio` attachment, or it is over 20 MB. Check that the URL is public and the file is within the limit, then send again.
+4. **`400 validation.*`.** The request is wrong, for example `validation.id_invalid` on a message ID or `validation.voice_unsupported` on a voice note. The codes are in the sections above.
+5. **`404 media.not_found`.** A `media_id` does not exist, is not yours, or has not finished uploading. Nothing was sent and no credit was used. Check it in your media library and send again.
+6. **`422 messaging.tag_not_supported`.** Remove `message_tag` from the request.
+7. **`429 platform.telegram.rate_limit`.** Wait for the seconds in `Retry-After`, then retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
+8. **`401 platform.telegram.auth`.** Telegram rejected the bot token, for example after `/revoke` in @BotFather. Connect the bot again with the new token: see [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
+9. **`503 platform.telegram.api_error`.** Telegram did not answer, or answered with an error SocialAPI does not map. Retry with backoff. If it persists, check that the conversation still exists in Telegram.
+10. **`403 account.permission_missing`.** The account lacks the `messages.write` [permission](/guides/permissions).
+11. **`403 auth.insufficient_scope`.** The API key is a [scoped key](/guides/scoped-keys) without `dms:send`.
+12. **`404 conversation.not_found`.** The conversation does not exist, is not yours, or belongs to another connected account than `account_id`.
+13. **`429 validation.interaction_limit_exhausted`.** Your interaction credits for the billing period are used up: see [Plans and usage](/guides/plans#when-you-reach-an-allowance).
 
 Every code is in [Errors](/guides/errors).
 

@@ -65,7 +65,7 @@ Response (HTTP 200):
         "voice": true,
         "max_text_length": 1000,
         "text_formats": ["plain"],
-        "reply_to": true,
+        "reply_to": false,
         "reactions": true,
         "reaction_emojis": null,
         "unsend": false,
@@ -173,7 +173,7 @@ Every conversation carries a `capabilities` object that says what you can send a
 | Zalo | Yes | No | 2,000 characters | No | Yes | No | No | No | No |
 | X | No | No | 10,000 characters | No | No | No | No | No | No |
 
-- **Instagram Login.** `capabilities.reply_to` is `true` on every Instagram conversation, but Instagram refuses a reply on an account connected through Instagram Login with `422 platform.instagram.invalid_parameter`. Send the message without `reply_to_message_id`.
+- **Instagram.** `capabilities.reply_to` is `true` on an account connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login) and `false` on one connected through Instagram Login. On Instagram Login, a send with `reply_to_message_id` returns `422 platform.instagram.invalid_parameter`: send the message without it.
 - **Telegram groups.** In a conversation that came from a Telegram group, `reply_to` and `reactions` are `false`. SocialAPI supports private chats only: see [Who you can message](/platforms/telegram/messages#who-you-can-message).
 
 ### Attachment types and sizes
@@ -189,10 +189,10 @@ This table shows what `capabilities.attachments` lists on each platform.
 | Zalo | JPEG, PNG: 1 MB | No | No | PDF, DOC, DOCX, CSV: 5 MB |
 | Bluesky, X | No | No | No | No |
 
-Telegram and Zalo take fewer files than `capabilities` lists:
+Two platforms have their own rules for what the person receives:
 
-- **Telegram.** For a `url` and for a `media_id`, Telegram's documentation names PDF and ZIP as the only document types that work, and MP3 and M4A as the audio types. A video that is not MP4 can arrive as a document.
-- **Zalo.** Of the attachments you send by `url` or `media_id`, only images reach the person. A sticker works as a `platform_attachment_id`. A file needs an upload token from Zalo, and SocialAPI has no endpoint to get one: see [Zalo attachments](/platforms/zalo/messages#attachments).
+- **Telegram.** MP3 and M4A audio arrives as audio. Audio in another format arrives as a file, unless you send it as a [voice note](#voice-notes). A video that is not MP4 can arrive as a document.
+- **Zalo.** To send a document, set the attachment's `type` to `file`. Zalo also takes a sticker, as a `platform_attachment_id`: see [Zalo attachments](/platforms/zalo/messages#attachments).
 
 ## Read messages
 
@@ -243,7 +243,7 @@ Response (HTTP 200):
 | `sender_id`, `sender_name` | Who sent it |
 | `attachments` | Every attachment of the message. `[]` when there is none. See [Attachments of a message](#attachments-of-a-message) |
 | `reactions` | The emoji reactions on the message. `[]` when there is none. See [Reactions on a message](#reactions-on-a-message) |
-| `attachment_type`, `attachment_url` | The first attachment, or `null`. `attachment_type` keeps the platform's own label, such as `document`, `share`, or `ig_reel`, so it can differ from `attachments[].type`. On a message you receive on WhatsApp or Telegram, the URL is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
+| `attachment_type`, `attachment_url` | The first attachment, or `null`. `attachment_type` keeps the platform's own label, such as `document`, `share`, `ig_reel`, or Zalo's `photo`, so it can differ from `attachments[].type`. On a message you receive on WhatsApp or Telegram, the URL is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
 | `reply_to` | `{ "platform_id": "..." }` when the message replies to an earlier message, otherwise `null` |
 | `status` | Outgoing messages only: `pending`, `sent`, `delivered`, `read`, or `failed`. It advances as the platform reports delivery |
 | `status_updated_at` | When `status` last changed. Outgoing messages only |
@@ -253,7 +253,7 @@ Response (HTTP 200):
 
 | `attachments[]` key | Description |
 |---|---|
-| `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file`. Its `url` is a link to the post or reel, or to its image or video on Instagram's servers. A photo a person sends on Zalo is also a `file`, and its `attachment_type` is `photo` |
+| `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file`. Its `url` is a link to the post or reel, or to its image or video on Instagram's servers. |
 | `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, it is a SocialAPI URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
 | `mime_type` | The MIME type. Absent when unknown |
 | `name` | The file name, or the title of shared content. Absent when unknown |
@@ -287,7 +287,7 @@ Each side has at most 1 reaction per message: a new reaction replaces the earlie
 | `attachment_url` | Deprecated shorthand for one attachment, ignored when `attachments` is set. A public media URL |
 | `reply_to_message_id` | Makes the first message of the request a reply to the message with this `platform_id`. It works on Facebook, WhatsApp, Telegram, Zalo, Bluesky, and Instagram connected through Facebook Login. On Instagram connected through Instagram Login, the send fails with `422 platform.instagram.invalid_parameter`. X, and a conversation that came from a Telegram group, ignore the field |
 | `message_tag` | Instagram Login only: `HUMAN_AGENT`, see [The messaging window](#the-messaging-window). Any other value, and any value on another platform or on Instagram connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login), returns `422 messaging.tag_not_supported` and sends nothing |
-| `quick_replies`, `buttons`, `cards` | Interactive content, described in [Interactive messages](#interactive-messages). Instagram and Facebook: set 1 of the 3. WhatsApp: `buttons` only. Zalo: `buttons`, the first entry of `cards`, or both, and `quick_replies` is ignored: see [Zalo](/platforms/zalo/messages#buttons) |
+| `quick_replies`, `buttons`, `cards` | Interactive content, described in [Interactive messages](#interactive-messages). Instagram and Facebook: set 1 of the 3. WhatsApp: `buttons` only. Zalo: `buttons`, or the first entry of `cards` without `text` and without `buttons`, and `quick_replies` is ignored: see [Zalo](/platforms/zalo/messages#buttons) |
 | `list_sections`, `list_button` | WhatsApp only: a list menu. See [WhatsApp messages](/platforms/whatsapp/messages#lists) |
 
 SocialAPI sends text first, then each attachment in order, as separate messages. Text plus 2 images arrives as 3 messages, and the request still costs 1 credit.
@@ -344,9 +344,11 @@ curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a
   }'
 ```
 
-The platform fetches a `url` attachment from your URL, so it must be reachable without a login. Facebook accepts files up to 25 MB. Instagram accepts images up to 8 MB and video, audio, and PDF files up to 25 MB. SocialAPI resolves every `media_id` before it sends anything, so an unknown or unfinished `media_id` returns `404 media.not_found` and sends no message. If a send fails part way, the earlier messages stay delivered. The error carries `error.meta.sent_count` (messages sent) and `error.meta.failed_index` (the item that failed, counting text as item 0 when present), so you can retry from there.
+A `url` attachment must be reachable without a login. Facebook accepts files up to 25 MB. Instagram accepts images up to 8 MB and video, audio, and PDF files up to 25 MB. SocialAPI resolves every `media_id` before it sends anything, so an unknown or unfinished `media_id` returns `404 media.not_found` and sends no message. If a send fails part way, the earlier messages stay delivered. The error carries `error.meta.sent_count` (messages sent) and `error.meta.failed_index` (the item that failed, counting text as item 0 when present), so you can retry from there.
 
-Formats and sizes per platform are in [Attachment types and sizes](#attachment-types-and-sizes). X and Bluesky take text only: a request with an attachment returns `400 validation.attachment_unsupported`, and SocialAPI sends none of its messages and uses no credit. Zalo sends a `url` or `media_id` attachment as an image. Sent that way, a `gif` or `sticker` type fails. See [X](/platforms/twitter/messages#attachments-are-refused), [Bluesky](/platforms/bluesky/messages#send-a-message), [Zalo](/platforms/zalo/messages#attachments), and [Telegram](/platforms/telegram/messages#send-messages).
+Formats and sizes per platform are in [Attachment types and sizes](#attachment-types-and-sizes). X and Bluesky take text only: a request with an attachment returns `400 validation.attachment_unsupported`, and SocialAPI sends none of its messages and uses no credit. Zalo sends a `url` or `media_id` attachment as a file when its `type` is `file`, and as an image otherwise. Sent that way, a `gif` or `sticker` type fails.
+
+When Instagram or Facebook cannot fetch or accept the file, the send returns `422 platform.{platform}.attachment_failed`. Telegram and Zalo return the same error for a file SocialAPI cannot download, and `400 validation.telegram_bad_request` (Telegram) or `400 validation.platform_param` (Zalo) for one the platform refuses. See [X](/platforms/twitter/messages#attachments-are-refused), [Bluesky](/platforms/bluesky/messages#send-a-message), [Zalo](/platforms/zalo/messages#attachments), and [Telegram](/platforms/telegram/messages#send-messages).
 
 ### Voice notes
 
@@ -429,7 +431,7 @@ curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a
   }'
 ```
 
-WhatsApp has buttons with its own rules and list menus, and Zalo takes buttons and 1 card. Their pages describe both: [WhatsApp](/platforms/whatsapp/messages#interactive-messages), [Zalo](/platforms/zalo/messages#buttons). Telegram, X, and Bluesky do not send interactive content: they send the `text` without it. Without `text`, Telegram returns `400 validation.telegram_bad_request` and X returns `400 validation.text_required`. See [Telegram](/platforms/telegram/messages#send-messages), [X](/platforms/twitter/messages), and [Bluesky](/platforms/bluesky/messages).
+WhatsApp has buttons with its own rules and list menus, and Zalo takes buttons or 1 card. Their pages describe both: [WhatsApp](/platforms/whatsapp/messages#interactive-messages), [Zalo](/platforms/zalo/messages#buttons). Telegram, X, and Bluesky do not send interactive content: they send the `text` without it. Without `text`, Telegram returns `400 validation.telegram_bad_request` and X returns `400 validation.text_required`. See [Telegram](/platforms/telegram/messages#send-messages), [X](/platforms/twitter/messages), and [Bluesky](/platforms/bluesky/messages).
 
 ## React to a message
 
