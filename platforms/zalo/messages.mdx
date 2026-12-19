@@ -214,15 +214,15 @@ The `type` of an attachment decides what Zalo receives:
 | Attachment | What the person receives |
 |---|---|
 | `url` or `media_id` with `type: "file"` | A file. Zalo accepts PDF, DOC, DOCX, and CSV files up to 5 MB |
-| `url` or `media_id`, with any `type` except `file`, `gif`, or `sticker` | An image. Zalo accepts JPG and PNG images up to 1 MB, so send only those this way |
+| `url` or `media_id` with `type` set to `image`, `video`, or `audio` | An image. Zalo accepts JPG and PNG images up to 1 MB, so send only those this way |
 | `url` or `media_id` with `type: "sticker"` | Not supported. Send the sticker ID as a `platform_attachment_id` |
 | `platform_attachment_id` with `type: "sticker"` | A Zalo sticker. `source` is the sticker's ID from Zalo's sticker catalog |
 | `platform_attachment_id` with any other `type` | The image or file that `source` names in Zalo's upload API. SocialAPI does not offer that API, so send the image or file as a `url` or `media_id` |
 | Any source with `type: "gif"` | Not supported. Zalo requires a width and height for a GIF, and the request has no field for them, so the send fails |
 
-A `url` must be reachable without a login. When SocialAPI cannot download a file, or the file is larger than 5 MB, the send returns `422 platform.zalo.attachment_failed`. Zalo keeps a file for at most 7 days after it is sent: after that, the person can no longer open it.
+Set `type` on every `url` or `media_id` attachment. A `url` must be reachable without a login. When SocialAPI cannot download a file, or the file is larger than 5 MB, the send returns `422 platform.zalo.attachment_failed`. Zalo keeps a file for at most 7 days after it is sent: after that, the person can no longer open it.
 
-This request sends a text and an image. To send a document, add `"type": "file"` to its attachment.
+This request sends a text and an image. To send a document, set `source` to the document and `type` to `file`.
 
 ```bash
 curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a8-85d7-27b0f37ac067/messages" \
@@ -233,7 +233,7 @@ curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a
     "text": "Here is the store front.",
     "reply_to_message_id": "92e5d851aa8178dd2192",
     "attachments": [
-      { "source_type": "url", "source": "https://cdn.example.com/storefront.jpg" }
+      { "source_type": "url", "source": "https://cdn.example.com/storefront.jpg", "type": "image" }
     ]
   }'
 ```
@@ -347,7 +347,7 @@ Check these in order when a Zalo call fails:
 2. **`400 validation.*`, `422 messaging.tag_not_supported`.** The body is wrong, or it sets `message_tag`. `error.meta.field` names a wrong field.
 3. **`422 platform.zalo.not_deliverable`.** The messaging window is closed, or Zalo does not let the OA reach the person. Read `error.meta.zalo_code`: see [The 7-day messaging window](#the-7-day-messaging-window).
 4. **`400 validation.platform_param`.** Zalo rejected a parameter, for example an image it cannot read. `error.message` carries Zalo's reason. When the first message of the request fails this way, the credit comes back.
-5. **`422 platform.zalo.attachment_failed`.** SocialAPI could not download a `file` attachment, or the file is over 5 MB. Check that the URL is public and the file is within the limit, then send again.
+5. **`422 platform.zalo.attachment_failed`.** SocialAPI could not download a `file` attachment, or the file is over 5 MB. Check that the URL is public and the file is within the limit, then send again. The credit stays spent.
 6. **`401 platform.zalo.auth`.** The access token expired or was revoked, or the OA no longer authorizes SocialAPI's app. Reconnect the account. Until you do, calls return `401 platform.zalo.auth` or `403 account.reconnection_required`.
 7. **`404 resource.not_found`.** Zalo reports that the Official Account was deleted or does not exist.
 8. **`429 validation.interaction_limit_exhausted`, `429 platform.zalo.rate_limit`.** Your plan's interaction allowance is used up, or a Zalo limit is reached: see [Limits](#limits).
