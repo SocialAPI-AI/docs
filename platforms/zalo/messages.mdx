@@ -217,7 +217,7 @@ The `type` of an attachment decides what Zalo receives:
 | `url` or `media_id` with `type` set to `image`, `video`, or `audio` | An image. Zalo accepts JPG and PNG images up to 1 MB, so send only those this way |
 | `url` or `media_id` with `type: "sticker"` | Not supported. Send the sticker ID as a `platform_attachment_id` |
 | `platform_attachment_id` with `type: "sticker"` | A Zalo sticker. `source` is the sticker's ID from Zalo's sticker catalog |
-| `platform_attachment_id` with any other `type` | The image or file whose ID or token `source` holds. These come from Zalo's upload API, which SocialAPI does not offer, so send the image or file as a `url` or `media_id` |
+| `platform_attachment_id` with `type: "image"` or `type: "file"` | The image or file whose ID or token `source` holds. These come from Zalo's upload API, which SocialAPI does not offer, so send the image or file as a `url` or `media_id` |
 | Any source with `type: "gif"` | Not supported. Zalo requires a width and height for a GIF, and the request has no field for them, so the send fails |
 
 Set `type` on every `url` or `media_id` attachment. A `url` must be reachable without a login. When SocialAPI cannot download an attachment with `type: "file"`, or it is larger than 5 MB, the send returns `422 platform.zalo.attachment_failed`. An image Zalo cannot read returns `400 validation.platform_param`. Zalo keeps a file for at most 7 days after it is sent: after that, the person can no longer open it.
@@ -344,7 +344,7 @@ Zalo also limits requests per minute for each app and each Official Account, set
 Check these in order when a Zalo call fails:
 
 1. **`403 auth.insufficient_scope`, `403 account.permission_missing`, `403 account.reconnection_required`, `404 account.not_found`, `404 conversation.not_found`.** A scoped key lacks the scope the call needs (`dms:read` to list, get, or sync, `dms:send` to send), the account lacks the permission the call needs (`messages.write` to send, `messages.read` to start or read an inbox sync), needs [reconnecting](/guides/connect-accounts#reconnect-an-account), does not exist, or does not own the conversation. See [Errors and debugging](/guides/direct-messages#errors-and-debugging).
-2. **`400 validation.*`, `422 messaging.tag_not_supported`.** The body is wrong, or it sets `message_tag`. `error.meta.field` names a wrong field.
+2. **`400 validation.*`, `422 messaging.tag_not_supported`.** The body is wrong, it sets `message_tag`, or the call is a sender action, which Zalo does not offer. `error.meta.field` names a wrong field.
 3. **`422 platform.zalo.not_deliverable`.** The messaging window is closed, or Zalo does not let the OA reach the person. Read `error.meta.zalo_code`: see [The 7-day messaging window](#the-7-day-messaging-window).
 4. **`400 validation.platform_param`.** Zalo rejected a parameter, for example an image it cannot read. `error.message` carries Zalo's reason. When the first message of the request fails this way, the credit comes back.
 5. **`422 platform.zalo.attachment_failed`.** SocialAPI could not download a `file` attachment, or the file is over 5 MB. Check that the URL is public and the file is within the limit, then send again. The credit stays spent.
