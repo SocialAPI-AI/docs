@@ -21,7 +21,7 @@ A send costs 1 interaction credit. Reading costs no credits. X also bills every 
 | `POST` | `/v1/inbox/sync` | Refresh the account's conversations, or one conversation's messages |
 | `GET` | `/v1/inbox/sync` | Read a sync's state |
 
-`{conversation_id}` is the conversation `id` from `GET /v1/inbox/conversations`. Reactions and sender actions (typing indicators, seen receipts) return `501 resource.not_supported` on X.
+`{conversation_id}` is the conversation `id` from `GET /v1/inbox/conversations`. On X, a reaction returns `501 resource.not_supported`, and a sender action (typing indicator, seen receipt) returns `400 validation.sender_action_unsupported`.
 
 ## Your first message
 
@@ -51,7 +51,23 @@ Response (HTTP 200):
       "status": "active",
       "unread_count": 0,
       "created_at": "2026-10-13T14:31:00Z",
-      "updated_at": "2026-10-13T14:31:00Z"
+      "updated_at": "2026-10-13T14:31:00Z",
+      "last_message_attachment": null,
+      "capabilities": {
+        "attachments": [],
+        "max_attachments": 0,
+        "voice": false,
+        "max_text_length": 10000,
+        "text_formats": ["plain"],
+        "reply_to": false,
+        "reactions": false,
+        "reaction_emojis": null,
+        "unsend": false,
+        "unsend_window_seconds": null,
+        "typing": false,
+        "typing_marks_seen": false,
+        "mark_seen": false
+      }
     }
   ],
   "pagination": { "has_more": false, "next_cursor": "" },
@@ -118,6 +134,8 @@ Response (HTTP 200):
       "sender_name": "Jane Smith",
       "attachment_type": null,
       "attachment_url": null,
+      "attachments": [],
+      "reactions": [],
       "reply_to": null,
       "created_at": "2026-10-13T14:30:00Z"
     }
@@ -130,7 +148,7 @@ Response (HTTP 200):
 
 The fields are described in [Read messages](/guides/direct-messages#read-messages). On X:
 
-- **Text only.** `attachment_type` and `attachment_url` are `null`, including on a message that carried an image or a video in X. `reply_to` is `null`.
+- **Text only.** `attachment_type` and `attachment_url` are `null` and `attachments` is `[]`, including on a message that carried an image or a video in X. `reply_to` is `null`.
 - **`sender_name`** is the sender's X name, not the `@` username.
 - **No delivery status.** X reports no delivery or read receipts, so `status` on a message sent through SocialAPI stays `pending`. A message the account sent in X has no `status`.
 - **History.** When SocialAPI first reads a conversation, its history starts with its 100 most recent messages from the last 30 days.
@@ -176,10 +194,7 @@ Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A sta
 
 ### Attachments are refused
 
-X DMs sent through SocialAPI carry text only. SocialAPI sends the text first, then each attachment, and the first attachment fails the call with `400 validation.attachment_unsupported`. The result depends on what the request holds:
-
-- **Attachments only.** Nothing is sent, and the credit comes back.
-- **Text and attachments.** The text is delivered. The call then fails with `error.meta.sent_count` set to `1` and `error.meta.failed_index` set to `1`, and the credit is spent.
+X DMs sent through SocialAPI carry text only. A request with an attachment returns `400 validation.attachment_unsupported`, even when it also has `text`. SocialAPI sends none of it and uses no credit.
 
 To share a file, send its URL in `text`.
 
@@ -190,7 +205,7 @@ To share a file, send its URL in `text`.
 | Send an image, video, GIF, or file | `400 validation.attachment_unsupported`. Send a link in `text` |
 | Quick replies, buttons, cards, or list menus | Ignored. The text is sent alone |
 | React to a message | `501 resource.not_supported` |
-| Typing indicator or seen receipt | `POST /v1/inbox/conversations/{conversation_id}/sender-action` returns `501 resource.not_supported`. `POST /v1/inbox/conversations/{conversation_id}/read` has no visible effect on X |
+| Typing indicator or seen receipt | `POST /v1/inbox/conversations/{conversation_id}/sender-action` returns `400 validation.sender_action_unsupported`. `POST /v1/inbox/conversations/{conversation_id}/read` has no visible effect on X |
 | Send with `message_tag` | `422 messaging.tag_not_supported` |
 | Message the whole group | A send goes to 1 member, as described in [Send a message](#send-a-message) |
 | Start a conversation with a new person | No endpoint |
@@ -222,7 +237,7 @@ Check these in order when an X DM call fails:
 4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `messages.write` to send, `messages.read` to start or read a sync. `error.meta.permission` names it.
 5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks `dm.read` or `dm.write`. Check the app permissions in [Use your own X app](/platforms/twitter/own-app), then reconnect the account.
 6. **`400 validation.field_required`, `400 validation.text_required`, `400 validation.attachment_unsupported`, `400 validation.participant_required`, `422 messaging.tag_not_supported`.** The request holds something X DMs cannot send: see [Send a message](#send-a-message).
-7. **`501 resource.not_supported`.** The person does not accept DMs from the account, or the call is a reaction or a sender action.
+7. **`501 resource.not_supported`, `400 validation.sender_action_unsupported`.** `501`: the person does not accept DMs from the account, or the call is a reaction. `400 validation.sender_action_unsupported`: the call is a sender action.
 8. **`404 resource.not_found`.** The person's X account no longer exists.
 9. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
 10. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`, `429 platform.twitter.throttled`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present. `platform.twitter.throttled`: X refused this account with its own rate limit, and SocialAPI refuses its calls until the wait ends. Wait for the `Retry-After` header.

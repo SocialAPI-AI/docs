@@ -84,7 +84,7 @@ These codes apply to any endpoint. `error.meta.field` names the offending input 
 | 400 | `validation.body_invalid` | The request body is not valid JSON, or has the wrong shape |
 | 400 | `validation.field_required` | A required field is missing. `meta.field` names it |
 | 400 | `validation.field_invalid` | A field or parameter has the wrong type, format, or value. `meta.field` names it. Examples: `from` is not RFC 3339, `cursor` is malformed, a webhook `url` is not an `https` URL, a webhook event type is unknown, a media `url` is not a public `http` or `https` address, `scheduled_at` is in the past on a post with targets, `stagger` is sent on a draft, or `stagger` is outside `0 <= min_seconds <= max_seconds <= 86400` |
-| 400 | `validation.id_invalid` | A comment or review ID in the path is neither a platform ID nor a SocialAPI ID |
+| 400 | `validation.id_invalid` | A comment or review ID in the path is neither a platform ID nor a SocialAPI ID, or a Telegram message ID (`reply_to_message_id` on a send, `{message_id}` on a reaction) is not a number. For a Telegram message ID, the error carries no `error.meta.field` |
 | 400 | `validation.id_platform_mismatch` | A comment or review ID belongs to a different platform than the `account_id` |
 
 ## Not found, conflicts, and unsupported operations
@@ -95,7 +95,7 @@ These codes apply to any endpoint. `error.meta.field` names the offending input 
 | 404 | `account.not_found` | The `acc_` ID is not a connected account of your SocialAPI account |
 | 404 | `brand.not_found` | The brand is outside the brands your [brand-restricted key](/guides/scoped-keys) can reach. The Facebook, Google, and LinkedIn assign calls also return it for a brand that does not exist or is not yours |
 | 404 | `conversation.not_found` | The conversation does not exist or is not yours |
-| 404 | `media.not_found` | The media item does not exist or is not yours. A `media_id` attachment on a post or DM also returns it when the upload has not finished |
+| 404 | `media.not_found` | The media item does not exist or is not yours. A `media_id` attachment on a post, a DM, or a comment reply also returns it when the upload has not finished |
 | 409 | `resource.conflict` | The request conflicts with current state. Duplicate post content and invite creation use it: see below |
 | 409 | `ambiguous_post_id` | The platform post ID you passed matches more than one post. Use the SocialAPI post ID |
 | 501 | `resource.not_supported` | The operation does not exist on this account's platform. `meta.platform` names it. On an [ads endpoint](#ads), `meta.capability` names the missing capability. See the [capability matrix](/platforms/overview). On X, also returned when X refuses the action for that resource or person, for example a DM to a person who does not accept DMs from the account: see [X comments](/platforms/twitter/comments) and [X direct messages](/platforms/twitter/messages) |
@@ -275,16 +275,17 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 |---|---|---|
 | 400 | `platform.instagram.window_closed`, `platform.facebook.window_closed` | The 24-hour messaging window is closed. The person must message you first |
 | 400 | `platform.instagram.private_reply_ineligible`, `platform.facebook.private_reply_ineligible` | The comment cannot receive a private reply: it is older than 7 days, or already received one. A reply that carried `buttons` or an attachment can also be refused for that content: unless `meta.blocked_locally` is `true`, send it once more as text only |
-| 422 | `platform.instagram.attachment_failed`, `platform.facebook.attachment_failed` | The platform could not fetch or accept an attachment on a DM or a private reply. Check that the URL is publicly reachable and the file type and size are supported, then send again. A private reply refused this way leaves the comment eligible |
+| 422 | `platform.instagram.attachment_failed`, `platform.facebook.attachment_failed` | The platform could not fetch or accept an attachment on a DM, a private reply, or a Facebook comment reply. Check that the URL is publicly reachable and the file type and size are supported, then send again. A private reply refused this way leaves the comment eligible |
 | 422 | `platform.instagram.thread_unavailable`, `platform.facebook.thread_unavailable` | The platform refused to deliver to this conversation. It can be restricted or unavailable |
+| 422 | `platform.instagram.messaging_restricted`, `platform.facebook.messaging_restricted` | The platform has restricted the account or Page from sending messages until a set time. Every DM and private reply fails until then. Wait for the `Retry-After` header (when present) before sending again. Public comment replies are not affected |
 | 422 | `platform.facebook.comment_not_hideable` | Facebook refused to hide or unhide the comment, for example a comment the Page's moderation filters already hid. Retrying does not help |
 | 409 | `platform.instagram.no_page` | A DM or private reply on a Facebook Login account with no Facebook Page linked to it. Reconnect the account |
 | 422 | `platform.instagram.invalid_parameter` | Instagram rejected a parameter. Retrying unchanged will not help |
 | 403 | `platform.instagram.permission_denied`, `platform.facebook.permission_denied`, `platform.whatsapp.permission_denied` | The scopes granted to the connected account do not cover the action |
 | 400 | `platform.whatsapp.invalid_parameter` | WhatsApp rejected a parameter. `error.message` carries WhatsApp's reason |
-| 400 | `validation.field_required` | The message has no `text`, attachment, or interactive content. A review ID or a comment path parameter is missing |
-| 400 | `validation.field_invalid` | `status` is not `active` or `archived`, `moderation_status` is not an allowed value, or `order` is not `newest`, `rating_asc`, or `rating_desc` |
-| 400 | `validation.attachment_invalid` | An attachment has no `source_type` |
+| 400 | `validation.field_required` | The message has no `text`, attachment, or interactive content. A comment reply has no `text` and no `attachment`. A review ID or a comment path parameter is missing |
+| 400 | `validation.field_invalid` | `status` is not `active` or `archived`, `moderation_status` is not an allowed value, `order` is not `newest`, `rating_asc`, or `rating_desc`, `text_format` is not `plain` or `markers`, or the `title` or `text` of a saved reply is missing on create, empty, only spaces, or too long |
+| 400 | `validation.attachment_invalid` | An attachment has no `source`, or its `source_type` is missing or not an allowed value. On a comment reply, `source_type` is `url` or `media_id`, and `type` is `image` |
 | 400 | `validation.attachment_type_required` | An attachment of source `platform_attachment_id` has no `type` |
 | 400 | `validation.field_not_supported` | A private reply carries `attachment` on a platform whose private replies take none. `meta.field` is `attachment` |
 | 400 | `validation.comment_urn` | LinkedIn: the comment ID on a delete does not start with `sapi_` and is not a LinkedIn comment URN |
@@ -297,11 +298,18 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `messaging.human_agent_window_closed` | The person's last message is more than 7 days old, so even `HUMAN_AGENT` cannot reach them. The person must message you first |
 | 400 | `validation.message_required` | `message_id` is missing when reacting to a message |
 | 400 | `validation.participant_required` | `participant_id` is missing when reacting to a message, the conversation has no participant for a sender action, or the conversation's X participant is unknown |
-| 400 | `validation.invalid_reaction` | The reaction is not a single emoji character |
+| 400 | `validation.invalid_reaction` | The reaction is not a single emoji character, or it is not one of the emojis in `capabilities.reaction_emojis` on the conversation, when that list is set |
 | 400 | `validation.invalid_action` | `action` on a sender action is not `typing_on`, `typing_off`, or `mark_seen` |
-| 400 | `validation.action_unsupported` | The platform does not offer this sender action: WhatsApp has no `typing_off` |
+| 400 | `validation.sender_action_unsupported` | The platform does not offer this sender action. Read `capabilities.typing` and `capabilities.mark_seen` on the conversation. See [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts) |
+| 400 | `validation.text_format_unsupported` | `text_format` is `markers` on a platform that sends plain text only. WhatsApp and Telegram accept `markers` |
+| 400 | `validation.voice_note_invalid` | A voice note from the media library is longer than 5 minutes, larger than 25 MB, or not a readable recording. A file sent with `voice: true` and no `type` counts as a recording. Nothing is sent and no credit is used. See [Voice notes](/guides/direct-messages#voice-notes) |
+| 400 | `validation.voice_unsupported` | WhatsApp and Telegram: `voice` is `true` and the attachment's `type` is not `audio` |
+| 400 | `validation.unsend_unsupported` | The platform does not let SocialAPI unsend a message. Only Telegram does. See [Unsend a message](/guides/direct-messages#unsend-a-message) |
+| 400 | `validation.unsend_not_own` | The message to unsend was sent by the person, not by the connected account |
+| 400 | `validation.unsend_window_expired` | The message is too old to unsend. Telegram allows it within 48 hours of sending |
+| 409 | `validation.saved_replies_limit` | Your SocialAPI account already has 500 [saved replies](/guides/inbox#saved-replies). Delete one before you create another |
 | 400 | `validation.no_inbound_message` | A WhatsApp sender action was sent on a conversation where the person has sent no message |
-| 400 | `validation.interactive_conflict` | More than one of `quick_replies`, `buttons`, and `cards` (Instagram, Facebook), or of `buttons` and `list_sections` (WhatsApp), was sent |
+| 400 | `validation.interactive_conflict` | More than one of `quick_replies`, `buttons`, and `cards` (Instagram, Facebook), or of `buttons` and `list_sections` (WhatsApp), was sent. On Zalo, `cards` was sent with `text` or `buttons`: `meta.field` is `text` or `buttons`, the field to send in its own request |
 | 400 | `validation.too_many_quick_replies`, `validation.too_many_buttons`, `validation.too_many_cards`, `validation.too_many_sections`, `validation.too_many_rows` | An interactive message exceeds a count limit. Instagram and Facebook: 13 quick replies, 3 buttons per card, 10 cards. WhatsApp: 3 buttons, 10 sections, 10 rows across all sections |
 | 400 | `validation.invalid_button_count` | A button template has more than 3 buttons: on an Instagram or Facebook DM, or private reply |
 | 400 | `validation.invalid_button_title`, `validation.title_too_long`, `validation.quick_reply_title_too_long`, `validation.card_text_too_long`, `validation.description_too_long`, `validation.text_too_long` | A title or text is empty or too long. Limits: button title 20 characters, quick reply title 20, card title 80, card subtitle 80, button template text 640 (Instagram and Facebook DMs and private replies), WhatsApp interactive text 1,024, WhatsApp `list_button` 20, WhatsApp section title 24, WhatsApp row title 24, WhatsApp row description 72 |
@@ -309,7 +317,7 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `validation.button_type_unsupported` | A WhatsApp button is neither `postback` nor `url`, or a `url` button is sent beside other buttons. Send up to 3 `postback` buttons, or 1 `url` button alone |
 | 400 | `validation.cards_unsupported`, `validation.quick_replies_unsupported` | WhatsApp has no carousel or quick replies, and `cards` or `quick_replies` was sent together with `buttons` or `list_sections`. Use buttons or `list_sections` |
 | 400 | `validation.duplicate_payload` | WhatsApp button payloads or list row IDs are not unique |
-| 400 | `validation.attachment_unsupported` | X direct messages cannot carry attachments through the API. Send text only |
+| 400 | `validation.attachment_unsupported` | A DM on X or Bluesky, or a comment reply on a platform with comments other than Facebook, carries an attachment. Nothing is sent and no credit is used. Send text only |
 | 400 | `validation.text_required` | X requires message text |
 | 403 | `platform.bluesky.not_own_record` | Bluesky lets you delete only your own replies. Hide the reply instead |
 | 403 | `platform.bluesky.not_thread_owner` | Only the author of the original Bluesky post can hide replies to it |
@@ -614,7 +622,6 @@ WhatsApp has the most codes because of its messaging window, frequency caps, and
 | 400 | `validation.attachment_id_unsupported` | WhatsApp does not accept `platform_attachment_id`. Send the media as a `url` or `media_id` |
 | 400 | `validation.caption_unsupported` | A WhatsApp audio message cannot carry a caption |
 | 400 | `validation.image_format_unsupported` | A WhatsApp image is not JPEG or PNG |
-| 400 | `validation.voice_unsupported` | `voice` was set on an attachment that is not audio |
 | 404 | `whatsapp.no_account` | No WhatsApp account is connected |
 | 503 | `whatsapp.unknown` | WhatsApp reported an unknown error (its code 131000). Retry with backoff |
 | 503 | `platform.whatsapp.api_error` | WhatsApp refused the request with a code SocialAPI does not map, or SocialAPI got no usable answer from WhatsApp. When WhatsApp refused it, `meta.platform_code` holds Meta's numeric code, and `meta.platform_subcode` its subcode when Meta sent one: fix the request when the code names a parameter problem (for example `132000`), otherwise retry with backoff. Without `platform_code`, the request can still have run: see [Create requests are not idempotent](/guides/ids#create-requests-are-not-idempotent) before you repeat a send |
@@ -625,11 +632,13 @@ WhatsApp has the most codes because of its messaging window, frequency caps, and
 |---|---|---|
 | 403 | `telegram.cannot_message` | The bot cannot message this chat. The person must start the bot first, or the bot was blocked or removed. There is no 24-hour window once the bot is started |
 | 400 | `validation.telegram_bad_request` | Telegram rejected the request: text over 4,096 characters, a caption over 1,024 characters, a file over Telegram's size limit, a URL Telegram could not fetch, a `platform_attachment_id` attachment, or a request with interactive content and no `text`. `error.message` carries Telegram's description |
+| 422 | `platform.telegram.attachment_failed` | SocialAPI could not download an attachment with `type` `file` or `audio`, or it is larger than 20 MB. Check that the URL is publicly reachable and the file is within the limit, then send again. The error is `validation.telegram_bad_request` for an `image`, a `video`, and a voice note sent by `url`, for a `file` whose name ends in `.pdf`, `.zip`, or `.gif`, and for an `audio` whose name ends in `.mp3` or `.m4a`. See [Telegram direct messages](/platforms/telegram/messages#send-messages) |
 
 ### Zalo
 
 | HTTP | Code | When it occurs |
 |---|---|---|
+| 422 | `platform.zalo.attachment_failed` | SocialAPI could not download an attachment with `type` `file`, or it is larger than 5 MB. Check that the URL is publicly reachable and the file is within the limit, then send again. See [Zalo attachments](/platforms/zalo/messages#attachments) |
 | 422 | `platform.zalo.not_deliverable` | The person has not interacted with the Official Account in the last 7 days, or Zalo does not let the Official Account reach them. `error.meta.zalo_code` holds Zalo's reason |
 | 401 | `platform.zalo.auth` | The access token expired or was revoked, or the Official Account is no longer authorized |
 | 202 | `platform.zalo.article_processing` | Zalo is still processing the article when the request stopped waiting. The article can still publish: check before retrying |
