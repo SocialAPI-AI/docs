@@ -65,7 +65,7 @@ An endpoint receives events for every connected account and brand of your Social
 
 ### Endpoint address
 
-A webhook endpoint needs an `https` URL whose host has a public IP address. SocialAPI refuses loopback (`localhost`, `127.0.0.1`), private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local (`169.254.0.0/16`), and other reserved addresses, in IPv4 and IPv6.
+A webhook endpoint needs an `https` URL whose host has a public IP address. SocialAPI refuses loopback (`localhost`, `127.0.0.1`), private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local (`169.254.0.0/16`), carrier-grade NAT (`100.64.0.0/10`), and other reserved addresses, in IPv4 and IPv6.
 
 - **A `url` that names `localhost` or a refused IP address** returns `400 validation.field_invalid`, with `meta.field` set to `url`, when you register or change the endpoint.
 - **A hostname that resolves to a refused address** can be registered. SocialAPI checks the address each time it opens a connection, including the connection that follows a redirect from your endpoint. A delivery attempt to a refused address fails like an attempt to an unreachable server, with `endpoint address is not public` as its `error_message`, and SocialAPI retries it on the [usual schedule](#retries).
@@ -460,7 +460,7 @@ SocialAPI sends `payload` exactly as you give it, as the request body. It does n
 
 - **Verify every signature** with `X-SocialAPI-Signature-V2` and reject stale timestamps.
 - **Keep the secret out of source control.** Store it in an environment variable or a secret manager.
-- **Use HTTPS and a public address.** SocialAPI accepts no other scheme and connects to no private or local address. See [Endpoint address](#endpoint-address).
+- **Use HTTPS and a public address.** SocialAPI accepts no other scheme and connects only to public addresses. See [Endpoint address](#endpoint-address).
 - **Return `200` fast** and process afterward, to avoid timeouts and duplicate retries.
 - **Make handlers idempotent.** SocialAPI delivers each event at least once.
 - **Rotate by replacement.** There is no rotate call: register a new endpoint, switch your handler to its secret, then delete the old endpoint.
@@ -488,7 +488,7 @@ When an event does not arrive, check in this order:
 1. **Endpoint state.** `GET /v1/webhooks/{webhook_id}` must show `is_active: true` and the event name in `events`. An event is delivered only to endpoints subscribed to it when it occurs.
 2. **Past due.** While your SocialAPI account is past due, SocialAPI sends no events and records no deliveries. Calls to the API return `402 billing.past_due`.
 3. **Platform support.** Check **Emitted for** under the event on [Webhook events](/guides/webhook-events). A platform that does not emit the event never sends it.
-4. **Deliveries.** `GET /v1/webhooks/{webhook_id}/deliveries?status=failed` lists failures. Read the attempts of one delivery: `status_code` is your endpoint's response, and `error_message` explains a connection error or timeout. `endpoint address is not public` means that your host resolves, or your endpoint redirects, to a private or local address: see [Endpoint address](#endpoint-address).
+4. **Deliveries.** `GET /v1/webhooks/{webhook_id}/deliveries?status=failed` lists failures. Read the attempts of one delivery: `status_code` is your endpoint's response, and `error_message` explains a connection error or timeout. `endpoint address is not public` means that your host resolves, or your endpoint redirects, to an address that is not public: see [Endpoint address](#endpoint-address).
 5. **Signature.** When your handler returns `401` on every request, check that you hash the raw body, key the HMAC with the secret string as returned, and compare against `X-SocialAPI-Signature-V2`.
 6. **Test.** Send `POST /v1/webhooks/{webhook_id}/test` to separate your endpoint's behavior from SocialAPI's event delivery.
 
