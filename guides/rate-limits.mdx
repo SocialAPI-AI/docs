@@ -1,13 +1,13 @@
 ---
 title: "Rate limits"
-description: "Stay within SocialAPI's request rate limit, posting velocity caps, and each platform's own limits, and handle HTTP 429 with Retry-After."
+description: "Stay within SocialAPI.ai's request rate limit, posting velocity caps, and each platform's own limits, and handle HTTP 429 with Retry-After."
 ---
 
-SocialAPI applies its own rate limits: a [request rate limit](#request-rate-limit) per SocialAPI account, a [posting velocity cap](#posting-velocity-caps) per publish target, and messaging limits per sending account, listed in [Every 429 code](#every-429-code). Each platform also applies its own limits. All of them answer HTTP 429. Read the `Retry-After` header when it is present and wait that many seconds before you send the request again.
+SocialAPI.ai applies its own rate limits: a [request rate limit](#request-rate-limit) per SocialAPI.ai account, a [posting velocity cap](#posting-velocity-caps) per publish target, and messaging limits per sending account, listed in [Every 429 code](#every-429-code). Each platform also applies its own limits. All of them answer HTTP 429. Read the `Retry-After` header when it is present and wait that many seconds before you send the request again.
 
 These limits do not depend on your plan, and upgrading does not raise them. The request rate limit grows with your connected accounts. Post and interaction allowances per billing period are on [Plans and usage](/guides/plans).
 
-A 429 from SocialAPI's own limits on `/v1` uses the standard error envelope. `error.meta.retry_after_seconds` holds the same number of seconds as the `Retry-After` header:
+A 429 from SocialAPI.ai's own limits on `/v1` uses the standard error envelope. `error.meta.retry_after_seconds` holds the same number of seconds as the `Retry-After` header:
 
 ```json
 {
@@ -29,7 +29,7 @@ A 429 from SocialAPI's own limits on `/v1` uses the standard error envelope. `er
 
 | Code | What it limits | Retry-After |
 |---|---|---|
-| `ratelimit.exceeded` | [Requests per minute](#request-rate-limit) for your SocialAPI account | Yes |
+| `ratelimit.exceeded` | [Requests per minute](#request-rate-limit) for your SocialAPI.ai account | Yes |
 | `publishing.velocity_limit` | [Posts per hour and per 24 hours](#posting-velocity-caps) for one publish target | Yes |
 | `platform.{platform}.rate_limit` | The [platform's own limit](#platform-limits) | When the platform reports a wait |
 | `platform.{platform}.throttled` | Calls for an account or Page paused after the platform refused it with its own limit | Yes |
@@ -45,9 +45,9 @@ A request refused by `ratelimit.exceeded`, `publishing.velocity_limit`, `platfor
 
 ## Request rate limit
 
-Every authenticated request to `/v1` and to the MCP server counts against one per-minute budget for your SocialAPI account. Every API key, dashboard session, and AI agent connection of the account shares that budget, so spreading requests over more API keys does not raise it.
+Every authenticated request to `/v1` and to the MCP server counts against one per-minute budget for your SocialAPI.ai account. Every API key, dashboard session, and AI agent connection of the account shares that budget, so spreading requests over more API keys does not raise it.
 
-| Connected accounts on your SocialAPI account | Requests per minute |
+| Connected accounts on your SocialAPI.ai account | Requests per minute |
 |---|---|
 | 0 to 2 | 60 |
 | 3 to 2,000 | 600 |
@@ -65,7 +65,7 @@ A request to `/v1` past the budget returns `429 ratelimit.exceeded`, with `Retry
 
 ## Posting velocity caps
 
-SocialAPI caps how fast one publish target can publish, on top of your plan's post allowance. A publish target is one connected account, or one Facebook Page or Pinterest board when the account publishes to more than one Page or board. Each Facebook Page of a connection has its own counters.
+SocialAPI.ai caps how fast one publish target can publish, on top of your plan's post allowance. A publish target is one connected account, or one Facebook Page or Pinterest board when the account publishes to more than one Page or board. Each Facebook Page of a connection has its own counters.
 
 | Platform | Per hour | Per 24 hours |
 |---|---|---|
@@ -79,36 +79,36 @@ SocialAPI caps how fast one publish target can publish, on top of your plan's po
 
 Both windows are rolling. A publish counts against the hourly cap for 1 hour and against the 24-hour cap for 24 hours, so capacity comes back one post at a time as earlier posts leave the window. `Retry-After` is the time until the next slot frees. On TikTok, the 24-hour cap of 15 binds before the hourly cap of 25.
 
-On Instagram, SocialAPI's cap of 45 sits below Instagram's 50 posts per rolling 24 hours. On TikTok, SocialAPI's cap of 15 matches TikTok's own limit of 15 posts per day per account. Reaching SocialAPI's cap gives you `publishing.velocity_limit` and a `Retry-After`, instead of a platform rejection after the attempt.
+On Instagram, SocialAPI.ai's cap of 45 sits below Instagram's 50 posts per rolling 24 hours. On TikTok, SocialAPI.ai's cap of 15 matches TikTok's own limit of 15 posts per day per account. Reaching SocialAPI.ai's cap gives you `publishing.velocity_limit` and a `Retry-After`, instead of a platform rejection after the attempt.
 
-TikTok also limits publishing to 6 posts per minute per account. SocialAPI does not enforce the 6 per minute: when you send a 7th post within a minute, TikTok refuses it and the target fails with a `platform.tiktok.*` code.
+TikTok also limits publishing to 6 posts per minute per account. SocialAPI.ai does not enforce the 6 per minute: when you send a 7th post within a minute, TikTok refuses it and the target fails with a `platform.tiktok.*` code.
 
-YouTube limits how many videos one app can upload per day, so YouTube uploads also have a daily allowance per SocialAPI account, counted across every YouTube channel you publish to in any rolling 24 hours. Past it, an upload returns `429 publishing.velocity_limit` with `meta.window` set to `day` and no `meta.limit`. If your publishing calendar needs a larger allowance, contact support.
+YouTube limits how many videos one app can upload per day, so YouTube uploads also have a daily allowance per SocialAPI.ai account, counted across every YouTube channel you publish to in any rolling 24 hours. Past it, an upload returns `429 publishing.velocity_limit` with `meta.window` set to `day` and no `meta.limit`. If your publishing calendar needs a larger allowance, contact support.
 
 ### What happens at a cap
 
 - **Immediate publish** (`POST /v1/posts` with `publish_now: true`, `POST /v1/posts/{post_id}/publish`, `POST /v1/posts/{post_id}/retry`): the request returns `429 publishing.velocity_limit` and creates nothing. `meta.window` is `hour` or `day`, `meta.limit` is the cap reached (absent for the YouTube upload allowance), and `meta.account_id` is the connected account. A refused request spends no post credit.
 - **More than one target in one request:** the request is all or nothing. If one target is at a cap, the whole request is refused and no target's counter moves.
-- **Scheduled post:** a scheduled post is never failed by a velocity cap. SocialAPI holds the target and publishes it once the window clears, so it goes out late. The wait does not count as a failed delivery.
+- **Scheduled post:** a scheduled post is never failed by a velocity cap. SocialAPI.ai holds the target and publishes it once the window clears, so it goes out late. The wait does not count as a failed delivery.
 
 ### When the platform has paused an account
 
-After a platform refuses an account with its own limit, for example Instagram's 50 posts per rolling 24 hours, SocialAPI pauses calls for that account until the wait ends.
+After a platform refuses an account with its own limit, for example Instagram's 50 posts per rolling 24 hours, SocialAPI.ai pauses calls for that account until the wait ends.
 
 - **Immediate publish during a long pause:** the request returns `429 platform.{platform}.throttled` with `Retry-After` and creates nothing. A refused request spends no post credit. Send it again after the wait, or schedule the post instead.
 - **Immediate publish during a short pause:** the request is accepted and the post is published when the pause ends.
-- **Scheduled post:** a scheduled post is never failed by a pause. The target stays `pending`, and SocialAPI publishes it when the pause ends.
+- **Scheduled post:** a scheduled post is never failed by a pause. The target stays `pending`, and SocialAPI.ai publishes it when the pause ends.
 
 ## Platform limits
 
-Each platform limits what an app can do for an account. When the platform refuses a request for its own rate limit, SocialAPI returns `429 platform.{platform}.rate_limit`, for example `platform.instagram.rate_limit`. Match on the `platform.*.rate_limit` pattern to handle every platform. When the platform reports how long to wait, SocialAPI passes it on as `Retry-After` and `error.meta.retry_after_seconds`. Without them, wait at least 60 seconds, then retry with exponential backoff.
+Each platform limits what an app can do for an account. When the platform refuses a request for its own rate limit, SocialAPI.ai returns `429 platform.{platform}.rate_limit`, for example `platform.instagram.rate_limit`. Match on the `platform.*.rate_limit` pattern to handle every platform. When the platform reports how long to wait, SocialAPI.ai passes it on as `Retry-After` and `error.meta.retry_after_seconds`. Without them, wait at least 60 seconds, then retry with exponential backoff.
 
 | Platform | Limit |
 |---|---|
 | Instagram | 50 posts per rolling 24 hours per account |
 | Threads | 250 posts, 1,000 replies, and 100 deletions (posts and replies combined) per rolling 24 hours per account |
-| TikTok | 15 posts per day and 6 per minute per account. 40 requests per minute per account and per TikTok call, plus a limit on all calls through SocialAPI's app. TikTok sends no wait time: wait 5 minutes, then retry. If the error repeats after that, TikTok's daily limit is reached: retry after 00:00 UTC. |
-| YouTube | A daily quota on SocialAPI's Google app: 100 video uploads and 10,000 units for other calls, reset at midnight Pacific Time |
+| TikTok | 15 posts per day and 6 per minute per account. 40 requests per minute per account and per TikTok call, plus a limit on all calls through SocialAPI.ai's app. TikTok sends no wait time: wait 5 minutes, then retry. If the error repeats after that, TikTok's daily limit is reached: retry after 00:00 UTC. |
+| YouTube | A daily quota on SocialAPI.ai's Google app: 100 video uploads and 10,000 units for other calls, reset at midnight Pacific Time |
 | Google Business Profile | 10 location updates per minute per Business Profile |
 | LinkedIn | A short-term limit on the comments each member creates per minute (see [LinkedIn comments](/platforms/linkedin/comments#reply-to-a-comment)), plus daily limits per app and per member that reset at midnight UTC |
 | App Store Connect | An hourly request limit per App Store Connect API key, set by Apple: see [App Store Connect](/platforms/app-store-connect#limits) |
@@ -136,18 +136,18 @@ Response (HTTP 200) for an Instagram account:
 }
 ```
 
-On every platform you can publish to, the `posts_*` keys are SocialAPI's [posting velocity caps](#posting-velocity-caps) for the account: how many more posts SocialAPI accepts before it returns `publishing.velocity_limit`.
+On every platform you can publish to, the `posts_*` keys are SocialAPI.ai's [posting velocity caps](#posting-velocity-caps) for the account: how many more posts SocialAPI.ai accepts before it returns `publishing.velocity_limit`.
 
 | Key | Value |
 |---|---|
-| `posts_remaining` | Posts SocialAPI still accepts in the rolling 24 hours |
+| `posts_remaining` | Posts SocialAPI.ai still accepts in the rolling 24 hours |
 | `posts_total` | The 24-hour cap |
-| `posts_hourly_remaining` | Posts SocialAPI still accepts in the rolling hour. Absent on Pinterest, which has no hourly cap |
+| `posts_hourly_remaining` | Posts SocialAPI.ai still accepts in the rolling hour. Absent on Pinterest, which has no hourly cap |
 | `posts_hourly_total` | The hourly cap. Absent on Pinterest |
 
 A slot comes back when the post that used it is 24 hours (or 1 hour) old. On Facebook and Pinterest the caps apply to each Page or board: add `?page_id=` with the id from `GET /v1/accounts/{account_id}/pages`. Without it, Facebook reports the default Page and Pinterest returns no `posts_*` keys.
 
-Posts published outside SocialAPI do not change `posts_remaining` but can use up the platform's own limit, for example Instagram's 50 posts per rolling 24 hours: the target then fails with `429 platform.{platform}.rate_limit`. YouTube uploads also count against a daily upload allowance per SocialAPI account, which these keys do not show.
+Posts published outside SocialAPI.ai do not change `posts_remaining` but can use up the platform's own limit, for example Instagram's 50 posts per rolling 24 hours: the target then fails with `429 platform.{platform}.rate_limit`. YouTube uploads also count against a daily upload allowance per SocialAPI.ai account, which these keys do not show.
 
 Some platforms add keys of their own:
 
