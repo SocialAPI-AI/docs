@@ -53,7 +53,28 @@ Response (HTTP 200):
       "status": "active",
       "unread_count": 1,
       "created_at": "2026-10-13T14:30:00Z",
-      "updated_at": "2026-10-13T14:30:00Z"
+      "updated_at": "2026-10-13T14:30:00Z",
+      "last_message_attachment": null,
+      "capabilities": {
+        "attachments": [
+          { "type": "image", "mime_types": ["image/jpeg", "image/png"], "max_bytes": 8388608 },
+          { "type": "video", "mime_types": ["video/mp4", "video/quicktime", "video/webm"], "max_bytes": 26214400 },
+          { "type": "audio", "mime_types": ["audio/aac", "audio/m4a", "audio/x-m4a", "audio/wav", "audio/mp4"], "max_bytes": 26214400 },
+          { "type": "file", "mime_types": ["application/pdf"], "max_bytes": 26214400 }
+        ],
+        "max_attachments": 10,
+        "voice": true,
+        "max_text_length": 1000,
+        "text_formats": ["plain"],
+        "reply_to": false,
+        "reactions": true,
+        "reaction_emojis": null,
+        "unsend": false,
+        "unsend_window_seconds": null,
+        "typing": true,
+        "typing_marks_seen": false,
+        "mark_seen": true
+      }
     }
   ],
   "pagination": { "has_more": false, "next_cursor": "" },
@@ -126,17 +147,20 @@ Instagram sets these sizes and refuses a larger message:
 |---|---|---|
 | Text | UTF-8 | 1,000 bytes |
 | Image | PNG, JPEG | 8 MB |
-| Video | MP4, OGG, AVI, MOV, WebM | 25 MB |
+| Video | MP4, MOV, WebM | 25 MB |
 | Audio | AAC, M4A, WAV, MP4 | 25 MB |
 | File | PDF | 25 MB |
 
 - **Attachment sources.** Each item of `attachments[]` has a `source_type` of `url`, `media_id`, or `platform_attachment_id`. `type` is required with `platform_attachment_id`: without it, the request returns `400 validation.attachment_type_required`. Instagram fetches a `url` attachment itself, so the URL must be reachable without a login. If Instagram cannot fetch or accept the file, the send returns `422 platform.instagram.attachment_failed`.
+- **Voice notes.** `voice: true` on a `media_id` recording of up to 5 minutes and 25 MB converts it to a format Instagram takes. The person receives an audio message. A recording sent by `url` goes out as it is. See [Voice notes](/guides/direct-messages#voice-notes).
+- **Files.** PDF is the only document format Instagram accepts.
+- **Plain text only.** `text_format: "markers"` returns `400 validation.text_format_unsupported`.
 - **Interactive content.** Up to 13 quick replies, a button template with 1 to 3 buttons, or up to 10 cards, 1 of the 3 per message. The rules are in [Interactive messages](/guides/direct-messages#interactive-messages). A tap on a quick reply or a `postback` button arrives as a `dm.postback` event.
-- **Threaded replies.** `reply_to_message_id` works on Facebook Login. On Instagram Login, a send with it returns `422 platform.instagram.invalid_parameter`. Send the message without it.
+- **Threaded replies.** `reply_to_message_id` works only on an account connected through Facebook Login. `capabilities.reply_to` on the conversation is `true` there and `false` on Instagram Login, where a send with `reply_to_message_id` returns `422 platform.instagram.invalid_parameter`. Send the message without it.
 
 ## React to a message
 
-`POST /v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` adds the account's reaction to a message, and replaces the account's earlier reaction on it. `reaction` is a single emoji character, and Instagram accepts any emoji. Anything else returns `400 validation.invalid_reaction`. `DELETE` on the same path, with `account_id` as a query parameter, removes the reaction. Both work on Instagram Login and Facebook Login, return `{ "success": true }`, and cost no credit.
+`POST /v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` adds the account's reaction to a message, and replaces the account's earlier reaction on it. `reaction` is a single emoji character, and Instagram accepts any emoji. A name or plain text returns `400 validation.invalid_reaction`. `DELETE` on the same path, with `account_id` as a query parameter, removes the reaction. Both work on Instagram Login and Facebook Login, return `{ "success": true }`, and cost no credit.
 
 ```bash
 curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a8-85d7-27b0f37ac067/messages/m_AbCdEf123/reaction" \
@@ -151,11 +175,11 @@ Response (HTTP 200):
 { "success": true }
 ```
 
-A reaction the person adds to one of your messages sends no event.
+The person's reaction and yours appear in the message's [`reactions`](/guides/direct-messages#reactions-on-a-message). A reaction the person adds sends no event: list the messages to read it.
 
 ## Typing indicators and seen receipts
 
-`POST /v1/inbox/conversations/{conversation_id}/sender-action` with `action` set to `typing_on` or `typing_off` shows or hides a typing indicator, and `mark_seen` marks the person's messages as seen. Instagram shows the action only while the person is signed in. If Instagram refuses the action because the window is closed or a scope is missing, the call returns `400 platform.instagram.window_closed` or `403 platform.instagram.permission_denied`. It works on both login paths and costs no credit. The request and the `action` values are in [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts).
+`POST /v1/inbox/conversations/{conversation_id}/sender-action` with `action` set to `typing_on` shows a typing indicator, and `typing_off` hides it. The indicator also clears after 20 seconds or when you send a message. `mark_seen` marks the person's messages as seen. Instagram shows the action only while the person is signed in. If Instagram refuses the action because the window is closed or a scope is missing, the call returns `400 platform.instagram.window_closed` or `403 platform.instagram.permission_denied`. It works on both login paths and costs no credit. The request and the `action` values are in [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts).
 
 Instagram does not report when the person is typing, so SocialAPI.ai has no event for it.
 
@@ -213,6 +237,7 @@ Both login paths list conversations, read messages, send text, attachments, and 
 | Feature | Instagram Login | Facebook Login |
 |---|---|---|
 | `message_tag: "HUMAN_AGENT"` | Replies up to 7 days after the person's last message, once enabled for your SocialAPI.ai account | `422 messaging.tag_not_supported`. The 24-hour window applies |
+| `reply_to_message_id` | `422 platform.instagram.invalid_parameter`. `capabilities.reply_to` is `false` | Replies to the message. `capabilities.reply_to` is `true` |
 | Linked Facebook Page | Not needed | Required. A send on an account with no linked Page returns `409 platform.instagram.no_page` |
 | Platform scopes for DMs | `instagram_business_manage_messages` | `instagram_manage_messages` and `pages_messaging` |
 
@@ -221,7 +246,7 @@ Every scope SocialAPI.ai requests is listed in [Instagram scopes](/platforms/ins
 ## What Instagram does not allow
 
 - **Messaging a person first.** The account can message a person only after the person messaged it, or through a [private reply](/platforms/instagram/comments#send-a-private-reply) to their comment.
-- **Unsending or deleting a sent DM.** Instagram does not let apps unsend or delete a message. Only the Instagram app can.
+- **Unsending or deleting a sent DM.** Instagram does not let apps unsend or delete a message. Only the Instagram app can. The unsend endpoint returns `400 validation.unsend_unsupported`.
 - **HUMAN_AGENT on Facebook Login.** Connect the account through Instagram Login to reply after 24 hours.
 - **Threaded replies on Instagram Login.** `reply_to_message_id` fails. Send the message without it.
 - **Old message requests.** Instagram does not return conversations in the account's Requests folder that have had no activity for 30 days.
@@ -235,6 +260,7 @@ Every scope SocialAPI.ai requests is listed in [Instagram scopes](/platforms/ins
 | Text | 1,000 bytes of UTF-8 |
 | Images | 8 MB |
 | Video, audio, and PDF files | 25 MB |
+| Voice note sent by `media_id` | 5 minutes and 25 MB |
 | Quick replies | 13 per message, 20 characters per title |
 | Buttons | 3 per message or card, 20 characters per title, 640 characters of body text |
 | Cards | 10 per message, 80 characters per title and subtitle |
@@ -249,7 +275,7 @@ Check these in order when an Instagram DM call fails:
 2. **`404 conversation.not_found`, `401 platform.instagram.auth`, `403 account.reconnection_required`.** `404 conversation.not_found`: no conversation has that id, or, on a send, the conversation belongs to another connected account than `account_id`. The other two mean the token is no longer valid and the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account).
 3. **`400 platform.instagram.window_closed`.** The messaging window is closed. Wait for the person to message the account, or, on Instagram Login with HUMAN_AGENT enabled, send a typed reply with `message_tag`.
 4. **`403 messaging.tag_not_enabled`, `422 messaging.tag_not_supported`, `400 messaging.human_agent_window_closed`.** A HUMAN_AGENT send is not enabled, not allowed on this account, or too late: see [Reply after 24 hours with HUMAN_AGENT](#reply-after-24-hours-with-human_agent).
-5. **`400 validation.*`.** The body is wrong. `error.meta.field` names the field. The codes are in [Send a message](/guides/direct-messages#send-a-message).
+5. **`400 validation.*`.** The request is wrong. `error.meta.field` names the field when the error has one. The codes are in [Send a message](/guides/direct-messages#send-a-message).
 6. **`422 platform.instagram.attachment_failed`.** Instagram could not fetch or accept an attachment. Check that the URL is public and the file matches [Message types and sizes](#message-types-and-sizes).
 7. **`422 platform.instagram.invalid_parameter`.** Instagram rejected a parameter, for example `reply_to_message_id` on Instagram Login. Retrying unchanged does not help.
 8. **`422 platform.instagram.thread_unavailable`.** Instagram refused to deliver to this conversation, which can be restricted or unavailable. Retrying does not help.

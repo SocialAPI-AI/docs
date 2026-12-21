@@ -1,10 +1,10 @@
 ---
 title: "Telegram direct messages"
 sidebarTitle: "Messages"
-description: "Receive the messages people send to your Telegram bot and reply with text, photos, and documents, with Telegram's limits, errors, and events."
+description: "Receive the messages people send to your Telegram bot and reply with text, files, voice notes, and reactions, with Telegram's limits, errors, and events."
 ---
 
-SocialAPI.ai receives the direct messages (DMs) people send to your Telegram bot in a private chat and sends your replies as text, photos, and documents. Every message arrives as a `dm.received` webhook event and lands in the inbox, where you read and answer it with the same conversation endpoints as every other platform. A Telegram bot cannot write first: you can message a person only after that person has messaged the bot, and from then on there is no reply window. For the endpoints every platform shares, see [Direct messages](/guides/direct-messages).
+SocialAPI.ai receives the direct messages (DMs) people send to your Telegram bot in a private chat and sends your replies as text, photos, videos, audio, voice notes, and documents. Every message arrives as a `dm.received` webhook event and lands in the inbox, where you read and answer it with the same conversation endpoints as every other platform. A Telegram bot cannot write first: you can message a person only after that person has messaged the bot, and from then on there is no reply window. For the endpoints every platform shares, see [Direct messages](/guides/direct-messages).
 
 ## Endpoints
 
@@ -16,9 +16,13 @@ SocialAPI.ai receives the direct messages (DMs) people send to your Telegram bot
 | `POST` | `/v1/inbox/conversations/{conversation_id}/read` | Mark a conversation as read in SocialAPI.ai. The person sees nothing |
 | `GET` | `/v1/inbox/conversations/{conversation_id}/messages` | List the messages of a conversation, newest first |
 | `POST` | `/v1/inbox/conversations/{conversation_id}/messages` | Send a message |
+| `DELETE` | `/v1/inbox/conversations/{conversation_id}/messages/{message_id}` | Unsend a message, within 48 hours of sending |
+| `POST` | `/v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` | React to a message |
+| `DELETE` | `/v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` | Remove your reaction |
+| `POST` | `/v1/inbox/conversations/{conversation_id}/sender-action` | Show a typing indicator |
 | `GET` | `/v1/inbox/media/{media_id}` | Download a file a person sent |
 
-`POST` and `DELETE` on `/v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction`, and `POST /v1/inbox/conversations/{conversation_id}/sender-action`, return `501 resource.not_supported` on Telegram. In the conversation paths, `{conversation_id}` is the conversation `id`, a UUID. In `/v1/inbox/media/{media_id}`, use the URL from `content.media[].url` or `attachment_url`.
+In the conversation paths, `{conversation_id}` is the conversation `id`, a UUID, and `{message_id}` is a message's `platform_id`. In `/v1/inbox/media/{media_id}`, use the URL from `content.media[].url`, `attachments[].url`, or `attachment_url`.
 
 ## Your first reply
 
@@ -48,7 +52,29 @@ Response (HTTP 200):
       "status": "active",
       "unread_count": 1,
       "created_at": "2026-10-13T14:30:00Z",
-      "updated_at": "2026-10-13T14:30:00Z"
+      "updated_at": "2026-10-13T14:30:00Z",
+      "last_message_attachment": null,
+      "capabilities": {
+        "attachments": [
+          { "type": "image", "mime_types": ["image/jpeg", "image/png", "image/webp"], "max_bytes": 5242880 },
+          { "type": "image", "mime_types": ["image/gif"], "max_bytes": 20971520 },
+          { "type": "video", "mime_types": ["video/*"], "max_bytes": 20971520 },
+          { "type": "audio", "mime_types": ["audio/*"], "max_bytes": 20971520 },
+          { "type": "file", "mime_types": ["*/*"], "max_bytes": 20971520 }
+        ],
+        "max_attachments": 10,
+        "voice": true,
+        "max_text_length": 4096,
+        "text_formats": ["plain", "markers"],
+        "reply_to": true,
+        "reactions": true,
+        "reaction_emojis": ["👍", "👎", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🤬", "😢", "🎉", "🤩", "🤮", "💩", "🙏", "👌", "🕊", "🤡", "🥱", "🥴", "😍", "🐳", "❤‍🔥", "🌚", "🌭", "💯", "🤣", "⚡", "🍌", "🏆", "💔", "🤨", "😐", "🍓", "🍾", "💋", "🖕", "😈", "😴", "😭", "🤓", "👻", "👨‍💻", "👀", "🎃", "🙈", "😇", "😨", "🤝", "✍", "🤗", "🫡", "🎅", "🎄", "☃", "💅", "🤪", "🗿", "🆒", "💘", "🙉", "🦄", "😘", "💊", "🙊", "😎", "👾", "🤷‍♂", "🤷", "🤷‍♀", "😡"],
+        "unsend": true,
+        "unsend_window_seconds": 172800,
+        "typing": true,
+        "typing_marks_seen": false,
+        "mark_seen": false
+      }
     }
   ],
   "pagination": { "has_more": false, "next_cursor": "" },
@@ -95,7 +121,7 @@ A Telegram bot can only answer. SocialAPI.ai sends a message to a person only af
 - **After the person writes:** the bot can answer at any time. Telegram has no 24-hour window or other reply window.
 - **When the person blocks the bot:** every send fails with `403 telegram.cannot_message` until the person unblocks the bot. SocialAPI.ai does not change the conversation when the person blocks the bot: the conversation stays `active` and no event fires.
 
-Telegram support in SocialAPI.ai covers private chats between one person and your bot. Do not add the bot to a group: messages from a group can appear in the inbox as a conversation, but a reply to that conversation is sent as a private message to the first group member who wrote, never to the group. If that member has not messaged the bot, the reply fails with `403 telegram.cannot_message`. Posts in a channel never arrive.
+Telegram support in SocialAPI.ai covers private chats between one person and your bot. Do not add the bot to a group: messages from a group can appear in the inbox as a conversation, but a reply to that conversation is sent as a private message to the first group member who wrote, never to the group. If that member has not messaged the bot, the reply fails with `403 telegram.cannot_message`. In such a conversation, `reply_to` and `reactions` are `false` in `capabilities`: `reply_to_message_id` is ignored, and a reaction returns `501 resource.not_supported`. Posts in a channel never arrive.
 
 ## Receive messages
 
@@ -165,11 +191,13 @@ Telegram delivers one file per message. SocialAPI.ai reports each Telegram messa
 | Video, video note (round video), animation (GIF) | `video` |
 | Sticker (static, animated, or video) | `sticker` |
 
+In `attachments` on the message, a document has `type` `file`, and a voice note has `voice: true`. The other types are the same.
+
 A message with none of these and no text, such as a location, a contact, or a poll, arrives with empty `content.text` and no `content.media`.
 
 ### Files a person sends
 
-The `url` of a file is a SocialAPI.ai URL of the form `https://api.social-api.ai/v1/inbox/media/{media_id}`, because Telegram files can be downloaded only with the bot's token. Fetch it with your API key. The same URL appears as `attachment_url` on the message in `GET /v1/inbox/conversations/{conversation_id}/messages`. It stays available for 30 days after the message arrives, then returns `410`.
+The `url` of a file is a SocialAPI.ai URL of the form `https://api.social-api.ai/v1/inbox/media/{media_id}`, because Telegram files can be downloaded only with the bot's token. Fetch it with your API key. The same URL appears as `attachments[].url` and `attachment_url` on the message in `GET /v1/inbox/conversations/{conversation_id}/messages`. It stays available for 30 days after the message arrives, then returns `410`.
 
 Telegram does not let bots download a file larger than 20 MB, so the URL of such a file returns `410`. A file that is not ready yet returns `503`: retry it. [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) lists every status the URL returns.
 
@@ -189,6 +217,7 @@ The conversation and message lists work as on every other platform, described in
 | `platform_id` (message) | Telegram's message ID, a number that grows with each message in the chat |
 | `sender_id`, `sender_name` | On an incoming message, the person's Telegram user ID and name |
 | `attachment_type`, `attachment_url` | On an incoming message, the `type` from [Message types](#message-types) and the SocialAPI.ai file URL |
+| `reactions` | Your own reactions only. Telegram does not report the person's reactions in a private chat |
 | `status` | On an outgoing message, `pending`, and it stays `pending`. Telegram reports no delivery or read status to bots, so the `200` response of the send is the confirmation |
 
 Telegram has no message history, so `POST /v1/inbox/sync` adds no messages. Pagination works as described in [Pagination](/guides/pagination#paginated-endpoints).
@@ -199,15 +228,34 @@ Telegram has no message history, so `POST /v1/inbox/sync` adds no messages. Pagi
 
 SocialAPI.ai sends the text first, then each attachment in order, each as its own Telegram message. These rules are specific to Telegram:
 
-- **Photo or document.** SocialAPI.ai sends a file as a photo when its name ends in `.jpg`, `.jpeg`, `.png`, `.gif`, or `.webp`, and as a document otherwise. For a `url` attachment the name is the end of the URL path, without the query string. For a `media_id` attachment it is the file name you uploaded to your [media library](/guides/media). The attachment's `type` field does not change this choice.
+- **How a file is shown.** The attachment's `type` decides: `image` is sent as a photo, `video` as a video, `audio` as an audio file, and `file` as a document. An `image` whose file name ends in `.gif` is sent as an animation. When you omit `type`, SocialAPI.ai reads it from the file extension, and an extension that is not a known image, video, or audio extension sends a document. For a `url` attachment the file name is the end of the URL path, without the query string. For a `media_id` attachment it is the file name you uploaded to your [media library](/guides/media).
+- **Files and audio.** A `file` attachment can have any format, up to 20 MB, sent as a `url` or a `media_id`. An `audio` attachment in MP3 or M4A arrives as audio. In another format, it arrives as a file, unless you send it as a voice note. A video that is not MP4 can arrive as a document.
+- **Voice notes.** `voice: true` sends audio as a voice note. SocialAPI.ai converts a recording sent by `media_id`, of up to 5 minutes and 25 MB, to the format Telegram takes. A longer, larger, or unreadable recording returns `400 validation.voice_note_invalid`. A file sent by `url` goes out as it is, so it must be Ogg with the OPUS codec: Telegram shows a file of up to 1 MB as a voice note, and delivers a larger one, up to 20 MB, as a file. With a `type` other than `audio`, `voice: true` returns `400 validation.voice_unsupported`. See [Voice notes](/guides/direct-messages#voice-notes).
+- **Formatted text.** `text_format: "markers"` shows `*bold*`, `_italic_`, `~strike~`, and monospace text between triple backticks as formatted text, in `text` and in captions. The person does not see the markers. See [Format the text](/guides/direct-messages#format-the-text).
 - **Captions.** An attachment's `caption` is shown under the file. The message `text` is always a separate message, also when you send the single file with the deprecated `attachment_url` field.
 - **No `platform_attachment_id`.** Send files as `url` or `media_id` attachments. A `platform_attachment_id` attachment fails with `400 validation.telegram_bad_request`, or with `400 validation.attachment_type_required` when it has no `type`.
-- **Public URLs.** Telegram downloads a `url` attachment itself, so the URL must be reachable without a login. A URL Telegram cannot fetch fails with `400 validation.telegram_bad_request`.
+- **Public URLs.** A `url` attachment must be reachable without a login. The error for a file that cannot be downloaded, or is over its size limit, depends on the file. An `image`, a `video`, a voice note sent by `url`, a `file` whose name ends in `.pdf`, `.zip`, or `.gif`, and an `audio` whose name ends in `.mp3` or `.m4a` return `400 validation.telegram_bad_request`. The name is the end of the URL's path, or the name of the uploaded file for a `media_id`. A voice note sent by `media_id` returns the error in **Voice notes** above. Every other `file` or `audio` attachment returns `422 platform.telegram.attachment_failed`.
 - **Interactive content is not sent.** `quick_replies`, `buttons`, `cards`, `list_sections`, and `list_button` are ignored: SocialAPI.ai sends the `text` without them, then any attachments. A request with `quick_replies`, `buttons`, `cards`, or `list_sections` and no `text` fails with `400 validation.telegram_bad_request` and sends nothing, even when it carries attachments.
-- **No replies to a specific message.** `reply_to_message_id` is ignored, so the message is sent as a plain message.
+- **Replies to a message.** `reply_to_message_id` makes the first message of the request a reply to the message with this `platform_id`. A value that is not a number returns `400 validation.id_invalid`.
 - **No message tags.** A request with `message_tag` returns `422 messaging.tag_not_supported` and sends nothing.
 
 If one message of a request fails, the messages before it stay delivered. The error carries `error.meta.sent_count` (messages sent) and `error.meta.failed_index` (the item that failed, counted from 0: the text, or the interactive content without text, is item 0 when the request has one, otherwise the first attachment is item 0), so you can retry from there.
+
+## React to a message
+
+`POST /v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` puts the bot's emoji on a message, and replaces the bot's earlier emoji on it. `DELETE` on the same path, with `account_id` as a query parameter, removes it. A reaction costs no credit. The request is in [React to a message](/guides/direct-messages#react-to-a-message).
+
+Telegram accepts only its standard reaction emojis. They are listed in `capabilities.reaction_emojis` on the conversation, as in [Your first reply](#your-first-reply). Send one exactly as listed: any other emoji returns `400 validation.invalid_reaction`.
+
+Telegram does not tell bots when a person reacts in a private chat, so the person's reactions do not appear in `reactions`.
+
+## Unsend a message
+
+`DELETE /v1/inbox/conversations/{conversation_id}/messages/{message_id}` deletes a message the bot sent, for both sides, and returns HTTP 204. Telegram allows it within 48 hours of sending: later, the call returns `400 validation.unsend_window_expired`. A message the person sent returns `400 validation.unsend_not_own`. Unsending costs no credit. See [Unsend a message](/guides/direct-messages#unsend-a-message).
+
+## Typing indicator
+
+`POST /v1/inbox/conversations/{conversation_id}/sender-action` with `action` set to `typing_on` shows the person that the bot is typing, for about 5 seconds or until the bot's next message arrives. `typing_off` is accepted and does nothing. Telegram bots cannot mark messages as seen, so `mark_seen` returns `400 validation.sender_action_unsupported`. A sender action costs no credit. The request is in [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts).
 
 ## Limits
 
@@ -215,21 +263,24 @@ If one message of a request fails, the messages before it stay delivered. The er
 |---|---|
 | Message text | 4,096 characters |
 | Caption | 1,024 characters |
-| Photo sent as a `url` or `media_id` attachment | 5 MB |
-| Other file sent as a `url` or `media_id` attachment | 20 MB |
+| Photo (JPEG, PNG, WebP) sent as a `url` or `media_id` attachment | 5 MB |
+| Other file, GIF included, sent as a `url` or `media_id` attachment | 20 MB |
+| Voice note sent by `media_id` | 5 minutes and 25 MB |
+| Voice note sent by `url` | 1 MB. A larger one, up to 20 MB, arrives as a file |
+| Unsend a message | Within 48 hours of sending |
 | File a person sends that SocialAPI.ai can download | 20 MB |
 | Download URL of a file a person sends | 30 days after the message arrives |
 | Message text through the MCP tool | 1,000 bytes |
 | Conversations per page (REST) | Default 25, up to 100 |
 | Messages per page (REST) | Default 25, up to 200 |
 
-Telegram enforces the text, caption, and file limits. A request over one of them fails with `400 validation.telegram_bad_request`, and `error.message` carries Telegram's own description. Telegram's guideline for bots is at most 1 message per second in one chat and 30 messages per second across all chats. When Telegram rate-limits the bot, the send fails with `429 platform.telegram.rate_limit`: wait the number of seconds in the `Retry-After` header before you retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
+A request over the text or caption limit fails with `400 validation.telegram_bad_request`, and `error.message` carries Telegram's own description. A file over its limit fails with one of the errors in [Send messages](#send-messages). Telegram's guideline for bots is at most 1 message per second in one chat and 30 messages per second across all chats. When Telegram rate-limits the bot, the send fails with `429 platform.telegram.rate_limit`: wait the number of seconds in the `Retry-After` header before you retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
 
 ## Cost
 
-Each send request costs 1 interaction credit, however many messages it sends. Listing, reading, archiving, marking as read, and downloading files cost nothing.
+Each send request costs 1 interaction credit, however many messages it sends. Listing, reading, archiving, marking as read, reacting, unsending, showing a typing indicator, and downloading files cost nothing.
 
-A request refused with `400 validation.telegram_bad_request` before any of its messages was sent gets its credit back. A send refused with `403 telegram.cannot_message` or `429 platform.telegram.rate_limit` keeps the credit spent, and so does `validation.telegram_bad_request` once a message of the request has been sent. Any other error that Telegram or SocialAPI.ai returns after sending has started keeps the credit spent. A request refused before sending, for example an invalid body, `403 auth.insufficient_scope`, `404 conversation.not_found`, `403 account.permission_missing`, `422 messaging.tag_not_supported`, or `429 validation.interaction_limit_exhausted`, costs nothing. When the allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. See [When a credit comes back](/guides/plans#when-a-credit-comes-back).
+A request refused with a `400 validation.*` error, such as `validation.telegram_bad_request`, before any of its messages was sent gets its credit back. A send refused with `403 telegram.cannot_message` or `429 platform.telegram.rate_limit` keeps the credit spent, and so does `validation.telegram_bad_request` once a message of the request has been sent. Any other error that Telegram or SocialAPI.ai returns after sending has started keeps the credit spent. A request refused before sending, for example an invalid body, `403 auth.insufficient_scope`, `404 conversation.not_found`, `403 account.permission_missing`, `422 messaging.tag_not_supported`, or `429 validation.interaction_limit_exhausted`, costs nothing. When the allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. See [When a credit comes back](/guides/plans#when-a-credit-comes-back).
 
 ## Errors and debugging
 
@@ -237,15 +288,17 @@ Check these in order when a Telegram send fails:
 
 1. **`403 telegram.cannot_message`.** The person has not messaged the bot, or blocked it. Wait for the person to write to the bot.
 2. **`400 validation.telegram_bad_request`.** Telegram rejected the content: text or caption too long, a file over its size limit, or a URL Telegram could not fetch. Read `error.message` for Telegram's reason, fix the request, and send again.
-3. **`404 media.not_found`.** A `media_id` does not exist, is not yours, or has not finished uploading. Nothing was sent and no credit was used. Check it in your media library and send again.
-4. **`422 messaging.tag_not_supported`.** Remove `message_tag` from the request.
-5. **`429 platform.telegram.rate_limit`.** Wait for the seconds in `Retry-After`, then retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
-6. **`401 platform.telegram.auth`.** Telegram rejected the bot token, for example after `/revoke` in @BotFather. Connect the bot again with the new token: see [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
-7. **`503 platform.telegram.api_error`.** Telegram did not answer, or answered with an error SocialAPI.ai does not map. Retry with backoff. If it persists, check that the conversation still exists in Telegram.
-8. **`403 account.permission_missing`.** The account lacks the `messages.write` [permission](/guides/permissions).
-9. **`403 auth.insufficient_scope`.** The API key is a [scoped key](/guides/scoped-keys) without `dms:send`.
-10. **`404 conversation.not_found`.** The conversation does not exist, is not yours, or belongs to another connected account than `account_id`.
-11. **`429 validation.interaction_limit_exhausted`.** Your interaction credits for the billing period are used up: see [Plans and usage](/guides/plans#when-you-reach-an-allowance).
+3. **`422 platform.telegram.attachment_failed`.** SocialAPI.ai could not download a `file` or `audio` attachment, or it is over 20 MB. Check that the URL is public and the file is within the limit, then send again.
+4. **`400 validation.*`.** The request is wrong, for example `validation.id_invalid` on a message ID or `validation.voice_unsupported` on a voice note. The codes are in the sections above.
+5. **`404 media.not_found`.** A `media_id` does not exist, is not yours, or has not finished uploading. Nothing was sent and no credit was used. Check it in your media library and send again.
+6. **`422 messaging.tag_not_supported`.** Remove `message_tag` from the request.
+7. **`429 platform.telegram.rate_limit`.** Wait for the seconds in `Retry-After`, then retry. Without the header, wait at least 60 seconds, then retry with exponential backoff.
+8. **`401 platform.telegram.auth`.** Telegram rejected the bot token, for example after `/revoke` in @BotFather. Connect the bot again with the new token: see [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
+9. **`503 platform.telegram.api_error`.** Telegram did not answer, or answered with an error SocialAPI.ai does not map. Retry with backoff. If it persists, check that the conversation still exists in Telegram.
+10. **`403 account.permission_missing`.** The account lacks the `messages.write` [permission](/guides/permissions).
+11. **`403 auth.insufficient_scope`.** The API key is a [scoped key](/guides/scoped-keys) without `dms:send`.
+12. **`404 conversation.not_found`.** The conversation does not exist, is not yours, or belongs to another connected account than `account_id`.
+13. **`429 validation.interaction_limit_exhausted`.** Your interaction credits for the billing period are used up: see [Plans and usage](/guides/plans#when-you-reach-an-allowance).
 
 Every code is in [Errors](/guides/errors).
 
@@ -254,7 +307,7 @@ Every code is in [Errors](/guides/errors).
 | Scope | Operations |
 |---|---|
 | `dms:read` | List and get conversations, list messages, start or read an inbox sync |
-| `dms:send` | Send a message |
+| `dms:send` | Send or unsend a message, add or remove a reaction, show a typing indicator |
 
 Scoped API keys are described in [Scoped API keys](/guides/scoped-keys).
 
@@ -269,11 +322,13 @@ A Telegram account emits one DM event, [`dm.received`](/guides/webhook-events#dm
 | `social_api_list_conversations` | List the bot's conversations, most recent activity first |
 | `social_api_get_conversation` | Get one conversation |
 | `social_api_list_messages` | List the messages of a conversation, newest first |
-| `social_api_send_dm` | Send a text message of up to 1,000 bytes. The tool sends no attachments. SocialAPI.ai drops `quick_replies` and `buttons` on Telegram. A call with `quick_replies` or `buttons` and no `text` fails with `validation.telegram_bad_request` |
+| `social_api_send_dm` | Send a text message of up to 1,000 bytes. `text_format` formats the text. The tool sends no attachments. SocialAPI.ai drops `quick_replies` and `buttons` on Telegram. A call with `quick_replies` or `buttons` and no `text` fails with `validation.telegram_bad_request` |
+| `social_api_unsend_message` | Unsend a message the bot sent, within 48 hours |
+| `social_api_send_sender_action` | Show a typing indicator with `typing_on` |
 | `social_api_update_conversation` | Archive a conversation, or set it back to `active` |
 | `social_api_mark_conversation_read` | Mark a conversation as read in SocialAPI.ai |
 
-`social_api_send_sender_action` returns `501 resource.not_supported` on Telegram. To send a file, use the REST endpoint. See [MCP tools](/integrations/tools#direct-messages).
+No tool sends a file or a reaction: use the REST endpoints. See [MCP tools](/integrations/tools#direct-messages).
 
 ## Related
 
