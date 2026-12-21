@@ -6,14 +6,14 @@ description: Publish, schedule, edit, and delete YouTube videos with title, desc
 
 ## 1. Overview
 
-A YouTube post uploads 1 video to 1 connected YouTube channel and sets its metadata: title, description, visibility, tags, and category. YouTube is the only platform where you can edit a published post's metadata through SocialAPI, and it has 2 ways to schedule. For everything outside publishing, see the [YouTube API](/platforms/youtube) page.
+A YouTube post uploads 1 video to 1 connected YouTube channel and sets its metadata: title, description, visibility, tags, and category. YouTube is the only platform where you can edit a published post's metadata through SocialAPI.ai, and it has 2 ways to schedule. For everything outside publishing, see the [YouTube API](/platforms/youtube) page.
 
 | Feature | Supported | Notes |
 |---|---|---|
 | Create post | Yes | 1 video per post. A title is required |
 | Update post | Yes | Before publishing: `PATCH /v1/posts/{post_id}`. After publishing: `PATCH /v1/platforms/youtube/accounts/{account_id}/videos/{video_id}` |
 | Delete post | Yes | Removes the video from YouTube |
-| Schedule | Yes | `scheduled_at` makes SocialAPI upload the video at that time. `platform_data.youtube.publish_at` uploads it now as private and makes YouTube publish it at that time |
+| Schedule | Yes | `scheduled_at` makes SocialAPI.ai upload the video at that time. `platform_data.youtube.publish_at` uploads it now as private and makes YouTube publish it at that time |
 | First comment | Yes | `first_comment` is posted after the upload. A failure does not fail the post |
 | Add to playlist | Yes | `platform_data.youtube.playlist_id`. A failure does not fail the post |
 | Posting caps | Yes | 25 posts per hour and 50 per 24 hours for each account: see [Posting velocity caps](/guides/rate-limits#posting-velocity-caps) |
@@ -27,9 +27,9 @@ A YouTube post uploads 1 video to 1 connected YouTube channel and sets its metad
 | Video | 1 video in `media`, as a `media_id` or `url` source | MP4 (`video/mp4`), MOV (`video/quicktime`), AVI (`video/x-msvideo`), or WebM (`video/webm`), up to 256 GB |
 
 - **One video.** A post takes exactly 1 video. Images are not accepted: an image fails pre-publish validation with `400 publishing.validation_failed`, and so does a second media item. Images appear only as thumbnails when you retrieve posts.
-- **Title.** A title is required and holds up to 100 characters. SocialAPI does not check the length: YouTube refuses a longer title and the target fails with `platform.youtube.api_error`.
+- **Title.** A title is required and holds up to 100 characters. SocialAPI.ai does not check the length: YouTube refuses a longer title and the target fails with `platform.youtube.api_error`.
 - **Description.** `text` becomes the description and holds up to 5,000 bytes. A longer `text` fails pre-publish validation with `400 publishing.validation_failed`.
-- **Media sources.** Use a `media_id` (a file in your [media library](/guides/media)) or a public `http(s)` `url` that SocialAPI fetches when it uploads. There is no `video_url` field. A `media_id` must be `ready`: a file you uploaded with the presigned flow stays `pending` until you call `POST /v1/media/{media_id}/verify`. A `platform_attachment_id` item returns `422 publishing.media.unsupported_source`.
+- **Media sources.** Use a `media_id` (a file in your [media library](/guides/media)) or a public `http(s)` `url` that SocialAPI.ai fetches when it uploads. There is no `video_url` field. A `media_id` must be `ready`: a file you uploaded with the presigned flow stays `pending` until you call `POST /v1/media/{media_id}/verify`. A `platform_attachment_id` item returns `422 publishing.media.unsupported_source`.
 - **Unreachable files.** A `url` that does not answer fails the target with `validation.video_url`. A file whose size cannot be read fails it with `validation.video_size`.
 
 ---
@@ -38,10 +38,10 @@ A YouTube post uploads 1 video to 1 connected YouTube channel and sets its metad
 
 Send `POST /v1/posts` with a YouTube account in `targets`.
 
-- `title` is the video title. It is required. `platform_data.youtube.title` is accepted when `title` is empty, and `title` wins when both are set. SocialAPI does not derive a title from the file name or the URL.
+- `title` is the video title. It is required. `platform_data.youtube.title` is accepted when `title` is empty, and `title` wins when both are set. SocialAPI.ai does not derive a title from the file name or the URL.
 - `text` is the video description. It is required.
 - `visibility` is `public`, `unlisted`, or `private`. It defaults to `public`, so a published video is watchable at once. When `platform_data.youtube.publish_at` is set and `visibility` is empty, it defaults to `private`.
-- Without `publish_now` or `scheduled_at`, SocialAPI saves the post as a draft.
+- Without `publish_now` or `scheduled_at`, SocialAPI.ai saves the post as a draft.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/posts \
@@ -95,7 +95,7 @@ Response (HTTP 201):
 }
 ```
 
-SocialAPI uploads in the background. The target moves from `pending` to `publishing`, then to `published` or `failed`. Poll `GET /v1/posts/{post_id}` or subscribe to the `post.published`, `post.partial`, and `post.failed` [webhook events](/guides/webhook-events). Publishing or scheduling costs 1 post credit; a draft is free (see [Plans and credits](/guides/plans)).
+SocialAPI.ai uploads in the background. The target moves from `pending` to `publishing`, then to `published` or `failed`. Poll `GET /v1/posts/{post_id}` or subscribe to the `post.published`, `post.partial`, and `post.failed` [webhook events](/guides/webhook-events). Publishing or scheduling costs 1 post credit; a draft is free (see [Plans and credits](/guides/plans)).
 
 ### Where to put platform data
 
@@ -141,7 +141,7 @@ This target publishes with `category_id` `22` from the post level and `notify_su
 | `playlist_id` | string | none | A playlist to add the video to after the upload |
 | `cover_url` | string | none | Public `http` or `https` URL of a JPG or PNG image, 50 MB or smaller, set as the video's custom thumbnail. See Custom thumbnail below |
 
-SocialAPI forwards any additional keys in `platform_data.youtube` only when the table above lists them. YouTube has no other publish options that SocialAPI passes through: an unlisted key is not sent.
+SocialAPI.ai forwards any additional keys in `platform_data.youtube` only when the table above lists them. YouTube has no other publish options that SocialAPI.ai passes through: an unlisted key is not sent.
 
 ### Schedule a post
 
@@ -149,12 +149,12 @@ YouTube has 2 ways to schedule, and they do different things:
 
 | | `scheduled_at` | `platform_data.youtube.publish_at` |
 |---|---|---|
-| Who waits | SocialAPI | YouTube |
+| Who waits | SocialAPI.ai | YouTube |
 | When the video reaches YouTube | At `scheduled_at` | At once, as a private video |
 | When viewers can watch it | At `scheduled_at`, with the `visibility` you set (public by default) | At `publish_at` |
 | Visibility | Any | `private` |
 
-Use `scheduled_at` to have SocialAPI do the waiting. See [Scheduling](/guides/scheduling).
+Use `scheduled_at` to have SocialAPI.ai do the waiting. See [Scheduling](/guides/scheduling).
 
 #### Native scheduling
 
@@ -178,7 +178,7 @@ With `publish_at`, YouTube holds the uploaded video as private and makes it publ
 
 ### First comment
 
-Set `first_comment` to the text of a top-level comment that SocialAPI posts on the video right after the upload. A failure to post it does not change the post: the target stays `published` and carries no error.
+Set `first_comment` to the text of a top-level comment that SocialAPI.ai posts on the video right after the upload. A failure to post it does not change the post: the target stays `published` and carries no error.
 
 ### Add to playlist
 
@@ -186,7 +186,7 @@ Set `platform_data.youtube.playlist_id` to add the video to one of your playlist
 
 ### Custom thumbnail
 
-Set `platform_data.youtube.cover_url` to the public URL of a JPG or PNG image, 50 MB or smaller. SocialAPI sets it as the video's thumbnail right after the upload:
+Set `platform_data.youtube.cover_url` to the public URL of a JPG or PNG image, 50 MB or smaller. SocialAPI.ai sets it as the video's thumbnail right after the upload:
 
 ```json
 {
@@ -273,7 +273,7 @@ Response (HTTP 200):
 
 ## 5. Delete post
 
-`DELETE /v1/posts/{post_id}` removes the video from YouTube for every published YouTube target, and removes a draft, scheduled, or failed post from SocialAPI:
+`DELETE /v1/posts/{post_id}` removes the video from YouTube for every published YouTube target, and removes a draft, scheduled, or failed post from SocialAPI.ai:
 
 ```bash
 curl -X DELETE https://api.social-api.ai/v1/posts/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
@@ -292,7 +292,7 @@ Response (HTTP 200):
 }
 ```
 
-If YouTube refuses the delete, or the video no longer exists on YouTube, the target's `outcome` is `failed` with the reason in `message`, and SocialAPI keeps the post (`"deleted": false`).
+If YouTube refuses the delete, or the video no longer exists on YouTube, the target's `outcome` is `failed` with the reason in `message`, and SocialAPI.ai keeps the post (`"deleted": false`).
 
 To remove the video from 1 channel of a multi-target post and keep the post, send `POST /v1/posts/{post_id}/unpublish` with that target's `account_id`:
 
@@ -307,7 +307,7 @@ curl -X POST https://api.social-api.ai/v1/posts/7c9e6679-7425-40de-944b-e07fc1f9
 
 ## 6. Retrieve posts
 
-`GET /v1/posts` lists posts, filtered by platform or account. It also returns videos uploaded outside SocialAPI:
+`GET /v1/posts` lists posts, filtered by platform or account. It also returns videos uploaded outside SocialAPI.ai:
 
 ```bash
 curl "https://api.social-api.ai/v1/posts?platform=youtube&account_ids=acc_01HZ9X3Q4R5M6N7P8V2K0W1J&limit=20" \
@@ -356,7 +356,7 @@ Response (HTTP 200):
 - `platform_post_id` is the YouTube video ID.
 - `metrics.likes` and `metrics.comments` come from YouTube. `shares` and `saves` are always `0`: YouTube does not report them.
 - The view count is `metrics.extra.view_count` in this list. `GET /v1/posts/{post_id}/metrics` reads the metrics from YouTube at request time and returns the view count as `metrics.views` and `metrics.extra.views`.
-- `metrics_synced_at` is on the target, not inside `metrics`. It is when SocialAPI last refreshed the metrics.
+- `metrics_synced_at` is on the target, not inside `metrics`. It is when SocialAPI.ai last refreshed the metrics.
 - Channel-level counts are on the [YouTube API](/platforms/youtube#read-videos-and-channel-stats) page.
 
 ---
@@ -377,7 +377,7 @@ If the `first_comment`, the playlist add, or the `cover_url` thumbnail fails aft
 
 ### Posting caps
 
-SocialAPI refuses a publish that would pass 25 posts in an hour or 50 posts in 24 hours for one account, with `429 publishing.velocity_limit`. YouTube uploads also have a daily allowance per SocialAPI account, counted across all your YouTube channels: past it, an upload returns the same `429 publishing.velocity_limit`. A scheduled post is held and published when the window clears. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
+SocialAPI.ai refuses a publish that would pass 25 posts in an hour or 50 posts in 24 hours for one account, with `429 publishing.velocity_limit`. YouTube uploads also have a daily allowance per SocialAPI.ai account, counted across all your YouTube channels: past it, an upload returns the same `429 publishing.velocity_limit`. A scheduled post is held and published when the window clears. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
 
 ### Errors on a failed target
 
@@ -508,7 +508,7 @@ The video is on YouTube as private and becomes public at `2026-10-20T10:00:00Z`.
 
 ## 9. Required OAuth scopes
 
-Publishing uses the scope SocialAPI's Google app requests when a channel connects. You register no Google app and configure nothing.
+Publishing uses the scope SocialAPI.ai's Google app requests when a channel connects. You register no Google app and configure nothing.
 
 | Scope | Used for |
 |---|---|

@@ -5,7 +5,7 @@ description: Connect TikTok accounts to publish videos and photo carousels, read
 icon: "tiktok"
 ---
 
-The TikTok API in SocialAPI connects a TikTok account through TikTok's authorization screen, using TikTok API for Business. It publishes videos and photo carousels, lists the account's posts with their counts, reads, replies to, and moderates [comments](/platforms/tiktok/comments), lists mentions, sends `comment.received` events, and returns profile counts. A [creator connection](#creator-connection) uses TikTok's Content Posting API instead, cannot read or answer comments, and has no mentions. SocialAPI's own TikTok app connects the account, so you register nothing: see [Platform apps](/guides/platform-credentials).
+The TikTok API in SocialAPI.ai connects a TikTok account through TikTok's authorization screen, using TikTok API for Business. It publishes videos and photo carousels, lists the account's posts with their counts, reads, replies to, and moderates [comments](/platforms/tiktok/comments), lists mentions, sends `comment.received` events, and returns profile counts. A [creator connection](#creator-connection) uses TikTok's Content Posting API instead, cannot read or answer comments, and has no mentions. SocialAPI.ai's own TikTok app connects the account, so you register nothing: see [Platform apps](/guides/platform-credentials).
 
 ## At a glance
 
@@ -78,7 +78,7 @@ Response (HTTP 202):
 
 TikTok-specific rules:
 
-- **Consent screen.** The person always sees TikTok's consent screen, including when they authorized SocialAPI's app before.
+- **Consent screen.** The person always sees TikTok's consent screen, including when they authorized SocialAPI.ai's app before.
 - **Account ID.** The connected account has an `acc_` ID. Its `name` is the TikTok display name, `username` is the TikTok handle, and `bio` is the profile bio. Profile counts are not on the account: read them with [Account summary](#account-summary).
 - **Account type.** Listing mentions needs a TikTok Business Account: see [Mentions](#mentions).
 - **Connection type.** `metadata.connection_type` is `"business"` (the default) or `"creator"`: see [Creator connection](#creator-connection). Without `connection_type` the connect uses `"business"`. Any other value, including an empty string or a non-string, returns `400 validation.connection_type_invalid`.
@@ -87,13 +87,13 @@ TikTok-specific rules:
 
 ### When TikTok authorization ends
 
-This section covers the default connection. A [creator connection](#creator-connection) is removed when the person removes SocialAPI's app.
+This section covers the default connection. A [creator connection](#creator-connection) is removed when the person removes SocialAPI.ai's app.
 
-The authorization ends when the person removes SocialAPI's app in TikTok's settings, or when TikTok refuses to renew it. TikTok gives apps no notice of a removal. After one, calls for the account fail as follows:
+The authorization ends when the person removes SocialAPI.ai's app in TikTok's settings, or when TikTok refuses to renew it. TikTok gives apps no notice of a removal. After one, calls for the account fail as follows:
 
 - **First call.** It returns `401 platform.tiktok.auth`.
 - **Later calls.** They return `403 account.reconnection_required` until you reconnect the account.
-- **`account.disconnected` event.** When SocialAPI detects the ended authorization before your next call does, it sends `account.disconnected` with `reconnect_required: true` and `reason: "posts_sync_auth_failed"`. A removal in TikTok's settings does not delete the account from SocialAPI.
+- **`account.disconnected` event.** When SocialAPI.ai detects the ended authorization before your next call does, it sends `account.disconnected` with `reconnect_required: true` and `reason: "posts_sync_auth_failed"`. A removal in TikTok's settings does not delete the account from SocialAPI.ai.
 
 Separately, `401 platform.tiktok.unauthorized` means TikTok refused one call as unauthorized without saying the authorization is invalid. The account stays usable. Reconnect it if the error repeats.
 
@@ -134,7 +134,7 @@ A creator connection asks on TikTok's consent screen for `user.info.basic` and `
 | `posts.write` | `video.publish`, `video.upload` |
 | `analytics.read` | `user.info.stats` |
 
-When the person removes SocialAPI's app in TikTok's settings, SocialAPI removes the creator connection's account and sends `account.disconnected`.
+When the person removes SocialAPI.ai's app in TikTok's settings, SocialAPI.ai removes the creator connection's account and sends `account.disconnected`.
 
 **Switching connection type.** Connecting the same TikTok username with the other `connection_type` moves the account to that connection type. It keeps its `acc_` ID, brand, and history while the account's authorization on the previous connection type still works. If that authorization no longer works, the connect creates a new account. A reconnect without `connection_type` uses `"business"`, so send `"creator"` on every reconnect of a creator connection.
 
@@ -201,7 +201,7 @@ Response (HTTP 200):
 }
 ```
 
-When the account's authorization lacks a scope for these fields, TikTok refuses the call and SocialAPI returns `403` with the TikTok code in `platform.tiktok.<code>` (`40001`, `40118`, or `40125`). Reconnect the account to grant the scope.
+When the account's authorization lacks a scope for these fields, TikTok refuses the call and SocialAPI.ai returns `403` with the TikTok code in `platform.tiktok.<code>` (`40001`, `40118`, or `40125`). Reconnect the account to grant the scope.
 
 ## Daily insights
 
@@ -274,15 +274,15 @@ The person can decline part of TikTok's consent screen. The account then works w
 }
 ```
 
-- **When it appears.** SocialAPI adds `analytics.read` once TikTok has declined a request for the insights. An account you just connected therefore shows `[]` at first, whatever the person accepted.
+- **When it appears.** SocialAPI.ai adds `analytics.read` once TikTok has declined a request for the insights. An account you just connected therefore shows `[]` at first, whatever the person accepted.
 - **How to add the rest.** [Reconnect the account](/guides/connect-accounts#reconnect-an-account) and have the person accept everything on TikTok's consent screen. `partial_permissions` goes back to `[]`.
 - **Accounts that always show `[]`.** A [creator connection](#creator-connection) has no insights to accept, and neither does an account connected before 2026-10-13.
 
 ## Sync videos
 
-`GET /v1/posts?platform=tiktok&account_ids={account_id}` lists the account's TikTok posts: public videos and photo posts, including posts published outside SocialAPI. Each target carries `permalink`, `media_type` (`VIDEO` or `PHOTO`), and `metrics`.
+`GET /v1/posts?platform=tiktok&account_ids={account_id}` lists the account's TikTok posts: public videos and photo posts, including posts published outside SocialAPI.ai. Each target carries `permalink`, `media_type` (`VIDEO` or `PHOTO`), and `metrics`.
 
-SocialAPI refreshes the account's posts on its own. The account needs the `posts.read` [permission](/guides/permissions). Without it, both sync endpoints return `403 account.permission_missing` and SocialAPI refreshes nothing on its own. `POST /v1/platforms/tiktok/accounts/{account_id}/sync` refreshes them at once from the 20 most recent posts on TikTok. It needs the `accounts:manage` scope and has no cooldown. `POST /v1/accounts/{account_id}/sync` reads the same 20 posts and allows 1 sync per account every 15 minutes: see [Analytics](/guides/analytics#refresh-an-accounts-posts).
+SocialAPI.ai refreshes the account's posts on its own. The account needs the `posts.read` [permission](/guides/permissions). Without it, both sync endpoints return `403 account.permission_missing` and SocialAPI.ai refreshes nothing on its own. `POST /v1/platforms/tiktok/accounts/{account_id}/sync` refreshes them at once from the 20 most recent posts on TikTok. It needs the `accounts:manage` scope and has no cooldown. `POST /v1/accounts/{account_id}/sync` reads the same 20 posts and allows 1 sync per account every 15 minutes: see [Analytics](/guides/analytics#refresh-an-accounts-posts).
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/platforms/tiktok/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/sync \
@@ -308,17 +308,17 @@ TikTok updates likes, comments, shares, and views with a delay of 24 to 48 hours
 
 ## Comments
 
-SocialAPI lists, replies to, hides, likes, and deletes the comments on the account's own TikTok posts, and sends `comment.received` when another person comments. IDs, hidden comments, page sizes, the rules for who can hide or delete what, and the comment errors are on [TikTok comments](/platforms/tiktok/comments).
+SocialAPI.ai lists, replies to, hides, likes, and deletes the comments on the account's own TikTok posts, and sends `comment.received` when another person comments. IDs, hidden comments, page sizes, the rules for who can hide or delete what, and the comment errors are on [TikTok comments](/platforms/tiktok/comments).
 
 ## Mentions
 
-`GET /v1/accounts/{account_id}/mentions` lists the public posts that mention the account in the caption and the comments that mention it. TikTok serves mentions for TikTok Business Accounts only. For another account, TikTok refuses the call and SocialAPI returns the TikTok code as `platform.tiktok.<code>`. The shared endpoints are in [Mentions](/guides/mentions).
+`GET /v1/accounts/{account_id}/mentions` lists the public posts that mention the account in the caption and the comments that mention it. TikTok serves mentions for TikTok Business Accounts only. For another account, TikTok refuses the call and SocialAPI.ai returns the TikTok code as `platform.tiktok.<code>`. The shared endpoints are in [Mentions](/guides/mentions).
 
 - **Delay.** TikTok makes a mention available 24 to 48 hours after it is made, and 24 hours after the account is connected. TikTok asks apps to read each mention list at most once per account per day, after 07:00 UTC.
 - **Page size.** A page holds up to 20 mentions, split between caption mentions and comment mentions. Newest first within a page. Follow `next_cursor` for the rest.
 - **Item fields.** `author.username` is the handle of the person, `content.text` is the caption or comment text, `platform_post_id` is the TikTok video ID, and `permalink` is the video link. `metadata` is `null`. A comment mention's `id` carries both the video and the comment.
 - **Reply.** `POST /v1/accounts/{account_id}/mentions/reply` works for a mention made in a comment. Send the mention's `sapi_mnt_` ID as `media_id`, or send the video ID as `media_id` with the comment's `platform_id` as `comment_id`. For a mention in a caption, TikTok has no reply: the call returns `400 validation.mention_reply_unsupported`. A reply costs 1 interaction credit.
-- **Events.** TikTok sends SocialAPI no mention notifications. Each call that returns at least one mention sends a `mention.received` event: see [Mentions you list](/guides/webhook-events#mentions-you-list).
+- **Events.** TikTok sends SocialAPI.ai no mention notifications. Each call that returns at least one mention sends a `mention.received` event: see [Mentions you list](/guides/webhook-events#mentions-you-list).
 
 ## Webhook events
 
@@ -327,7 +327,7 @@ SocialAPI lists, replies to, hides, likes, and deletes the comments on the accou
 | `comment.received` | Another person comments on, or replies under, a TikTok post of the account. The TikTok fields are in [TikTok comments](/platforms/tiktok/comments#comment-events) |
 | `post.published`, `post.partial`, `post.failed` | A post to this account finished: see [Delivery](/guides/delivery). A TikTok post can finish after the request that created it returned |
 | `account.connected` | You connected a TikTok account |
-| `account.disconnected` | SocialAPI flagged the account for reconnection: see [When TikTok authorization ends](#when-tiktok-authorization-ends). On a [creator connection](#creator-connection), the person removed SocialAPI's app and SocialAPI removed the account |
+| `account.disconnected` | SocialAPI.ai flagged the account for reconnection: see [When TikTok authorization ends](#when-tiktok-authorization-ends). On a [creator connection](#creator-connection), the person removed SocialAPI.ai's app and SocialAPI.ai removed the account |
 | `account.updated` | The account lost [permissions](/guides/permissions) you did not remove yourself (`change` is `permissions_reduced`) |
 
 TikTok has no DM or review events. Listing mentions sends `mention.received`: see [Mentions you list](/guides/webhook-events#mentions-you-list). Every event is described in [Webhook events](/guides/webhook-events).
@@ -340,15 +340,15 @@ TikTok has no DM or review events. Listing mentions sends `mention.received`: se
 | Photo title (the post `text`) | 90 UTF-16 characters |
 | Video file | MP4, MOV, or WebM, 3 seconds to the account's `max_video_duration_sec`, up to 1 GB |
 | Photo post | 1 to 35 images, JPEG or WebP, up to 20 MB each |
-| Posts, SocialAPI's cap | 15 per 24 hours and 25 per hour for each account: see [Posting velocity caps](/guides/rate-limits#posting-velocity-caps) |
-| Posts, TikTok's own limit | 6 per minute and 15 per day for each account, for the video call and for the photo call. SocialAPI does not enforce the 6 per minute: TikTok refuses a 7th post within a minute |
+| Posts, SocialAPI.ai's cap | 15 per 24 hours and 25 per hour for each account: see [Posting velocity caps](/guides/rate-limits#posting-velocity-caps) |
+| Posts, TikTok's own limit | 6 per minute and 15 per day for each account, for the video call and for the photo call. SocialAPI.ai does not enforce the 6 per minute: TikTok refuses a 7th post within a minute |
 | Posts per sync | 20 |
 | Mentions per page | 20 |
-| TikTok's request limit | TikTok's own request limit: 40 requests per minute for each account and each TikTok call, plus a limit on all calls made through SocialAPI's app, so this error can arrive below 40 per minute. `429 platform.tiktok.rate_limit`. Wait 5 minutes, then retry. If the error repeats after that, TikTok's daily limit is reached: retry after 00:00 UTC. Credit rules: see [when a credit comes back](/guides/plans#when-a-credit-comes-back) |
+| TikTok's request limit | TikTok's own request limit: 40 requests per minute for each account and each TikTok call, plus a limit on all calls made through SocialAPI.ai's app, so this error can arrive below 40 per minute. `429 platform.tiktok.rate_limit`. Wait 5 minutes, then retry. If the error repeats after that, TikTok's daily limit is reached: retry after 00:00 UTC. Credit rules: see [when a credit comes back](/guides/plans#when-a-credit-comes-back) |
 
 ## Scopes
 
-SocialAPI's TikTok app asks the person for these scopes on TikTok's consent screen. You apply for no app review. On the default connection, the consent screen is the same whichever [permissions](/guides/permissions) you select, and the account is limited to your selection. A creator connection asks for other scopes: see [Creator connection](#creator-connection).
+SocialAPI.ai's TikTok app asks the person for these scopes on TikTok's consent screen. You apply for no app review. On the default connection, the consent screen is the same whichever [permissions](/guides/permissions) you select, and the account is limited to your selection. A creator connection asks for other scopes: see [Creator connection](#creator-connection).
 
 | Scope | Used for |
 |---|---|
