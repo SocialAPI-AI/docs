@@ -4,7 +4,7 @@ sidebarTitle: "Messages"
 description: "Receive and reply to WhatsApp messages, send media, buttons, lists, and approved templates, and track delivery and read receipts through one API."
 ---
 
-SocialAPI receives the messages people send to your connected WhatsApp Business number and lets you answer them with text, media, reply buttons, lists, and link buttons. WhatsApp allows a free-form message only within 24 hours of the person's last message. Outside that window, and to message someone first, you send an approved message template. Each send costs 1 interaction credit, and template sends need a paid plan. For the endpoints every platform shares, see [Direct messages](/guides/direct-messages).
+SocialAPI.ai receives the messages people send to your connected WhatsApp Business number and lets you answer them with text, media, voice notes, reactions, reply buttons, lists, and link buttons. WhatsApp allows a free-form message only within 24 hours of the person's last message. Outside that window, and to message someone first, you send an approved message template. Each send costs 1 interaction credit, and template sends need a paid plan. For the endpoints every platform shares, see [Direct messages](/guides/direct-messages).
 
 ## Endpoints
 
@@ -13,13 +13,15 @@ SocialAPI receives the messages people send to your connected WhatsApp Business 
 | `GET` | `/v1/inbox/conversations?account_id={account_id}` | List the WhatsApp conversations of a connected account |
 | `GET` | `/v1/inbox/conversations/{conversation_id}` | Get one conversation |
 | `PATCH` | `/v1/inbox/conversations/{conversation_id}` | Archive a conversation, or set it back to `active` |
-| `POST` | `/v1/inbox/conversations/{conversation_id}/read` | Set the conversation's `unread_count` to 0 in SocialAPI |
+| `POST` | `/v1/inbox/conversations/{conversation_id}/read` | Set the conversation's `unread_count` to 0 in SocialAPI.ai |
 | `GET` | `/v1/inbox/conversations/{conversation_id}/messages` | List the messages of a conversation |
 | `POST` | `/v1/inbox/conversations/{conversation_id}/messages` | Send text, media, or an interactive message inside the 24-hour window |
+| `POST` | `/v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` | React to a message |
+| `DELETE` | `/v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` | Remove your reaction |
 | `POST` | `/v1/inbox/conversations/{conversation_id}/sender-action` | Show a typing indicator, or mark the person's messages read |
 | `POST` | `/v1/platforms/whatsapp/accounts/{account_id}/send-template` | Send an approved template, at any time |
 
-The [template management endpoints](#create-and-manage-templates) create, list, edit, and delete templates. The reaction endpoints return `501 resource.not_supported` on WhatsApp.
+The [template management endpoints](#create-and-manage-templates) create, list, edit, and delete templates. `{message_id}` is the message's `platform_id`.
 
 ## Your first reply
 
@@ -49,7 +51,28 @@ Response (HTTP 200):
       "status": "active",
       "unread_count": 1,
       "created_at": "2026-11-10T09:12:00Z",
-      "updated_at": "2026-11-10T09:12:00Z"
+      "updated_at": "2026-11-10T09:12:00Z",
+      "last_message_attachment": null,
+      "capabilities": {
+        "attachments": [
+          { "type": "image", "mime_types": ["image/jpeg", "image/png"], "max_bytes": 5242880 },
+          { "type": "video", "mime_types": ["video/mp4", "video/3gpp"], "max_bytes": 16777216 },
+          { "type": "audio", "mime_types": ["audio/aac", "audio/amr", "audio/mpeg", "audio/mp4", "audio/ogg"], "max_bytes": 16777216 },
+          { "type": "file", "mime_types": ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain"], "max_bytes": 104857600 }
+        ],
+        "max_attachments": 10,
+        "voice": true,
+        "max_text_length": 4096,
+        "text_formats": ["plain", "markers"],
+        "reply_to": true,
+        "reactions": true,
+        "reaction_emojis": null,
+        "unsend": false,
+        "unsend_window_seconds": null,
+        "typing": true,
+        "typing_marks_seen": true,
+        "mark_seen": true
+      }
     }
   ],
   "pagination": { "has_more": false, "next_cursor": "" },
@@ -93,7 +116,7 @@ A send WhatsApp refuses with `whatsapp.window_closed` still costs its interactio
 
 ## Conversations and contacts
 
-A conversation is one person writing to one connected WhatsApp number. SocialAPI creates it when the person first messages the number, or when you send them a template.
+A conversation is one person writing to one connected WhatsApp number. SocialAPI.ai creates it when the person first messages the number, or when you send them a template.
 
 | Field | On WhatsApp |
 |---|---|
@@ -114,7 +137,8 @@ A person who uses a WhatsApp username can hide their phone number. WhatsApp then
 
 - `text` holds up to 4,096 characters, WhatsApp's limit. WhatsApp rejects longer text with `400 platform.whatsapp.invalid_parameter`.
 - WhatsApp shows no link preview for a URL in `text`.
-- `reply_to_message_id` is ignored: the message is not shown as a reply.
+- `text_format: "markers"` sends `*bold*`, `_italic_`, `~strike~`, and monospace text between triple backticks. WhatsApp reads these markers itself, so it formats them with the default `plain` too. See [Format the text](/guides/direct-messages#format-the-text).
+- `reply_to_message_id` quotes the message with this `platform_id`. It applies to the first message the request sends: text, media, or interactive.
 - `message_tag` returns `422 messaging.tag_not_supported`. Send without it.
 
 The text, with any buttons or list, is 1 message. Each attachment follows as its own message, in order. The request costs 1 interaction credit however many messages it sends. If a send fails part way, the earlier messages stay sent, the credit stays spent, and the error carries `error.meta.sent_count` and `error.meta.failed_index`.
@@ -149,17 +173,17 @@ Response (HTTP 200):
 }
 ```
 
-Each attachment arrives as its own WhatsApp message, in the type below. When you omit `type`, SocialAPI reads it from the file extension, and an extension that is not a known image, video, or audio extension sends a document. Set `type` when the extension does not match the content.
+Each attachment arrives as its own WhatsApp message, in the type below. When you omit `type`, SocialAPI.ai reads it from the file extension, and an extension that is not a known image, video, or audio extension sends a document. Set `type` when the extension does not match the content.
 
 | `type` | Sent as | Formats | Maximum size | `caption` |
 |---|---|---|---|---|
-| `image` | Image | JPEG, PNG | 5 MB | Yes |
+| `image` | Image | JPEG, PNG. No WebP, no GIF | 5 MB | Yes |
 | `video` | Video | MP4, 3GPP | 16 MB | Yes |
 | `audio` | Audio | AAC, AMR, MP3, M4A, OGG | 16 MB | No: returns `400 validation.caption_unsupported` |
 | `file`, or any other value | Document | PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT | 100 MB | Yes |
 
 - **Captions.** `caption` shows the text inside the media message instead of as a separate message.
-- **Voice notes.** `voice: true` sends audio as a voice note. WhatsApp accepts only Ogg files encoded with the OPUS codec as voice notes. `voice` on an attachment that is not audio returns `400 validation.voice_unsupported`.
+- **Voice notes.** `voice: true` sends audio as a voice note. SocialAPI.ai converts a recording sent by `media_id`, of up to 5 minutes and 25 MB, to the format WhatsApp takes. A longer, larger, or unreadable recording returns `400 validation.voice_note_invalid`. A file sent by `url` goes out as it is, so it must be Ogg with the OPUS codec. WhatsApp shows a play icon on a voice note of 512 KB or less, and a download icon on a larger one. See [Voice notes](/guides/direct-messages#voice-notes). `voice: true` with a `type` other than `audio` returns `400 validation.voice_unsupported`.
 - **Image formats.** An image URL whose path ends in an image extension other than `.jpg`, `.jpeg`, or `.png` (for example `.webp` or `.gif`) returns `400 validation.image_format_unsupported`. To deliver that file unchanged, send it with `type: "file"`.
 - **Document names.** For a `url` attachment, the document's file name in the chat is the last segment of the URL path.
 - **Reachability.** WhatsApp downloads a `url` attachment itself, without credentials, so the URL must be public. A URL WhatsApp cannot download, or a file over its size limit, returns `400 whatsapp.media_download_failed`. A file WhatsApp refuses returns `400 whatsapp.media_upload_failed`.
@@ -323,9 +347,9 @@ Response (HTTP 200):
 | `components[].parameters` | The values, in the order of the template's placeholders (`{{1}}`, `{{2}}`, ...). Each is `{ "type": "text", "text": "..." }`, or a [media header](#send-a-template-with-a-media-header) |
 | `contacts[].wa_id` | The person's WhatsApp ID. Their conversation uses it as `participant_id` |
 | `messages[].id` | WhatsApp's message ID. It is the `platform_id` of the message in the conversation |
-| `message_id` | The SocialAPI message ID. It is the `id` on the `dm.status.*` events for this message. Absent when WhatsApp returns no message ID or no WhatsApp ID for the person |
+| `message_id` | The SocialAPI.ai message ID. It is the `id` on the `dm.status.*` events for this message. Absent when WhatsApp returns no message ID or no WhatsApp ID for the person |
 
-The `{account_id}` in the path is the connected account ID. The sent template appears in the person's conversation, and SocialAPI creates that conversation if the person has none. A template whose button holds a variable cannot be sent through this endpoint.
+The `{account_id}` in the path is the connected account ID. The sent template appears in the person's conversation, and SocialAPI.ai creates that conversation if the person has none. A template whose button holds a variable cannot be sent through this endpoint.
 
 A template send costs 1 interaction credit and needs a paid plan. On the Free plan, `send-template` returns `403 whatsapp.paid_plan_required` and sends nothing, and replies to people who messaged you still work. See [Plans](/guides/plans).
 
@@ -336,18 +360,20 @@ A name or language variant the account does not have returns `404 whatsapp.templ
 A template whose header is an image, video, or document needs the media with every send. Pass a `header` component with one parameter whose `type` is `image`, `video`, or `document`, and an object of the same name holding either `link` (a public HTTPS URL) or `media_id` (from `POST /v1/media/upload`):
 
 ```json
-"components": [
-  {
-    "type": "header",
-    "parameters": [
-      { "type": "image", "image": { "link": "https://example.com/promo.jpg" } }
-    ]
-  },
-  {
-    "type": "body",
-    "parameters": [{ "type": "text", "text": "Jordan" }]
-  }
-]
+{
+  "components": [
+    {
+      "type": "header",
+      "parameters": [
+        { "type": "image", "image": { "link": "https://example.com/promo.jpg" } }
+      ]
+    },
+    {
+      "type": "body",
+      "parameters": [{ "type": "text", "text": "Jordan" }]
+    }
+  ]
+}
 ```
 
 A document can also carry `filename`, the name the person sees. WhatsApp accepts JPEG or PNG images up to 5 MB, MP4 videos up to 16 MB, and documents up to 100 MB. A media parameter without its object, or with both or neither of `link` and `media_id`, returns `400 validation.field_required` or `400 validation.field_invalid`. A `media_id` that is not in your media library returns `400 validation.media_unresolved`.
@@ -405,22 +431,34 @@ Response (HTTP 201):
 
 Each message people send to your number appears in its conversation and arrives as a [`dm.received`](/guides/webhook-events#dm-received) event. On WhatsApp the event's `type` is `dm`.
 
-The table describes each message as `GET /v1/inbox/conversations/{conversation_id}/messages` returns it. On the `dm.received` event, the same values are in `content.text` and `content.media[].type`.
+The table describes each message as `GET /v1/inbox/conversations/{conversation_id}/messages` returns it. On the `dm.received` event, the same values are in `content.text` and `content.media[].type`, except that `content.text` is empty when the message has no text.
 
 | What the person sends | `text` | `attachment_type` |
 |---|---|---|
 | Text | The text | `null` |
-| Image, video, or document | The caption, or empty | `image`, `video`, or `document` |
-| Audio or voice note | Empty | `audio` |
-| Sticker | Empty | `sticker` |
+| Image, video, or document | The caption, or `[Attachment]` without one | `image`, `video`, or `document` |
+| Audio or voice note | `[Attachment]` | `audio`. A voice note has `voice: true` in `attachments`, except one imported from the chat history of the WhatsApp Business app |
+| Sticker | `[Attachment]` | `sticker` |
 | A tap on a button or list row | The tapped title | `null`, with the payload on the event's `metadata` ([Receive taps](#receive-taps)) |
-| Anything else, such as a location, a contact card, or a reaction | Empty | `null`. Read the event's `raw_payload` for its content |
+| Anything else, such as a location or a contact card | `null` | `null`. Read the event's `raw_payload` for its content |
 
-The `attachment_url` of a received file is a SocialAPI URL that you download with your API key, not a WhatsApp URL. See [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) for the endpoint and how long the file stays available.
+The message also lists the file in [`attachments`](/guides/direct-messages#attachments-of-a-message), where a document has `type` `file`. A message that quotes an earlier one carries `reply_to` with that message's `platform_id`.
+
+A reaction is not a message: it sends no `dm.received` event, and it shows in `reactions` on the message it is on. See [Reactions](#reactions).
+
+The `attachment_url` of a received file, and its `url` in `attachments`, is a SocialAPI.ai URL that you download with your API key, not a WhatsApp URL. See [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) for the endpoint and how long the file stays available.
+
+## Reactions
+
+`POST /v1/inbox/conversations/{conversation_id}/messages/{message_id}/reaction` puts your emoji on a message and replaces your earlier one. `DELETE` on the same path, with `account_id` as a query parameter, removes it. WhatsApp accepts any single emoji, and a reaction costs no credit. The request is in [React to a message](/guides/direct-messages#react-to-a-message).
+
+The person's reaction and yours appear in the message's [`reactions`](/guides/direct-messages#reactions-on-a-message), at most 1 from each side. A reaction the business makes in the WhatsApp Business app on its phone does not appear there. The person's reaction sends no webhook event: list the messages to read it. A reaction you add sends a `dm.status.sent` event, whose `id` matches no message you sent: ignore it.
+
+WhatsApp does not deliver your reaction to a message that is more than 30 days old or that was deleted. The call still returns `{ "success": true }`, and the reaction shows in `reactions`, but the person does not see it. A `dm.status.failed` event reports the failure, with `error_code` `131009` and an `id` that matches no message you sent.
 
 ## Delivery and read receipts
 
-WhatsApp reports what happens to each message you send, and SocialAPI turns each report into an event and updates the message's `status` in the conversation:
+WhatsApp reports what happens to each message you send, and SocialAPI.ai turns each report into an event and updates the message's `status` in the conversation:
 
 | Event | Meaning |
 |---|---|
@@ -430,16 +468,16 @@ WhatsApp reports what happens to each message you send, and SocialAPI turns each
 | `dm.status.read` | The person read the message |
 | `dm.status.failed` | WhatsApp could not deliver the message. `error_code`, `error_title`, and `error_message` hold WhatsApp's reason |
 
-The `id` on these events is the SocialAPI message ID that the send returned. The payloads are in [Webhook events](/guides/webhook-events#dm-status-sent-dm-status-delivered-dm-status-read-and-dm-status-failed).
+The `id` on these events is the SocialAPI.ai message ID that the send returned. On an event about a [reaction](#reactions) you added, it matches no message you sent. The payloads are in [Webhook events](/guides/webhook-events#dm-status-sent-dm-status-delivered-dm-status-read-and-dm-status-failed).
 
 To show the person that you read their messages, or that you are typing, call `POST /v1/inbox/conversations/{conversation_id}/sender-action` (see [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts)). On WhatsApp:
 
 - `mark_seen` marks the person's latest message, and every earlier one, as read: they see blue ticks.
 - `typing_on` shows a typing indicator and also marks the person's latest message as read. The indicator clears when you send a message or after 25 seconds.
-- `typing_off` returns `400 validation.action_unsupported`: WhatsApp has none.
+- `typing_off` is accepted and does nothing: WhatsApp clears the indicator itself.
 - `typing_on` and `mark_seen` need at least 1 message from the person in the conversation. Without one, the call returns `400 validation.no_inbound_message`.
 
-Sender actions cost no credit. `POST /v1/inbox/conversations/{conversation_id}/read` only resets `unread_count` in SocialAPI: the person sees nothing. WhatsApp does not report when the person is typing.
+Sender actions cost no credit. `POST /v1/inbox/conversations/{conversation_id}/read` only resets `unread_count` in SocialAPI.ai: the person sees nothing. WhatsApp does not report when the person is typing.
 
 ## What WhatsApp does not support
 
@@ -447,11 +485,11 @@ Sender actions cost no credit. `POST /v1/inbox/conversations/{conversation_id}/r
 |---|---|---|
 | A free-form message more than 24 hours after the person's last message | `400 whatsapp.window_closed` | [Send a template](#send-a-template) |
 | A message to a number with no conversation | No conversation `id` to send to | [Send a template](#send-a-template), which creates the conversation; free-form replies work once the person answers |
-| A reaction | `501 resource.not_supported` | Reply with a message |
+| Unsend a message | `400 validation.unsend_unsupported` | None |
+| An image URL whose path ends in `.webp` or `.gif` | `400 validation.image_format_unsupported` | JPEG or PNG, or `type: "file"` to send the file as a document |
 | `quick_replies` or `cards` | Next to `buttons` or `list_sections`: `400 validation.quick_replies_unsupported` or `400 validation.cards_unsupported`. On their own, they are dropped and only `text` is sent. Without `text`, the send fails | [Reply buttons](#reply-buttons) or a [list](#lists) |
 | A phone number button | `400 validation.button_type_unsupported` | A template with a `PHONE_NUMBER` button |
 | `message_tag` | `422 messaging.tag_not_supported` | Send without it |
-| `reply_to_message_id` | Ignored | Send without it |
 | `source_type: "platform_attachment_id"` | `400 validation.attachment_id_unsupported` | A `url` or `media_id` attachment |
 | Messages from before the number was connected | Not available | None: WhatsApp has no history API |
 
@@ -468,6 +506,7 @@ Sender actions cost no credit. `POST /v1/inbox/conversations/{conversation_id}/r
 | Image | 5 MB, JPEG or PNG |
 | Video and audio | 16 MB |
 | Document | 100 MB |
+| Voice note sent by `media_id` | 5 minutes and 25 MB |
 | Text through the MCP tool | 1,000 bytes |
 
 Each send and each template send costs 1 interaction credit. When the allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. [Plans and usage](/guides/plans#what-counts-as-a-post-or-interaction) lists what costs a credit.
@@ -480,7 +519,7 @@ Check these in order when a send fails:
 2. **`404 conversation.not_found`, `404 account.not_found`.** The conversation does not exist, is not yours, or belongs to another connected account than `account_id`, or the account is not one of your WhatsApp accounts.
 3. **`403 account.permission_missing`.** The connected account lacks the `messages.write` [permission](/guides/permissions).
 4. **`403 whatsapp.paid_plan_required`.** A template send on the Free plan.
-5. **`400 validation.*`.** The body is wrong. `error.meta.field` names the field. The codes are in the sections above.
+5. **`400 validation.*`.** The request is wrong. `error.meta.field` names the field when the error has one. The codes are in the sections above.
 6. **`400 whatsapp.window_closed`.** The 24-hour window is closed: [send a template](#send-a-template).
 7. **`404 whatsapp.template_not_found`, `400 whatsapp.template_paused`.** The template name, language, or status does not allow the send. A disabled template returns `503 platform.whatsapp.api_error` with `platform_code` `132016`.
 8. **`400 whatsapp.undeliverable`, `403 whatsapp.user_opted_out`.** The number is not on WhatsApp, or the person opted out of your messages.
@@ -488,8 +527,8 @@ Check these in order when a send fails:
 10. **`400 whatsapp.not_registered`.** The number is not registered for the WhatsApp Cloud API: call `POST /v1/platforms/whatsapp/phone-numbers/{account_id}/register` (see [Phone numbers](/platforms/whatsapp#phone-numbers-and-business-profile)).
 11. **`401 platform.whatsapp.auth`, `403 platform.whatsapp.permission_denied`, `403 account.reconnection_required`.** The connection is no longer authorized. [Reconnect the account](/guides/connect-accounts#reconnect-an-account).
 12. **`429 whatsapp.pair_rate_limit`, `429 whatsapp.frequency_cap`, `429 whatsapp.throughput_exceeded`, `429 platform.whatsapp.rate_limit`.** WhatsApp refused: too many messages to this person, or from this number. These responses carry no `Retry-After` header: retry with exponential backoff. `whatsapp.pair_rate_limit` and `whatsapp.frequency_cap` concern 1 person, and messages to other people still go out. `whatsapp.frequency_cap` means the person reached WhatsApp's daily limit of marketing messages: send that person the template on a later day. After `whatsapp.throughput_exceeded` or `platform.whatsapp.rate_limit`, further sends and other calls for the account can return `429 platform.whatsapp.throttled` with a `Retry-After` header: wait that long. See [Rate limits](/guides/rate-limits).
-13. **`429 messaging.velocity_limit`, `429 messaging.recipient_limit`, other `429 messaging.*`.** SocialAPI's sending limits, which apply to messages and to template sends. `messaging.velocity_limit` means the number sent too many messages in a short time. `messaging.recipient_limit` means too many different people were messaged in the current calendar day (UTC). Wait for the `Retry-After` header. Nothing was sent and no credit was used.
-14. **`503 platform.whatsapp.api_error`, `503 whatsapp.unknown`.** WhatsApp refused the request for another reason, or SocialAPI got no usable answer from WhatsApp. When WhatsApp refused it, `platform.whatsapp.api_error` carries Meta's numeric error code in `error.meta.platform_code`, and Meta's subcode in `error.meta.platform_subcode` when Meta sent one. Without `platform_code`, the message can still have been sent: see [Create requests are not idempotent](/guides/ids#create-requests-are-not-idempotent) before you send it again. `whatsapp.unknown` carries neither: retry it with exponential backoff.
+13. **`429 messaging.velocity_limit`, `429 messaging.recipient_limit`, other `429 messaging.*`.** SocialAPI.ai's sending limits, which apply to messages and to template sends. `messaging.velocity_limit` means the number sent too many messages in a short time. `messaging.recipient_limit` means too many different people were messaged in the current calendar day (UTC). Wait for the `Retry-After` header. Nothing was sent and no credit was used.
+14. **`503 platform.whatsapp.api_error`, `503 whatsapp.unknown`.** WhatsApp refused the request for another reason, or SocialAPI.ai got no usable answer from WhatsApp. When WhatsApp refused it, `platform.whatsapp.api_error` carries Meta's numeric error code in `error.meta.platform_code`, and Meta's subcode in `error.meta.platform_subcode` when Meta sent one. Without `platform_code`, the message can still have been sent: see [Create requests are not idempotent](/guides/ids#create-requests-are-not-idempotent) before you send it again. `whatsapp.unknown` carries neither: retry it with exponential backoff.
 
 When the send returned HTTP 200 but the message never arrived, read the `dm.status.failed` event for that message. The full list is in [Errors](/guides/errors#whatsapp).
 
@@ -498,17 +537,17 @@ When the send returned HTTP 200 but the message never arrived, read the `dm.stat
 | Scope | Operations |
 |---|---|
 | `dms:read` | List and get conversations, archive a conversation or set it back to `active`, reset `unread_count`, list messages, and download a file with `GET /v1/inbox/media/{media_id}` |
-| `dms:send` | Send a message, send a template, show a typing indicator, mark messages read |
+| `dms:send` | Send a message, send a template, add or remove a reaction, show a typing indicator, mark messages read |
 | `accounts:read` | List templates and get a template |
 | `accounts:manage` | Create, edit, and delete templates |
 
 A [scoped API key](/guides/scoped-keys) needs the scope of each operation it calls. Without it, the call returns `403 auth.insufficient_scope`. Validating a template needs no scope: any valid API key can call `POST /v1/platforms/whatsapp/templates/validate`.
 
-A brand-restricted key reaches only the WhatsApp accounts of its brands. Listing conversations with the `account_id` of another brand's account returns no conversations. Sending a template from that account, or listing, creating, or deleting its templates, returns `404 account.not_found`. Getting or archiving one of its conversations, or listing its messages, returns `404 conversation.not_found`.
+A brand-restricted key reaches only the WhatsApp accounts of its brands. Listing conversations with the `account_id` of another brand's account returns no conversations. Sending a message, a template, a reaction, or a sender action from that account, removing a reaction, or listing, creating, or deleting its templates returns `404 account.not_found`. Getting or archiving one of its conversations, setting it back to `active`, resetting its `unread_count`, or listing its messages returns `404 conversation.not_found`.
 
 ## Events
 
-SocialAPI sends these WhatsApp message events to your [webhook endpoint](/guides/webhooks): [`dm.received`](/guides/webhook-events#dm-received), [`dm.sent`](/guides/webhook-events#dm-sent), and `dm.status.sent`, `dm.status.delivered`, `dm.status.read`, and `dm.status.failed`. `dm.sent` also fires for each message the business sends from the WhatsApp Business app on a number that stays on the app. An account without the `messages.read` [permission](/guides/permissions) receives no `dm.received`. With `messages.write` alone, it still receives every `dm.status.*` event, and `dm.sent` for messages sent through SocialAPI.
+SocialAPI.ai sends these WhatsApp message events to your [webhook endpoint](/guides/webhooks): [`dm.received`](/guides/webhook-events#dm-received), [`dm.sent`](/guides/webhook-events#dm-sent), and `dm.status.sent`, `dm.status.delivered`, `dm.status.read`, and `dm.status.failed`. `dm.sent` also fires for each message the business sends from the WhatsApp Business app on a number that stays on the app. An account without the `messages.read` [permission](/guides/permissions) receives no `dm.received`. With `messages.write` alone, it still receives every `dm.status.*` event, and `dm.sent` for messages sent through SocialAPI.ai.
 
 ## Use from an AI agent
 
@@ -517,12 +556,12 @@ SocialAPI sends these WhatsApp message events to your [webhook endpoint](/guides
 | `social_api_list_conversations` | List conversations, most recent activity first |
 | `social_api_get_conversation` | Get one conversation |
 | `social_api_list_messages` | List the messages of a conversation |
-| `social_api_send_dm` | Send text, with up to 3 reply buttons or 1 link button. The text is 1,000 bytes at most. The tool sends no attachments and no lists |
+| `social_api_send_dm` | Send text, with up to 3 reply buttons or 1 link button. The text is 1,000 bytes at most. `text_format` formats the text. The tool sends no attachments and no lists |
 | `social_api_send_sender_action` | Show a typing indicator, or mark the person's messages read |
 | `social_api_update_conversation` | Archive a conversation, or set it back to `active` |
-| `social_api_mark_conversation_read` | Reset `unread_count` in SocialAPI |
+| `social_api_mark_conversation_read` | Reset `unread_count` in SocialAPI.ai |
 
-No tool sends or manages templates: use the REST endpoints. See [MCP tools](/integrations/tools#direct-messages).
+No tool sends or manages templates, and no tool sends a reaction: use the REST endpoints. See [MCP tools](/integrations/tools#direct-messages).
 
 ## Related
 

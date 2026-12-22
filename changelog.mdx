@@ -1,19 +1,77 @@
 ---
 title: Changelog
-description: Changes to the SocialAPI API and documentation, newest first. Subscribe to the RSS feed to follow new entries.
+description: Changes to the SocialAPI.ai API and documentation, newest first. Subscribe to the RSS feed to follow new entries.
 rss: true
 ---
 
 <Update label="2026-12-19" description="API keys" tags={["Accounts", "WhatsApp", "Media", "Webhooks"]}>
   ## Scopes for WhatsApp and media, and public webhook addresses
 
-  A [scoped API key](/guides/scoped-keys) needs `accounts:read` to read WhatsApp templates, phone number status, and business profiles, and `accounts:manage` to change them. It needs `dms:send` to send a WhatsApp template message, `media:read` to list the media library and read its storage use, and `dms:read` to download a DM attachment. A brand-restricted key reaches only the WhatsApp accounts and DM attachments of its brands. A webhook endpoint needs an `https` URL with a public address. See [WhatsApp, media library, and inbox media](/guides/scoped-keys#whatsapp-media-library-and-inbox-media) and [Endpoint address](/guides/webhooks#endpoint-address).
+  A [scoped API key](/guides/scoped-keys) needs `accounts:read` to read WhatsApp templates, phone number status, and business profiles, and `accounts:manage` to change them. It needs `dms:send` to send a WhatsApp template message, `media:read` to list the media library, and `dms:read` to download a DM attachment. It now needs `media:read` for `GET /v1/media/storage`, which returns your media storage use. A scoped key without the scope for one of these calls gets `403 auth.insufficient_scope`: [add the scope to the key](/guides/scoped-keys#change-the-restrictions-on-a-key). Full-access keys are unaffected. A brand-restricted key reaches only the WhatsApp accounts and DM attachments of its brands. A webhook endpoint needs an `https` URL with a public address. The address rule applies to every delivery, including deliveries to endpoints you already registered. See [WhatsApp, media library, and inbox media](/guides/scoped-keys#whatsapp-media-library-and-inbox-media) and [Endpoint address](/guides/webhooks#endpoint-address).
+</Update>
+
+<Update label="2026-12-19" description="Inbox" tags={["Inbox", "Direct messages", "WhatsApp", "Telegram", "Zalo", "X / Twitter", "Bluesky", "Instagram", "Facebook", "MCP"]}>
+  ## Conversations say what they support
+
+  Every conversation now carries `capabilities`: attachment types and sizes, text length, formatting, voice notes, replies, reactions, unsend, typing, and seen. It also carries `last_message_attachment`. See [What a conversation supports](/guides/direct-messages#what-a-conversation-supports).
+
+  ## Reactions and every attachment on a message
+
+  Messages now list every attachment in `attachments` and the emoji reactions in `reactions`. You can react on WhatsApp, Telegram, and Bluesky as well as on Instagram and Facebook. A reaction on WhatsApp no longer arrives as a `dm.received` event with empty text. On WhatsApp, `dm.received` now carries `reply_to` when the person replies to a message. See [Read messages](/guides/direct-messages#read-messages).
+
+  ## Replies, formatted text, voice notes, and unsend
+
+  `reply_to_message_id` now works on WhatsApp, Telegram, and Bluesky. On Instagram, it works only on an account connected through Facebook Login, and `capabilities.reply_to` says so for each conversation. `text_format: "markers"` sends bold, italic, strikethrough, and monospace text on WhatsApp and Telegram. A recording from your media library sent with `voice: true` is converted to the format the platform takes. `DELETE /v1/inbox/conversations/{conversation_id}/messages/{message_id}` unsends a Telegram message within 48 hours. On Telegram, the attachment's `type` now decides whether a file is shown as a photo, a video, audio, or a document. See [Send a message](/guides/direct-messages#send-a-message).
+
+  ## Files of more types on Telegram and Zalo
+
+  A `file` or `audio` attachment on Telegram now reaches the person whatever its format, up to 20 MB. On Zalo, PDF, DOC, DOCX, and CSV files up to 5 MB can now be sent by `url` or `media_id`. The new errors `422 platform.telegram.attachment_failed` and `422 platform.zalo.attachment_failed` report a file that could not be downloaded or is over the limit: [Telegram errors](/guides/errors#telegram) and [Zalo errors](/guides/errors#zalo) say which attachments return them. A photo a person sends on Zalo has `type` `image` in `attachments`. See [Attachment types and sizes](/guides/direct-messages#attachment-types-and-sizes).
+
+  ## Breaking: unsupported sender actions return 400
+
+  A sender action on a platform without it now returns `400 validation.sender_action_unsupported`. It was `501 resource.not_supported`. Typing indicators now work on Telegram, and `mark_seen` works on Bluesky. On WhatsApp, `typing_off` is accepted and does nothing, where it returned `400 validation.action_unsupported`. See [Typing indicators and seen receipts](/guides/direct-messages#typing-indicators-and-seen-receipts).
+
+  ## Breaking: an attachment on Bluesky or X refuses the whole message
+
+  A DM with an attachment on Bluesky or X now returns `400 validation.attachment_unsupported`, sends nothing, and uses no credit.
+
+  ## Sending, reactions, and seen receipts on Bluesky
+
+  Sending a DM on Bluesky now works. Before this change, the send returned an error and the message did not reach the person. You can now also react to a message and mark a conversation as seen on Bluesky. See [Bluesky direct messages](/platforms/bluesky/messages).
+
+  ## Photos in Facebook comment replies
+
+  `POST /v1/inbox/comments/{post_id}` takes an `attachment` with 1 photo on Facebook, and each comment's `capabilities` has `can_reply_with_media`. See [Reply with a photo](/platforms/facebook/comments#reply-with-a-photo).
+
+  ## Saved replies
+
+  Store the answers your team reuses with `/v1/inbox/saved-replies`, up to 500 per SocialAPI.ai account. See [Saved replies](/guides/inbox#saved-replies).
+
+  New MCP tools: `social_api_unsend_message`, `social_api_list_saved_replies`, `social_api_create_saved_reply`, `social_api_update_saved_reply`, and `social_api_delete_saved_reply`. `social_api_reply_to_comment` now accepts `attachment`, and `social_api_send_dm` accepts `text_format`. New error codes: `validation.text_format_unsupported`, `validation.voice_note_invalid`, `validation.unsend_unsupported`, `validation.unsend_not_own`, `validation.unsend_window_expired`, `validation.sender_action_unsupported`, `validation.saved_replies_limit`, `platform.telegram.attachment_failed`, and `platform.zalo.attachment_failed`. See [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 </Update>
 
 <Update label="2026-12-19" description="Inbox" tags={["Facebook", "Instagram", "Inbox"]}>
   ## A messaging restriction returns its own error
 
   When Facebook or Instagram restricts a Page or account from sending messages for a while, DMs and private replies now return `422 platform.facebook.messaging_restricted` or `422 platform.instagram.messaging_restricted` instead of a `5xx`. The response carries a `Retry-After` header when the platform names the end of the restriction: stop sending messages from that account until then. Public comment replies are not affected. See [Errors](/guides/errors#inbox-comments-messages-and-reviews).
+</Update>
+
+<Update label="2026-12-18" description="Ads" tags={["Ads", "Meta Ads", "Google Ads", "TikTok Ads", "MCP"]}>
+  ## Find the IDs your ads and conversions need
+
+  `GET /v1/accounts/{account_id}/ads/assets` and the `social_api_list_ad_assets` MCP tool list the Facebook Pages, Instagram accounts, datasets, TikTok identities, and Google conversion actions that your ads and conversions name by ID. On Meta, they also list the business portfolio that owns the ad account: reading the portfolio needs the optional `business_management` scope. A Meta ad account connected without that scope keeps working and lists `ads.read` in [`partial_permissions`](/guides/permissions#what-an-account-can-do-right-now). See [Ad assets](/guides/ads/assets).
+
+  ## Manage Google Ads keywords
+
+  The new `/v1/accounts/{account_id}/ads/keywords` endpoints list, add, change, and delete keywords, and list, add, and delete negative keywords on an ad set or a campaign. The `social_api_list_ad_keywords`, `social_api_create_ad_keyword`, `social_api_update_ad_keyword`, and `social_api_delete_ad_keyword` MCP tools do the same. See [Google Ads keywords](/guides/ads/keywords).
+
+  ## Review status on TikTok ads
+
+  Listing or reading TikTok ads now returns the outcome of TikTok's review in `review_status`, and TikTok's reasons in `review_feedback`. See [Review status of an ad](/platforms/tiktok-ads#review-status-of-an-ad).
+
+  ## Manage ads in the dashboard
+
+  SocialAPI accounts with [beta access](/guides/ads/beta-access) to an ads platform now have an **Ads** area in the dashboard. Connect an ad account to a brand, then manage its campaigns and audiences and read its leads there. See [Connect an ad account in the dashboard](/guides/ads/beta-access#connect-an-ad-account-in-the-dashboard).
 </Update>
 
 <Update label="2026-12-18" description="YouTube" tags={["YouTube", "Inbox"]}>
@@ -29,7 +87,7 @@ rss: true
 
   ## See which accounts share only part of their data
 
-  Accounts now carry `partial_permissions` next to `effective_permissions`, in the API and in the MCP tools that return an account. It lists the permissions that work but give only part of their data, because the person did not grant everything on the platform's consent screen. It is always present, and `[]` when SocialAPI reports none. Reconnect the account and have the person accept everything to get the rest. See [What an account can do right now](/guides/permissions#what-an-account-can-do-right-now).
+  Accounts now carry `partial_permissions` next to `effective_permissions`, in the API and in the MCP tools that return an account. It lists the permissions that work but give only part of their data, because the person did not grant everything on the platform's consent screen. It is always present, and `[]` when SocialAPI.ai reports none. Reconnect the account and have the person accept everything to get the rest. See [What an account can do right now](/guides/permissions#what-an-account-can-do-right-now).
 
   ## Disconnecting an account deletes its analytics history
 
@@ -51,7 +109,7 @@ rss: true
 <Update label="2026-12-17" description="Publishing" tags={["Publishing"]}>
   ## Posting budget on every account in the limits endpoint
 
-  `GET /v1/accounts/{account_id}/limits` now returns SocialAPI's posting caps on every platform you can publish to: `posts_remaining` and `posts_total` for the rolling 24 hours, and `posts_hourly_remaining` and `posts_hourly_total` for the rolling hour (absent on Pinterest). These are the numbers that decide when a publish returns `429 publishing.velocity_limit`. On Instagram and Threads, `posts_remaining` now reports SocialAPI's budget in place of the platform's own count. A new optional `page_id` picks the Facebook Page or Pinterest board. Other keys are unchanged. See [Read a platform's remaining quota](/guides/rate-limits#read-a-platforms-remaining-quota).
+  `GET /v1/accounts/{account_id}/limits` now returns SocialAPI.ai's posting caps on every platform you can publish to: `posts_remaining` and `posts_total` for the rolling 24 hours, and `posts_hourly_remaining` and `posts_hourly_total` for the rolling hour (absent on Pinterest). These are the numbers that decide when a publish returns `429 publishing.velocity_limit`. On Instagram and Threads, `posts_remaining` now reports SocialAPI.ai's budget in place of the platform's own count. A new optional `page_id` picks the Facebook Page or Pinterest board. Other keys are unchanged. See [Read a platform's remaining quota](/guides/rate-limits#read-a-platforms-remaining-quota).
 </Update>
 
 <Update label="2026-12-17" description="Accounts" tags={["Accounts", "Google Business Profile", "Webhooks", "MCP"]}>
@@ -69,7 +127,7 @@ rss: true
 
   ## Choose the profile on a Google invite link
 
-  When the person who opens a Google invite link manages several Business Profiles, they now choose the one to connect on a page that needs no SocialAPI account. See [Choose a profile on an invite link](/guides/connect-accounts#choose-a-profile-on-an-invite-link).
+  When the person who opens a Google invite link manages several Business Profiles, they now choose the one to connect on a page that needs no SocialAPI.ai account. See [Choose a profile on an invite link](/guides/connect-accounts#choose-a-profile-on-an-invite-link).
 </Update>
 
 <Update label="2026-12-14" description="Accounts" tags={["Accounts", "Threads", "Analytics", "MCP"]}>
@@ -115,7 +173,7 @@ rss: true
 <Update label="2026-12-12" description="Ads" tags={["Ads", "Meta Ads", "Google Ads", "TikTok Ads"]}>
   ## Ads API in beta for Meta Ads, Google Ads, and TikTok Ads
 
-  You can now connect a Meta, Google, or TikTok ad account and manage its campaigns, ad sets, and ads, read insights and leads, manage audiences, and send conversions under `/v1/accounts/{account_id}/ads`. `POST /boosts` turns a published Facebook, Instagram, or TikTok post into an ad, and two new webhook events report new leads (`ads.lead.created`) and ad reviews (`ads.review_status.changed`). The Ads API is in beta, so your SocialAPI account needs access first: see [Ads API](/guides/ads/overview) and [Beta access](/guides/ads/beta-access).
+  You can now connect a Meta, Google, or TikTok ad account and manage its campaigns, ad sets, and ads, read insights and leads, manage audiences, and send conversions under `/v1/accounts/{account_id}/ads`. `POST /boosts` turns a published Facebook, Instagram, or TikTok post into an ad, and two new webhook events report new leads (`ads.lead.created`) and ad reviews (`ads.review_status.changed`). The Ads API is in beta, so your SocialAPI.ai account needs access first: see [Ads API](/guides/ads/overview) and [Beta access](/guides/ads/beta-access).
 </Update>
 
 <Update label="2026-12-08" description="Accounts" tags={["Accounts", "Google Business Profile", "YouTube", "Instagram", "MCP"]}>
@@ -133,7 +191,7 @@ rss: true
 <Update label="2026-12-04" description="YouTube" tags={["YouTube", "Publishing"]}>
   ## Daily YouTube upload allowance per account
 
-  YouTube limits how many videos one app can upload per day, so YouTube uploads now have a daily allowance per SocialAPI account, counted across all your YouTube channels in any rolling 24 hours. Past it, an upload returns `429 publishing.velocity_limit` with a `Retry-After` header and spends no post credit, and a scheduled upload waits until a slot frees. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
+  YouTube limits how many videos one app can upload per day, so YouTube uploads now have a daily allowance per SocialAPI.ai account, counted across all your YouTube channels in any rolling 24 hours. Past it, an upload returns `429 publishing.velocity_limit` with a `Retry-After` header and spends no post credit, and a scheduled upload waits until a slot frees. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
 </Update>
 
 <Update label="2026-12-04" description="Facebook" tags={["Facebook", "Publishing"]}>
@@ -151,7 +209,7 @@ rss: true
 <Update label="2026-11-27" description="Publishing" tags={["Publishing", "Instagram", "TikTok"]}>
   ## Posting caps follow a rolling window
 
-  The posting caps per hour and per 24 hours are now rolling: capacity comes back one post at a time as earlier posts leave the window, the way Instagram, Threads and TikTok count their own limits. Before, a whole window's capacity came back at once, so an account could pass SocialAPI's cap and then be refused by the platform. `Retry-After` on `429 publishing.velocity_limit` is now the time until the next slot frees. The cap values are unchanged. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
+  The posting caps per hour and per 24 hours are now rolling: capacity comes back one post at a time as earlier posts leave the window, the way Instagram, Threads and TikTok count their own limits. Before, a whole window's capacity came back at once, so an account could pass SocialAPI.ai's cap and then be refused by the platform. `Retry-After` on `429 publishing.velocity_limit` is now the time until the next slot frees. The cap values are unchanged. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
 
   ## Immediate publishes on a paused account are refused up front
 
@@ -215,7 +273,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 
   The reaction and sender action endpoints moved from the "Inbox Conversations" group to "Inbox" in the reference. Schemas now state which fields are always present, which can be `null`, the allowed values of enumerated fields, and the format of timestamps (`date-time`) and dates (`date`).
 
-  Six endpoints that serve only the SocialAPI dashboard are no longer listed in the reference: announcements, feedback, billing plans, invite lookup, and account deletion.
+  Six endpoints that serve only the SocialAPI.ai dashboard are no longer listed in the reference: announcements, feedback, billing plans, invite lookup, and account deletion.
 </Update>
 
 <Update label="2026-11-15" description="Inbox" tags={["Inbox", "Comments", "Direct messages"]}>
@@ -227,15 +285,15 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 </Update>
 
 <Update label="2026-11-15" description="MCP" tags={["MCP"]}>
-  ## SocialAPI in the ChatGPT plugin directory
+  ## SocialAPI.ai in the ChatGPT plugin directory
 
-  SocialAPI is listed in ChatGPT's plugin directory as **Post Schedule DMs by SocialAPI**, on every ChatGPT plan, Free included. Install it from **Plugins** on chatgpt.com, the desktop app, or the mobile app, then sign in with your SocialAPI account. You no longer need Developer mode or a custom connector. See [ChatGPT](/integrations/chatgpt).
+  SocialAPI.ai is listed in ChatGPT's plugin directory as **Post Schedule DMs by SocialAPI**, on every ChatGPT plan, Free included. Install it from **Plugins** on chatgpt.com, the desktop app, or the mobile app, then sign in with your SocialAPI.ai account. You no longer need Developer mode or a custom connector. See [ChatGPT](/integrations/chatgpt).
 </Update>
 
 <Update label="2026-11-14" description="Analytics" tags={["Analytics", "Publishing", "MCP"]}>
   ## Live metrics for several posts in one call
 
-  `GET /v1/posts/metrics?post_ids=...` returns the live metrics of up to 20 published posts in one call, with the same targets as `GET /v1/posts/{pid}/metrics`. It accepts SocialAPI post IDs and platform post IDs. A post that cannot be read gets an `error` on its own item instead of failing the request. It needs the `posts:read` scope. AI agents can call it with `social_api_get_posts_metrics`. See [Several posts at once](/guides/analytics#several-posts-at-once).
+  `GET /v1/posts/metrics?post_ids=...` returns the live metrics of up to 20 published posts in one call, with the same targets as `GET /v1/posts/{pid}/metrics`. It accepts SocialAPI.ai post IDs and platform post IDs. A post that cannot be read gets an `error` on its own item instead of failing the request. It needs the `posts:read` scope. AI agents can call it with `social_api_get_posts_metrics`. See [Several posts at once](/guides/analytics#several-posts-at-once).
 
   Targets returned by `GET /v1/posts/{pid}/metrics` now report `"status": "published"`. Before, `status` was an empty string.
 </Update>
@@ -255,7 +313,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-11-12" description="Errors" tags={["Errors", "Comments", "Facebook"]}>
   ## Platform failures return 503, and a new Facebook hide error
 
-  A platform failure or timeout that returned `502` or `504` now returns `503`, with the same error body and `error.code`, for example `503 platform.instagram.container_timeout`. `status_code` in `GET /v1/events` shows `503` for these failures from now on. SocialAPI no longer responds with `502` or `504`: any `502` or `504` you receive comes from in front of SocialAPI, has no SocialAPI error body, and the request can still have run, so check whether a create or send succeeded before you repeat it. `GET /v1/inbox/media/{id}` now returns `503 http.503` while the file is still being fetched, instead of `504 http.504`: a response without `Retry-After` means send the request again, one with `Retry-After: 1` means wait 1 second first. See [Platform errors](/guides/errors#platform-errors).
+  A platform failure or timeout that returned `502` or `504` now returns `503`, with the same error body and `error.code`, for example `503 platform.instagram.container_timeout`. `status_code` in `GET /v1/events` shows `503` for these failures from now on. SocialAPI.ai no longer responds with `502` or `504`: any `502` or `504` you receive comes from in front of SocialAPI.ai, has no SocialAPI.ai error body, and the request can still have run, so check whether a create or send succeeded before you repeat it. `GET /v1/inbox/media/{id}` now returns `503 http.503` while the file is still being fetched, instead of `504 http.504`: a response without `Retry-After` means send the request again, one with `Retry-After: 1` means wait 1 second first. See [Platform errors](/guides/errors#platform-errors).
 
   Hiding or unhiding a Facebook comment that Facebook refuses, for example one the Page's moderation filters already hid, now returns `422 platform.facebook.comment_not_hideable` instead of a `502` with the code `platform.facebook.1`. Retrying does not help. See [Hide and unhide a comment](/guides/comments#hide-and-unhide-a-comment).
 </Update>
@@ -304,13 +362,13 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-11-05" description="Analytics" tags={["Analytics", "MCP"]}>
   ## Analytics overview
 
-  `GET /v1/analytics/overview` summarises how the posts published in a range performed, across every account your key can read or narrowed with `account_id`, `brand_id`, or `platform`. It returns totals against the previous range of equal length, engagement per publish day, breakdowns by platform and media type, the top 10 posts, the weekday and hour slots your posts did best in, and the daily replies, DMs, and moderation SocialAPI performed. Days and hours are cut in `tz`. It reads the counters SocialAPI last synced, makes no platform call, and costs no credits. It needs the `posts:read` scope. A `tz` that is not an IANA time zone name returns `400 validation.tz_invalid`, and an unknown `sort` returns `400 validation.sort_invalid`. AI agents can read it with `social_api_get_analytics_overview`. See [Read an overview](/guides/analytics#read-an-overview).
+  `GET /v1/analytics/overview` summarises how the posts published in a range performed, across every account your key can read or narrowed with `account_id`, `brand_id`, or `platform`. It returns totals against the previous range of equal length, engagement per publish day, breakdowns by platform and media type, the top 10 posts, the weekday and hour slots your posts did best in, and the daily replies, DMs, and moderation SocialAPI.ai performed. Days and hours are cut in `tz`. It reads the counters SocialAPI.ai last synced, makes no platform call, and costs no credits. It needs the `posts:read` scope. A `tz` that is not an IANA time zone name returns `400 validation.tz_invalid`, and an unknown `sort` returns `400 validation.sort_invalid`. AI agents can read it with `social_api_get_analytics_overview`. See [Read an overview](/guides/analytics#read-an-overview).
 </Update>
 
 <Update label="2026-11-04" description="LinkedIn" tags={["Accounts", "LinkedIn", "Publishing"]}>
   ## One LinkedIn connect for member profiles and company Pages, open to every account
 
-  Company Page and profile connections no longer need beta access and no longer return `403 billing.platform_not_available`. Page comments, mentions, and insights, and profile comment replies, likes, deletes, and insights, are available to every SocialAPI account.
+  Company Page and profile connections no longer need beta access and no longer return `403 billing.platform_not_available`. Page comments, mentions, and insights, and profile comment replies, likes, deletes, and insights, are available to every SocialAPI.ai account.
 
   Breaking: `platform: "linkedin_page"` now returns `400 validation.platform_invalid` on `POST /v1/accounts/connect` and `POST /v1/invites`. What to change:
 
@@ -432,13 +490,13 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-10-21" description="Rate limits" tags={["Rate limits"]}>
   ## Request rate limit documented
 
-  The per-minute request budget your SocialAPI account shares across every API key, its `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers, and the `429 ratelimit.exceeded` error are now documented. See [Request rate limit](/guides/rate-limits#request-rate-limit).
+  The per-minute request budget your SocialAPI.ai account shares across every API key, its `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers, and the `429 ratelimit.exceeded` error are now documented. See [Request rate limit](/guides/rate-limits#request-rate-limit).
 </Update>
 
 <Update label="2026-10-21" description="Facebook" tags={["Facebook", "Instagram", "Accounts"]}>
   ## Facebook Page selection documented
 
-  A Facebook connection, and an Instagram connection through Facebook Login, ends with `status=selection_required` when `facebook_page_selection` is `true` on your SocialAPI account. Choose Pages with `page_ids` on `POST /v1/accounts/pending/{connection_id}/select`. See [Choose Facebook Pages](/guides/connect-accounts#choose-facebook-pages).
+  A Facebook connection, and an Instagram connection through Facebook Login, ends with `status=selection_required` when `facebook_page_selection` is `true` on your SocialAPI.ai account. Choose Pages with `page_ids` on `POST /v1/accounts/pending/{connection_id}/select`. See [Choose Facebook Pages](/guides/connect-accounts#choose-facebook-pages).
 </Update>
 
 <Update label="2026-10-21" description="Errors" tags={["Errors", "Publishing", "Accounts"]}>
@@ -504,7 +562,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-10-15" description="LinkedIn" tags={["Accounts", "LinkedIn", "Beta"]}>
   ## LinkedIn profile analytics (beta)
 
-  `GET /v1/platforms/linkedin/insights` now returns `kind` (`organization` or `member`). A LinkedIn personal profile connected with `connection_type` `profile` returns its follower count and counts for its 5 most recent posts published through SocialAPI, and `GET /v1/accounts` returns `connection_type` on these accounts. The profile connection requires beta access: an account without it gets `403 billing.platform_not_available`. See [Profile analytics](/platforms/linkedin#insights).
+  `GET /v1/platforms/linkedin/insights` now returns `kind` (`organization` or `member`). A LinkedIn personal profile connected with `connection_type` `profile` returns its follower count and counts for its 5 most recent posts published through SocialAPI.ai, and `GET /v1/accounts` returns `connection_type` on these accounts. The profile connection requires beta access: an account without it gets `403 billing.platform_not_available`. See [Profile analytics](/platforms/linkedin#insights).
 </Update>
 
 <Update label="2026-10-14" description="Publishing" tags={["Publishing"]}>
@@ -546,7 +604,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-10-13" description="Publishing" tags={["Publishing", "TikTok"]}>
   ## TikTok posts capped at 13 per 24 hours
 
-  SocialAPI caps each TikTok account at 13 posts per 24 hours, below TikTok's limit of 15 per day. A post beyond the cap returns `429 publishing.velocity_limit` with a `Retry-After` header. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
+  SocialAPI.ai caps each TikTok account at 13 posts per 24 hours, below TikTok's limit of 15 per day. A post beyond the cap returns `429 publishing.velocity_limit` with a `Retry-After` header. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
 </Update>
 
 <Update label="2026-10-13" description="Billing" tags={["Billing", "Publishing"]}>
@@ -576,7 +634,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-10-06" description="Instagram and Facebook" tags={["Publishing", "Instagram", "Facebook"]}>
   ## Photos and videos on post targets
 
-  Instagram and Facebook post targets return `platform_media`, the images and videos of the published post, including posts published outside SocialAPI. See [Instagram publishing](/platforms/instagram/publishing).
+  Instagram and Facebook post targets return `platform_media`, the images and videos of the published post, including posts published outside SocialAPI.ai. See [Instagram publishing](/platforms/instagram/publishing).
 </Update>
 
 <Update label="2026-10-06" description="Instagram and Facebook" tags={["Accounts", "Instagram", "Facebook"]}>
@@ -648,7 +706,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-09-22" description="Analytics" tags={["Analytics"]}>
   ## Stored analytics history
 
-  SocialAPI stores daily history for accounts, brands, and posts, and returns it from the account, brand, and post analytics endpoints. See [Analytics](/guides/analytics).
+  SocialAPI.ai stores daily history for accounts, brands, and posts, and returns it from the account, brand, and post analytics endpoints. See [Analytics](/guides/analytics).
 </Update>
 
 <Update label="2026-09-22" description="Billing" tags={["Billing"]}>
@@ -678,7 +736,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-09-20" description="Inbox" tags={["Inbox", "Instagram"]}>
   ## Comments report liked_by_viewer
 
-  Each comment includes `liked_by_viewer`, which is `true` when the connected account liked it through SocialAPI. Instagram accounts connected with Facebook Login can like comments too. See [Like and unlike a comment](/guides/comments#like-and-unlike-a-comment).
+  Each comment includes `liked_by_viewer`, which is `true` when the connected account liked it through SocialAPI.ai. Instagram accounts connected with Facebook Login can like comments too. See [Like and unlike a comment](/guides/comments#like-and-unlike-a-comment).
 </Update>
 
 <Update label="2026-09-19" description="MCP" tags={["MCP"]}>
@@ -848,7 +906,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-08-31" description="WhatsApp" tags={["WhatsApp", "Publishing"]}>
   ## Template sends return a message ID
 
-  A template send returns `message_id`, the SocialAPI ID of the message. See [Send a template](/platforms/whatsapp/messages#send-a-template).
+  A template send returns `message_id`, the SocialAPI.ai ID of the message. See [Send a template](/platforms/whatsapp/messages#send-a-template).
 </Update>
 
 <Update label="2026-08-30" description="Google" tags={["Google Business Profile", "Reviews"]}>
@@ -860,7 +918,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-08-30" description="WhatsApp" tags={["WhatsApp", "Webhooks"]}>
   ## WhatsApp webhooks include account and conversation IDs
 
-  Breaking: `dm.received` for WhatsApp now sets `account_id` to the SocialAPI account ID, and sets `conversation_id`. Before, `account_id` held the WhatsApp phone number ID, so update code that read it as one. See [dm.received](/guides/webhook-events#dm-received).
+  Breaking: `dm.received` for WhatsApp now sets `account_id` to the SocialAPI.ai account ID, and sets `conversation_id`. Before, `account_id` held the WhatsApp phone number ID, so update code that read it as one. See [dm.received](/guides/webhook-events#dm-received).
 </Update>
 
 <Update label="2026-08-30" description="Facebook" tags={["Facebook", "Direct messages"]}>
@@ -884,7 +942,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-08-28" description="WhatsApp" tags={["WhatsApp", "Errors"]}>
   ## WhatsApp replies inside the 24-hour window send
 
-  Replies to a contact inside the 24-hour service window are no longer rejected by SocialAPI with `whatsapp.window_closed`. WhatsApp decides whether a send is allowed. See [The 24-hour service window](/platforms/whatsapp/messages#the-24-hour-service-window).
+  Replies to a contact inside the 24-hour service window are no longer rejected by SocialAPI.ai with `whatsapp.window_closed`. WhatsApp decides whether a send is allowed. See [The 24-hour service window](/platforms/whatsapp/messages#the-24-hour-service-window).
 </Update>
 
 <Update label="2026-08-28" description="Instagram and Facebook" tags={["Direct messages", "Instagram", "Facebook"]}>
@@ -948,9 +1006,9 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 </Update>
 
 <Update label="2026-08-20" description="Inbox" tags={["Inbox"]}>
-  ## Comment and review endpoints accept SocialAPI IDs
+  ## Comment and review endpoints accept SocialAPI.ai IDs
 
-  Comment and review endpoints accept a SocialAPI interaction ID, such as `sapi_cmt_...` or `sapi_rev_...`, in place of the platform ID. See [What each endpoint accepts](/guides/ids#what-each-endpoint-accepts).
+  Comment and review endpoints accept a SocialAPI.ai interaction ID, such as `sapi_cmt_...` or `sapi_rev_...`, in place of the platform ID. See [What each endpoint accepts](/guides/ids#what-each-endpoint-accepts).
 </Update>
 
 <Update label="2026-08-19" description="Instagram" tags={["Analytics", "Instagram"]}>
@@ -974,7 +1032,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-08-15" description="Accounts" tags={["Accounts"]}>
   ## Redirect URIs keep their query string
 
-  A redirect URI you register can include a query string. SocialAPI keeps it and adds its own callback parameters. If your URI has a parameter with the same name as a callback parameter, SocialAPI's value replaces yours. See [Connect accounts](/guides/connect-accounts).
+  A redirect URI you register can include a query string. SocialAPI.ai keeps it and adds its own callback parameters. If your URI has a parameter with the same name as a callback parameter, SocialAPI.ai's value replaces yours. See [Connect accounts](/guides/connect-accounts).
 </Update>
 
 <Update label="2026-08-14" description="Accounts" tags={["Accounts", "Billing"]}>
@@ -1004,7 +1062,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-08-12" description="Publishing" tags={["Publishing"]}>
   ## Look up a post by its platform ID
 
-  `GET /v1/posts/{pid}` and `GET /v1/posts/{pid}/metrics` accept a platform post ID as well as a SocialAPI post ID. See [Publishing](/guides/publishing).
+  `GET /v1/posts/{pid}` and `GET /v1/posts/{pid}/metrics` accept a platform post ID as well as a SocialAPI.ai post ID. See [Publishing](/guides/publishing).
 </Update>
 
 <Update label="2026-08-10" description="TikTok" tags={["TikTok", "Publishing"]}>
@@ -1208,7 +1266,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-06-16" description="Instagram" tags={["Direct messages", "Webhooks", "Instagram"]}>
   ## Quick replies, buttons, and carousels in DMs
 
-  `POST /v1/inbox/conversations/{id}/messages` accepts `quick_replies`, `buttons`, and `cards` for Instagram conversations. When a person taps a postback button on Instagram, SocialAPI sends a `dm.postback` webhook event. See [Direct messages](/guides/direct-messages).
+  `POST /v1/inbox/conversations/{id}/messages` accepts `quick_replies`, `buttons`, and `cards` for Instagram conversations. When a person taps a postback button on Instagram, SocialAPI.ai sends a `dm.postback` webhook event. See [Direct messages](/guides/direct-messages).
 </Update>
 
 <Update label="2026-06-16" description="Instagram and Facebook" tags={["Direct messages", "Instagram", "Facebook"]}>
@@ -1232,7 +1290,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-06-14" description="Facebook" tags={["Webhooks", "Accounts", "Facebook"]}>
   ## Removed Facebook Pages are reported
 
-  When a Facebook Page is removed or its access is revoked, SocialAPI sends a `page.removed` webhook event. If the account has no Pages left, its status becomes `reconnect_recommended`. See [Webhook events](/guides/webhook-events).
+  When a Facebook Page is removed or its access is revoked, SocialAPI.ai sends a `page.removed` webhook event. If the account has no Pages left, its status becomes `reconnect_recommended`. See [Webhook events](/guides/webhook-events).
 </Update>
 
 <Update label="2026-06-14" description="LinkedIn" tags={["Inbox", "LinkedIn"]}>
@@ -1298,13 +1356,13 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-06-04" description="Accounts" tags={["Accounts"]}>
   ## Page IDs accept platform IDs
 
-  Requests that take a page ID accept either the SocialAPI page ID (`sapi_page_...`) or the platform's own page ID. See [IDs](/guides/ids).
+  Requests that take a page ID accept either the SocialAPI.ai page ID (`sapi_page_...`) or the platform's own page ID. See [IDs](/guides/ids).
 </Update>
 
 <Update label="2026-06-03" description="Facebook" tags={["Accounts", "Facebook"]}>
   ## Facebook Page details
 
-  Facebook Page responses from `GET /v1/accounts/{id}/pages` include `followers_count`, `category`, `username`, `link`, `about`, `cover_photo_url`, `verification_status`, and `enriched_at`. SocialAPI fills these when a Page is connected and refreshes them over time. See [Connect accounts](/guides/connect-accounts).
+  Facebook Page responses from `GET /v1/accounts/{id}/pages` include `followers_count`, `category`, `username`, `link`, `about`, `cover_photo_url`, `verification_status`, and `enriched_at`. SocialAPI.ai fills these when a Page is connected and refreshes them over time. See [Connect accounts](/guides/connect-accounts).
 </Update>
 
 <Update label="2026-06-01" description="X" tags={["Publishing", "X / Twitter"]}>
@@ -1328,13 +1386,13 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-05-30" description="Errors" tags={["Errors"]}>
   ## Send your own X-Request-ID
 
-  Send an `X-Request-ID` header to name a request. A valid value comes back on the response, and SocialAPI generates one when you send none. Log it with each call so you can match a request to a support ticket. See [Debugging](/guides/debugging).
+  Send an `X-Request-ID` header to name a request. A valid value comes back on the response, and SocialAPI.ai generates one when you send none. Log it with each call so you can match a request to a support ticket. See [Debugging](/guides/debugging).
 </Update>
 
 <Update label="2026-05-26" description="Webhooks" tags={["Webhooks", "Publishing"]}>
   ## Post lifecycle webhook events
 
-  Subscribe to `post.scheduled`, `post.published`, `post.partial`, `post.failed`, `post.updated`, `post.deleted`, `post.unpublished`, and `post.retried` to follow posts you create. Each event carries the post's SocialAPI ID. See [Webhook events](/guides/webhook-events).
+  Subscribe to `post.scheduled`, `post.published`, `post.partial`, `post.failed`, `post.updated`, `post.deleted`, `post.unpublished`, and `post.retried` to follow posts you create. Each event carries the post's SocialAPI.ai ID. See [Webhook events](/guides/webhook-events).
 </Update>
 
 <Update label="2026-05-26" description="Direct messages" tags={["Webhooks", "Direct messages"]}>
@@ -1388,7 +1446,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-05-21" description="Facebook" tags={["Accounts", "Facebook"]}>
   ## Facebook connect requests business management access
 
-  Connecting a Facebook account asks for the `business_management` permission, which lets SocialAPI list Pages owned through a Meta Business Portfolio. See [Facebook publishing](/platforms/facebook/publishing).
+  Connecting a Facebook account asks for the `business_management` permission, which lets SocialAPI.ai list Pages owned through a Meta Business Portfolio. See [Facebook publishing](/platforms/facebook/publishing).
 </Update>
 
 <Update label="2026-05-20" description="Publishing" tags={["Publishing"]}>
@@ -1424,7 +1482,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-05-17" description="TikTok" tags={["Publishing", "TikTok"]}>
   ## Breaking: TikTok privacy level is required
 
-  Breaking: `platform_data.privacy_level` must now be set on every TikTok post. SocialAPI no longer picks a default, so a post without it fails with `validation.privacy_level_required`. Send one of the values TikTok lists for the creator. See [TikTok publishing](/platforms/tiktok/publishing).
+  Breaking: `platform_data.privacy_level` must now be set on every TikTok post. SocialAPI.ai no longer picks a default, so a post without it fails with `validation.privacy_level_required`. Send one of the values TikTok lists for the creator. See [TikTok publishing](/platforms/tiktok/publishing).
 </Update>
 
 <Update label="2026-05-13" description="YouTube" tags={["Accounts", "YouTube"]}>
@@ -1436,7 +1494,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-05-08" description="Direct messages" tags={["Webhooks", "Direct messages"]}>
   ## Direct message events include conversation and recipient
 
-  DM events include `conversation_id`, the SocialAPI ID of the conversation, and `recipient`, the person who received the message. See [Webhook events](/guides/webhook-events).
+  DM events include `conversation_id`, the SocialAPI.ai ID of the conversation, and `recipient`, the person who received the message. See [Webhook events](/guides/webhook-events).
 </Update>
 
 <Update label="2026-05-07" description="Facebook" tags={["Webhooks", "Direct messages", "Facebook"]}>
@@ -1496,7 +1554,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-04-12" description="TikTok" tags={["Publishing", "TikTok"]}>
   ## TikTok privacy level is optional
 
-  `privacy_level` is optional on TikTok posts. When you leave it out, SocialAPI uses `SELF_ONLY` if TikTok allows it for the account, and otherwise the first option TikTok returns. Validation reports the default as a warning. Before this change, a missing `privacy_level` returned `400 validation.privacy_level_required`. See [Platform data fields](/platforms/tiktok/publishing#platform-data-fields).
+  `privacy_level` is optional on TikTok posts. When you leave it out, SocialAPI.ai uses `SELF_ONLY` if TikTok allows it for the account, and otherwise the first option TikTok returns. Validation reports the default as a warning. Before this change, a missing `privacy_level` returned `400 validation.privacy_level_required`. See [Platform data fields](/platforms/tiktok/publishing#platform-data-fields).
 </Update>
 
 <Update label="2026-04-11" description="Webhooks" tags={["Webhooks"]}>
@@ -1508,7 +1566,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-04-11" description="Events" tags={["Webhooks"]}>
   ## Event summary counts
 
-  `GET /v1/events/summary` returns event totals, failure counts, and breakdowns by category and error category for a time window. Pass `from` and `to` as RFC 3339 timestamps. The `social_api_events_summary` MCP tool returns the same counts. See [Events, usage, and your SocialAPI account](/integrations/tools#events-usage-and-your-socialapi-account).
+  `GET /v1/events/summary` returns event totals, failure counts, and breakdowns by category and error category for a time window. Pass `from` and `to` as RFC 3339 timestamps. The `social_api_events_summary` MCP tool returns the same counts. See [Events, usage, and your SocialAPI.ai account](/integrations/tools#events-usage-and-your-socialapi-account).
 </Update>
 
 <Update label="2026-04-11" description="Facebook" tags={["Publishing", "Facebook"]}>
@@ -1790,7 +1848,7 @@ LinkedIn profiles and company Pages can now publish one document per post, shown
 <Update label="2026-03-01" description="Initial release" tags={["Accounts", "Inbox", "Instagram", "Webhooks", "Billing"]}>
   ## Initial release
 
-  SocialAPI is open to public signups, with:
+  SocialAPI.ai is open to public signups, with:
 
   - Instagram: connect accounts with `POST /v1/accounts/connect`, read comments, direct messages, and mentions, reply to comments, send direct messages, and moderate comments.
   - API keys: create, list, and revoke keys with `/v1/keys`.

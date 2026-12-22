@@ -1,10 +1,10 @@
 ---
 title: Core concepts
-description: Learn the five objects of the SocialAPI REST API (brand, account, post, interaction, capability) and how they relate before you build.
+description: Learn the five objects of the SocialAPI.ai REST API (brand, account, post, interaction, capability) and how they relate before you build.
 icon: diagram-project
 ---
 
-SocialAPI is a REST API and MCP server that reads and answers comments, direct messages (DMs), mentions, and reviews on connected social accounts, and publishes posts to them. Five objects shape every endpoint: brand, account, post, interaction, and capability.
+SocialAPI.ai is a REST API and MCP server that reads and answers comments, direct messages (DMs), mentions, and reviews on connected social accounts, and publishes posts to them. Five objects shape every endpoint: brand, account, post, interaction, and capability.
 
 A brand groups accounts. An account is one connected social account. You publish a post to one or more accounts. Interactions arrive on an account. Capabilities tell you which actions a platform allows on an interaction.
 
@@ -20,7 +20,7 @@ A brand is the top-level group of connected accounts: one business, client, or l
 }
 ```
 
-- **A new SocialAPI account starts with 1 brand** named "Default". Rename or delete it like any other brand.
+- **A new SocialAPI.ai account starts with 1 brand** named "Default". Rename or delete it like any other brand.
 - **Your plan sets how many brands you can create.** Pricing pages call a brand a profile. See [Plans and usage](/guides/plans), and read your current count with `GET /v1/usage` ([Check your usage](/guides/plans#check-your-usage)).
 - **A brand-restricted API key sees only its brands.** Use brands to keep agency clients apart. See [Brand restrictions](/guides/scoped-keys#brand-restrictions).
 - **Creating a brand is not idempotent.** Brand names are not unique, so a retried `POST /v1/brands` creates a duplicate. See [Create requests are not idempotent](/guides/ids#create-requests-are-not-idempotent).
@@ -43,7 +43,7 @@ An account is one connected social account: an Instagram account, a Facebook log
 }
 ```
 
-You connect an account with `POST /v1/accounts/connect` and send the person through the platform's consent screen. SocialAPI's own app connects most platforms, so you register nothing. X, Telegram, Bluesky, and App Store Connect use your own app or credentials. See [Connect accounts](/guides/connect-accounts) and [Platform apps](/guides/platform-credentials).
+You connect an account with `POST /v1/accounts/connect` and send the person through the platform's consent screen. SocialAPI.ai's own app connects most platforms, so you register nothing. X, Telegram, Bluesky, and App Store Connect use your own app or credentials. See [Connect accounts](/guides/connect-accounts) and [Platform apps](/guides/platform-credentials).
 
 An account's `status` is `active`, `reconnect_recommended`, or `token_expired`. Reconnecting keeps the account's ID. See [Account status](/guides/connect-accounts#account-status).
 
@@ -74,12 +74,12 @@ A post is one piece of outbound content. One `POST /v1/posts` call can send it t
 
 - **A request publishes only with `publish_now` or `scheduled_at`.** With neither, `POST /v1/posts` saves a draft.
 - **A post is `draft`, `scheduled`, `publishing`, `published`, `partial`, `failed`, or `cancelled`.** A target is `pending`, `publishing`, `published`, `failed`, or `unpublished`. See [Post status](/guides/delivery#post-status).
-- **An HTTP success means SocialAPI accepted the post.** Delivery to each platform finishes afterwards: read the post again or wait for a `post.*` webhook event. See [Track post delivery](/guides/delivery).
+- **An HTTP success means SocialAPI.ai accepted the post.** Delivery to each platform finishes afterwards: read the post again or wait for a `post.*` webhook event. See [Track post delivery](/guides/delivery).
 - **Metric names are the same on every platform.** Where a platform reports a count, it uses the keys `likes`, `comments`, `shares`, and `saves`. A key the platform does not report is `0`. A Google Business Profile target has no `metrics` object, or one whose four keys are all `0`. LinkedIn and Pinterest targets return `501 resource.not_supported`. Instagram, TikTok, YouTube, and Zalo add keys such as `views`: see [Analytics](/guides/analytics#read-live-post-metrics).
 
 ## Interaction
 
-An interaction is anything inbound on an account: a comment on one of your posts, a DM, a mention, or a review. You read interactions with the [inbox endpoints](/guides/inbox), and SocialAPI also sends them to your server as [webhook events](/guides/webhook-events).
+An interaction is anything inbound on an account: a comment on one of your posts, a DM, a mention, or a review. You read interactions with the [inbox endpoints](/guides/inbox), and SocialAPI.ai also sends them to your server as [webhook events](/guides/webhook-events).
 
 Comments, reviews, DMs, and mentions have different IDs and different item shapes:
 
@@ -112,7 +112,8 @@ A comment returned by the REST API is a flat object:
     "can_delete": true,
     "can_hide": true,
     "can_like": false,
-    "can_private_reply": true
+    "can_private_reply": true,
+    "can_reply_with_media": false
   }
 }
 ```
@@ -121,11 +122,11 @@ The same comment in a `comment.received` webhook event is nested: `author` holds
 
 ## Capability
 
-A capability is what one platform lets you do with one kind of feature: reply to a comment, hide it, like it, send a private reply, send a DM, reply to a review. Platforms differ, so SocialAPI reports capabilities instead of making you branch on platform names.
+A capability is what one platform lets you do with one kind of feature: reply to a comment, hide it, like it, send a private reply, send a DM, reply to a review. Platforms differ, so SocialAPI.ai reports capabilities instead of making you branch on platform names.
 
-Each comment carries a `capabilities` object with `can_reply`, `can_delete`, `can_hide`, `can_like`, and `can_private_reply`. Read it before you show a button or call an action.
+Each comment carries a `capabilities` object with `can_reply`, `can_delete`, `can_hide`, `can_like`, `can_private_reply`, and `can_reply_with_media`. Read it before you show a button or call an action.
 
-An action the platform does not support returns `501` with `error.code: "resource.not_supported"`. Retrying does not change that answer.
+An action the platform does not support returns `501` with `error.code: "resource.not_supported"`. On a platform that has DMs or comments but lacks the feature, an attachment on a DM or a comment reply, `text_format: "markers"`, unsending a message, and a typing indicator or seen receipt return `400` instead, each with its own `validation.*` code: see [Errors](/guides/errors#inbox-comments-messages-and-reviews). Retrying does not change either answer.
 
 For the whole picture, [Supported platforms](/platforms/overview) compares every platform, and each platform page lists its own Capabilities table.
 

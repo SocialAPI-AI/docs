@@ -6,7 +6,7 @@ icon: "cart-shopping"
 tag: "Beta"
 ---
 
-A conversion event is an action a person takes on your website, in your app, or in your store, such as a purchase. You send it from your server to the ads platform, which matches it to the person who saw the ad and uses it in its reports and its delivery. SocialAPI hashes the emails, phone numbers, names, and external IDs in each event with SHA-256 before it sends the event.
+A conversion event is an action a person takes on your website, in your app, or in your store, such as a purchase. You send it from your server to the ads platform, which matches it to the person who saw the ad and uses it in its reports and its delivery. SocialAPI.ai hashes the emails, phone numbers, names, and external IDs in each event with SHA-256 before it sends the event.
 
 <Note>
   The Ads API is in beta: see [Beta access](/guides/ads/beta-access).
@@ -66,11 +66,36 @@ Response (HTTP 200):
 
 ### Where events go
 
-| Platform | `destination_id` |
-|---|---|
-| Meta Ads | The ID of a dataset or pixel |
-| Google Ads | The numeric ID of a conversion action |
-| TikTok Ads | The Pixel Code for web events, or the ID of an app, offline, or CRM event source |
+`destination_id` names where the platform records the events. [`GET /v1/accounts/{account_id}/ads/assets`](/guides/ads/assets) lists the IDs: send the `id` of the asset you choose.
+
+| Platform | `destination_id` | Where to find it |
+|---|---|---|
+| Meta Ads | The ID of a dataset or pixel | `GET /assets?type=dataset` |
+| Google Ads | The numeric ID of a conversion action | `GET /assets?type=conversion_action` |
+| TikTok Ads | The Pixel Code for web events | `GET /assets?type=dataset` |
+| TikTok Ads | The ID of an app, offline, or CRM event source | TikTok Events Manager |
+
+This request lists the datasets and pixels of a Meta ad account:
+
+```bash
+curl "https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/ads/assets?type=dataset" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), with `raw` trimmed:
+
+```json
+{
+  "data": [
+    {
+      "id": "881122334455667",
+      "name": "Acme web shop",
+      "type": "dataset",
+      "raw": { "id": "881122334455667" }
+    }
+  ]
+}
+```
 
 ### Event fields
 
@@ -94,7 +119,7 @@ Response (HTTP 200):
 
 | Field | Description |
 |---|---|
-| `email`, `phone`, `first_name`, `last_name`, `external_id` | Who the person is. SocialAPI hashes them |
+| `email`, `phone`, `first_name`, `last_name`, `external_id` | Who the person is. SocialAPI.ai hashes them |
 | `country`, `postal_code` | Two-letter country code and postal code |
 | `click_id` | The platform's click ID: `fbc` on Meta, `gclid` on Google, `ttclid` on TikTok |
 | `browser_id` | The platform's browser ID: `fbp` on Meta, `ttp` on TikTok |
@@ -106,7 +131,7 @@ To hash the identifiers yourself, set `hashed` to `true` next to `events`. The r
 
 ## How errors apply to a request
 
-SocialAPI checks every event before it sends any. One event that fails the check stops the whole request, and `error.meta.index` is its position in `events`, starting at 0. Fix it and send the request again. An invalid `action_source` on TikTok is the exception: it returns `meta.field: "events"` and no `meta.index`.
+SocialAPI.ai checks every event before it sends any. One event that fails the check stops the whole request, and `error.meta.index` is its position in `events`, starting at 0. Fix it and send the request again. An invalid `action_source` on TikTok is the exception: it returns `meta.field: "events"` and no `meta.index`.
 
 On TikTok Ads, events of different sources in one request are sent to TikTok one source at a time. If TikTok refuses one source, the events of the sources before it are already reported. Send `event_id` on every event, so that a retry does not count an event twice.
 
@@ -129,14 +154,15 @@ The codes shared by every ads endpoint are on the [overview](/guides/ads/overvie
 
 ## Scopes
 
-The endpoint needs the `ads:write` key scope and the `ads.write` permission.
+Sending conversions needs the `ads:write` key scope and the `ads.write` permission. Listing the assets needs `ads:read` and `ads.read`.
 
 ## Use from an AI agent
 
-The [MCP server](/integrations/overview) has `social_api_send_ad_conversions`.
+The [MCP server](/integrations/overview) has `social_api_send_ad_conversions`, and `social_api_list_ad_assets` to find the `destination_id`.
 
 ## Related
 
+- [Ad assets](/guides/ads/assets): find the dataset, pixel, or conversion action to send events to
 - [Insights](/guides/ads/insights): read the `conversions` figure of your ads
 - [Audiences](/guides/ads/audiences): target the customers behind the events
 - [Leads](/guides/ads/leads): read leads, then report the ones that became sales

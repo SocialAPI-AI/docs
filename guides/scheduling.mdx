@@ -3,7 +3,7 @@ title: Schedule posts
 description: Schedule a post to publish at a future time on every platform, edit or cancel it, and learn how posting caps and failures affect a scheduled post.
 ---
 
-Scheduling publishes a post at a time you choose. Send `scheduled_at` with `POST /v1/posts`, and SocialAPI holds the post and sends it to each target when the time arrives. Every platform accepts `scheduled_at`: SocialAPI does the waiting, not the platform.
+Scheduling publishes a post at a time you choose. Send `scheduled_at` with `POST /v1/posts`, and SocialAPI.ai holds the post and sends it to each target when the time arrives. Every platform accepts `scheduled_at`: SocialAPI.ai does the waiting, not the platform.
 
 A scheduled post costs 1 post credit when you create it, whatever the number of targets. Editing and cancelling cost nothing. See [Plans and usage](/guides/plans#what-counts-as-a-post-or-interaction).
 
@@ -65,13 +65,13 @@ Response (HTTP 201):
 }
 ```
 
-The post is `scheduled` and each target is `pending`. SocialAPI sends `post.scheduled` when the post is created.
+The post is `scheduled` and each target is `pending`. SocialAPI.ai sends `post.scheduled` when the post is created.
 
 - **Time:** with at least one target, a `scheduled_at` in the past returns `400 validation.field_invalid`. With no targets, the post is saved as a draft. A value that is not RFC 3339 returns `400 validation.field_invalid`. Include the UTC offset or `Z`.
 - **One time per target:** a target can set its own `scheduled_at`, which overrides the post's. The post's `scheduled_at` is the earliest of them.
 - **Without targets:** a post with no targets is saved as a draft, even with `scheduled_at`.
 - **Both flags:** when you send `publish_now` and `scheduled_at` together, the post is scheduled.
-- **Validation:** SocialAPI validates the post when you schedule it, so a violation returns `400 publishing.validation_failed` immediately, and validates the post again when its time arrives.
+- **Validation:** SocialAPI.ai validates the post when you schedule it, so a violation returns `400 publishing.validation_failed` immediately, and validates the post again when its time arrives.
 - **Allowance:** at the post allowance, scheduling returns `429 validation.post_limit_exhausted` and creates nothing.
 
 ## Stagger targets
@@ -120,7 +120,7 @@ flowchart LR
   E -->|"failed or partial: POST /posts/{post_id}/retry"| C
 ```
 
-A scheduled post keeps the status `scheduled` while it waits for its time and while SocialAPI sends it, until every target has settled. While SocialAPI sends it, each target shows `publishing`. The post then becomes `published`, `partial`, or `failed`, and SocialAPI sends one `post.published`, `post.partial`, or `post.failed` event. The statuses and the per-target fields are in [Track post delivery](/guides/delivery#post-status).
+A scheduled post keeps the status `scheduled` while it waits for its time and while SocialAPI.ai sends it, until every target has settled. While SocialAPI.ai sends it, each target shows `publishing`. The post then becomes `published`, `partial`, or `failed`, and SocialAPI.ai sends one `post.published`, `post.partial`, or `post.failed` event. The statuses and the per-target fields are in [Track post delivery](/guides/delivery#post-status).
 
 ## Edit or reschedule
 
@@ -133,7 +133,7 @@ curl -X PATCH https://api.social-api.ai/v1/posts/7c9e6679-7425-40de-944b-e07fc1f
   -d '{"scheduled_at": "2026-10-21T14:00:00Z"}'
 ```
 
-The response is HTTP 200 with the updated post. SocialAPI sends `post.updated` with `changed_fields`. An edit to the content or targets runs validation again. A post in any status other than `draft`, `scheduled`, or `failed` returns `409 post.state_invalid`. [Publish a post](/guides/publishing#edit-a-post-before-it-publishes) lists every editable field.
+The response is HTTP 200 with the updated post. SocialAPI.ai sends `post.updated` with `changed_fields`. An edit to the content or targets runs validation again. A post in any status other than `draft`, `scheduled`, or `failed` returns `409 post.state_invalid`. [Publish a post](/guides/publishing#edit-a-post-before-it-publishes) lists every editable field.
 
 ## Publish now
 
@@ -141,25 +141,25 @@ The response is HTTP 200 with the updated post. SocialAPI sends `post.updated` w
 
 ## Cancel a scheduled post
 
-`DELETE /v1/posts/{post_id}` cancels a `scheduled` post: SocialAPI removes the post and sends nothing. The response is HTTP 200 with `{"success": true, "deleted": true}`, and SocialAPI sends `post.deleted`. The post credit is not returned. Deleting a post that is already `publishing` returns `409 post.state_invalid`. See [Delete a post](/guides/delivery#delete-a-post).
+`DELETE /v1/posts/{post_id}` cancels a `scheduled` post: SocialAPI.ai removes the post and sends nothing. The response is HTTP 200 with `{"success": true, "deleted": true}`, and SocialAPI.ai sends `post.deleted`. The post credit is not returned. Deleting a post that is already `publishing` returns `409 post.state_invalid`. See [Delete a post](/guides/delivery#delete-a-post).
 
 ## Posting caps can delay a scheduled post
 
-SocialAPI caps how many posts one account publishes per hour and per 24 hours, by platform. A scheduled post that reaches a cap is not failed. The target stays `pending`, and SocialAPI publishes it when the cap window clears, so the post goes out later than `scheduled_at`. The caps and their values are in [Rate limits](/guides/rate-limits#posting-velocity-caps). Immediate publishes that reach a cap return `429 publishing.velocity_limit` instead.
+SocialAPI.ai caps how many posts one account publishes per hour and per 24 hours, by platform. A scheduled post that reaches a cap is not failed. The target stays `pending`, and SocialAPI.ai publishes it when the cap window clears, so the post goes out later than `scheduled_at`. The caps and their values are in [Rate limits](/guides/rate-limits#posting-velocity-caps). Immediate publishes that reach a cap return `429 publishing.velocity_limit` instead.
 
 ## When a scheduled post fails
 
-SocialAPI makes one delivery attempt per target at the scheduled time. A failed attempt is final: the target becomes `failed` with its `error`, the post becomes `failed` or `partial`, and SocialAPI sends one `post.failed` or `post.partial` event. Nothing is re-sent automatically. A scheduled post's credit is not returned when it fails.
+SocialAPI.ai makes one delivery attempt per target at the scheduled time. A failed attempt is final: the target becomes `failed` with its `error`, the post becomes `failed` or `partial`, and SocialAPI.ai sends one `post.failed` or `post.partial` event. Nothing is re-sent automatically. A scheduled post's credit is not returned when it fails.
 
 Common causes are a disconnected account (`publishing.delivery.account_load_failed`), an account that lost the `posts.write` [permission](/guides/permissions) (`account.permission_missing`), content that stopped passing validation (`validation.publish`), and a platform refusal (`platform.{platform}.*`). The causes are in [Track post delivery](/guides/delivery#target-errors).
 
 To send a failed post again, fix the cause, optionally edit the post, and call `POST /v1/posts/{post_id}/retry`. It re-sends only the failed targets and costs 1 post credit.
 
-A scheduled post still publishes when your SocialAPI account is past due. See [Past-due accounts](/guides/plans#past-due-accounts).
+A scheduled post still publishes when your SocialAPI.ai account is past due. See [Past-due accounts](/guides/plans#past-due-accounts).
 
 ## YouTube has 2 schedulers
 
-On YouTube, `scheduled_at` makes SocialAPI upload the video at that time, and `platform_data.youtube.publish_at` uploads it now and lets YouTube make it public later. See [Schedule a YouTube post](/platforms/youtube/publishing#schedule-a-post).
+On YouTube, `scheduled_at` makes SocialAPI.ai upload the video at that time, and `platform_data.youtube.publish_at` uploads it now and lets YouTube make it public later. See [Schedule a YouTube post](/platforms/youtube/publishing#schedule-a-post).
 
 ## Read scheduling support from the API
 
