@@ -5,7 +5,7 @@ description: Connect Instagram Business and Creator accounts to publish, moderat
 icon: "instagram"
 ---
 
-The Instagram API in SocialAPI connects an Instagram Business or Creator account through Instagram Login by default, or through Facebook Login when the account has a linked Facebook Page: see [Connect through Facebook Login](#connect-through-facebook-login). It publishes posts, Reels, carousels, and Stories, reads and moderates comments, sends private replies and direct messages (DMs), and reads mentions, stories, and insights. SocialAPI's own Meta app connects the account, so you register nothing: see [Platform apps](/guides/platform-credentials).
+The Instagram API in SocialAPI.ai connects an Instagram Business or Creator account through Instagram Login by default, or through Facebook Login when the account has a linked Facebook Page: see [Connect through Facebook Login](#connect-through-facebook-login). It publishes posts, Reels, carousels, and Stories, reads and moderates comments, sends private replies and direct messages (DMs), and reads mentions, stories, and insights. SocialAPI.ai's own Meta app connects the account, so you register nothing: see [Platform apps](/guides/platform-credentials).
 
 ## At a glance
 
@@ -18,7 +18,7 @@ The Instagram API in SocialAPI connects an Instagram Business or Creator account
 
 ## Capabilities
 
-An unsupported call returns `501 resource.not_supported`. Read the `capabilities` object on each comment instead of assuming (`can_like`, `can_private_reply`).
+An unsupported call returns `501 resource.not_supported` unless the table names another error. `text_format: "markers"` on a DM returns `400 validation.text_format_unsupported`, and an attachment on a public comment reply returns `400 validation.attachment_unsupported`. Read the `capabilities` object on each comment instead of assuming (`can_like`, `can_private_reply`).
 
 | Feature | Status | Condition |
 |---|---|---|
@@ -27,7 +27,7 @@ An unsupported call returns `501 resource.not_supported`. Read the `capabilities
 | Schedule a post | Yes | `scheduled_at` on the post |
 | First comment on a post | Yes | Not part of a Story |
 | Update a published post | No | Instagram does not allow a caption to change after publishing. On a post that is also live on Facebook, `PATCH /v1/posts/{post_id}` edits the Facebook text, keeps the Instagram caption, and lists the Instagram account in `not_updated_account_ids`. A post live only on Instagram returns `409 post.state_invalid`. A `draft`, `scheduled`, or `failed` post can be edited before it publishes |
-| Delete a published post | Partial | Instagram Login: `DELETE /v1/posts/{post_id}` returns HTTP 200 with `results[].outcome: "not_supported"` for the Instagram target, and the post stays live. `POST /v1/posts/{post_id}/unpublish` returns `501 resource.not_supported`. Delete the post in the Instagram app. [Facebook Login](#connect-through-facebook-login): `DELETE /v1/posts/{post_id}` deletes the post from Instagram, and `POST /v1/posts/{post_id}/unpublish` removes it from Instagram and keeps it in SocialAPI |
+| Delete a published post | Partial | Instagram Login: `DELETE /v1/posts/{post_id}` returns HTTP 200 with `results[].outcome: "not_supported"` for the Instagram target, and the post stays live. `POST /v1/posts/{post_id}/unpublish` returns `501 resource.not_supported`. Delete the post in the Instagram app. [Facebook Login](#connect-through-facebook-login): `DELETE /v1/posts/{post_id}` deletes the post from Instagram, and `POST /v1/posts/{post_id}/unpublish` removes it from Instagram and keeps it in SocialAPI.ai |
 | List posts | Yes | Posts, Reels, and carousels |
 | List active stories | Yes | Only stories that are live now |
 | List comments and replies | Yes | Comments are read per post. See [Instagram comments](/platforms/instagram/comments) |
@@ -36,9 +36,10 @@ An unsupported call returns `501 resource.not_supported`. Read the `capabilities
 | Like a comment | Partial | Instagram Login: `501 resource.not_supported`, and `can_like` is `false` on every comment. [Facebook Login](#connect-through-facebook-login): yes, and `can_like` is `true` |
 | Private reply to a comment | Yes | One per comment, within 7 days of the comment. See [Send a private reply](/platforms/instagram/comments#send-a-private-reply) |
 | DMs: list, read, send | Yes | Inside the 24-hour messaging window. Text, attachments, quick replies, buttons, cards. See [Instagram direct messages](/platforms/instagram/messages) |
-| Reply to a DM after 24 hours (`HUMAN_AGENT`) | Conditional | Instagram Login only, once enabled for your SocialAPI account. Facebook Login returns `422 messaging.tag_not_supported`. See [Reply after 24 hours with HUMAN_AGENT](/platforms/instagram/messages#reply-after-24-hours-with-human_agent) |
+| Reply to a DM after 24 hours (`HUMAN_AGENT`) | Conditional | Instagram Login only, once enabled for your SocialAPI.ai account. Facebook Login returns `422 messaging.tag_not_supported`. See [Reply after 24 hours with HUMAN_AGENT](/platforms/instagram/messages#reply-after-24-hours-with-human_agent) |
+| Reply to a message in a DM | Conditional | `reply_to_message_id` works on [Facebook Login](#connect-through-facebook-login) only. Instagram Login returns `422 platform.instagram.invalid_parameter`. Read `capabilities.reply_to` on the conversation |
 | React to a DM | Yes | |
-| Unsend or delete a DM | No | Only the Instagram app can |
+| Unsend or delete a DM | No | Only the Instagram app can. `400 validation.unsend_unsupported` |
 | Messaging participant profile | Yes | Only for a person who messaged the account or tapped an icebreaker or the persistent menu. See [Participant profile](/platforms/instagram/messages#participant-profile) |
 | Mentions | Partial | `GET /v1/accounts/{account_id}/mentions` returns media the account is tagged in. Caption and comment @mentions arrive as `mention.received` events only |
 | Reply to a mention | Yes | |
@@ -112,7 +113,7 @@ Response (HTTP 202):
 }
 ```
 
-The person signs in to Facebook, not Instagram, and approves the scopes in [Facebook Login scopes](#facebook-login-scopes). The redirect then carries `status=selection_required`, and you choose which Instagram accounts join the brand as described in [Choose Facebook Pages](/guides/connect-accounts#choose-facebook-pages). When `facebook_page_selection` is `false` on your SocialAPI account (`GET /v1/users/me`), or the connection started from an invite link, the redirect carries `status=success` and the brand's Instagram account instead.
+The person signs in to Facebook, not Instagram, and approves the scopes in [Facebook Login scopes](#facebook-login-scopes). The redirect then carries `status=selection_required`, and you choose which Instagram accounts join the brand as described in [Choose Facebook Pages](/guides/connect-accounts#choose-facebook-pages). When `facebook_page_selection` is `false` on your SocialAPI.ai account (`GET /v1/users/me`), or the connection started from an invite link, the redirect carries `status=success` and the brand's Instagram account instead.
 
 ### More than one Instagram account under one login
 
@@ -138,9 +139,10 @@ Hold each Instagram account through one path. Connecting through Facebook Login 
 |---|---|---|
 | Linked Facebook Page | Not needed | Required |
 | Instagram accounts per connection | One | Every account the login administers, each as a Page of the brand's Instagram account |
-| Delete a published post | No | Yes: `DELETE /v1/posts/{post_id}` deletes it, and `POST /v1/posts/{post_id}/unpublish` removes it from Instagram and keeps it in SocialAPI |
+| Delete a published post | No | Yes: `DELETE /v1/posts/{post_id}` deletes it, and `POST /v1/posts/{post_id}/unpublish` removes it from Instagram and keeps it in SocialAPI.ai |
 | Like a comment | No | Yes |
-| `message_tag: "HUMAN_AGENT"` on a DM | A reply a member of your team types, up to 7 days after the person's last message, once enabled for your SocialAPI account | `422 messaging.tag_not_supported`. The 24-hour window applies |
+| `message_tag: "HUMAN_AGENT"` on a DM | A reply a member of your team types, up to 7 days after the person's last message, once enabled for your SocialAPI.ai account | `422 messaging.tag_not_supported`. The 24-hour window applies |
+| `reply_to_message_id` on a DM | `422 platform.instagram.invalid_parameter` | Yes |
 | `content_type` on a post | Required | Optional. `stories` and `carousel` apply as given. Otherwise, including `feed` and `reel`, the media decides: one video publishes as a Reel, one image as a feed post, 2 or more items as a carousel |
 | Paid-partnership label | Either key fails validation | `platform_data.is_paid_partnership` (`true` or `false`) and `platform_data.branded_content_sponsor_ids` (1 or 2 numeric Instagram account IDs) |
 | Scope names | `instagram_business_*` | `instagram_*` and `pages_*` |
@@ -149,7 +151,7 @@ Every other row of the Capabilities table behaves the same on both paths.
 
 ### Facebook Login scopes
 
-SocialAPI's Meta app requests these scopes at connect. You apply for no app review. Each scope belongs to the account [permissions](/guides/permissions) in the last column, and the consent screen asks for the scopes of the permissions you selected. The scopes marked Every account are always requested.
+SocialAPI.ai's Meta app requests these scopes at connect. You apply for no app review. Each scope belongs to the account [permissions](/guides/permissions) in the last column, and the consent screen asks for the scopes of the permissions you selected. The scopes marked Every account are always requested.
 
 | Scope | Used for | Permissions |
 |---|---|---|
@@ -171,11 +173,11 @@ The account stays limited to the permissions you selected: an account connected 
 
 ## Comments
 
-SocialAPI lists the comments on an Instagram post, replies in public, sends a private reply to the person who commented, and hides, unhides, and deletes comments. Liking a comment needs [Facebook Login](#connect-through-facebook-login). The endpoints, private-reply rules, limits, and errors are in [Instagram comments](/platforms/instagram/comments).
+SocialAPI.ai lists the comments on an Instagram post, replies in public, sends a private reply to the person who commented, and hides, unhides, and deletes comments. Liking a comment needs [Facebook Login](#connect-through-facebook-login). The endpoints, private-reply rules, limits, and errors are in [Instagram comments](/platforms/instagram/comments).
 
 ## Direct messages
 
-SocialAPI lists the DM conversations of an Instagram account, reads their messages, and sends text, attachments, and interactive messages inside the 24-hour messaging window. It also reacts to messages, sends typing indicators and seen receipts, and reads the profile of a person in a conversation. The messaging window, `HUMAN_AGENT`, message sizes, and errors are in [Instagram direct messages](/platforms/instagram/messages).
+SocialAPI.ai lists the DM conversations of an Instagram account, reads their messages, and sends text, attachments, and interactive messages inside the 24-hour messaging window. It also reacts to messages, sends typing indicators and seen receipts, and reads the profile of a person in a conversation. The messaging window, `HUMAN_AGENT`, message sizes, and errors are in [Instagram direct messages](/platforms/instagram/messages).
 
 ## Mentions
 
@@ -306,7 +308,7 @@ The insight totals need the `analytics.read` [permission](/guides/permissions) o
 
 Story insights are being made available progressively. Until an account has them, these metrics are absent and `coverage` shows the gap.
 
-Instagram reports a story's figures once, when the story expires 24 hours after posting. `GET /v1/posts/{post_id}/analytics` returns them for a story you published through SocialAPI:
+Instagram reports a story's figures once, when the story expires 24 hours after posting. `GET /v1/posts/{post_id}/analytics` returns them for a story you published through SocialAPI.ai:
 
 | Metric | Meaning |
 |---|---|
@@ -314,7 +316,7 @@ Instagram reports a story's figures once, when the story expires 24 hours after 
 | `instagram_story_replies` | Replies to the story |
 | `instagram_story_navigation` | Taps while watching, with a `dimension` per action: `TAP_FORWARD`, `TAP_BACK`, `TAP_EXIT` |
 
-Instagram hides a story figure below 5, so that metric has no point. A story published in the Instagram app has no SocialAPI post ID and no history. Once story insights are available for an account you connected earlier, reconnect it with the `analytics.read` permission to receive them.
+Instagram hides a story figure below 5, so that metric has no point. A story published in the Instagram app has no SocialAPI.ai post ID and no history. Once story insights are available for an account you connected earlier, reconnect it with the `analytics.read` permission to receive them.
 
 ## Webhook events
 
@@ -332,7 +334,7 @@ Instagram accounts emit these events to your webhook endpoints. Payloads are in 
 | `dm.status.sent` | Instagram accepted a DM you sent |
 | `dm.status.read` | A person read a DM you sent. Instagram sends no delivery receipts, so there is no `dm.status.delivered` |
 | `account.connected` | You finished connecting or reconnecting the account |
-| `account.disconnected` | The person revoked access to the account on Instagram, or SocialAPI flagged the account for reconnection (`reconnect_required: true`, see `reason`) |
+| `account.disconnected` | The person revoked access to the account on Instagram, or SocialAPI.ai flagged the account for reconnection (`reconnect_required: true`, see `reason`) |
 | `account.updated` | The account lost [permissions](/guides/permissions) you did not remove yourself (`change` is `permissions_reduced`) |
 | `post.published`, `post.partial`, `post.failed` | A post to this account finished: see [Delivery](/guides/delivery) |
 
@@ -347,11 +349,11 @@ Every `post.*` event in [Webhook events](/guides/webhook-events#posts) is emitte
 | Posts | 45 per 24 hours and 25 per hour for each Instagram account, including each Instagram account under a Facebook Login connection. Instagram's own cap is 50 per rolling 24 hours: see [Posting velocity caps](/guides/rate-limits#posting-velocity-caps) |
 | Instagram's own rate limit | `429 platform.instagram.rate_limit`. Credit rules: see [when a credit comes back](/guides/plans#when-a-credit-comes-back) |
 
-`GET /v1/accounts/{account_id}/limits` returns the posts SocialAPI still accepts for the account in `posts_remaining` (rolling 24 hours) and `posts_hourly_remaining` (rolling hour): see [Read a platform's remaining quota](/guides/rate-limits#read-a-platforms-remaining-quota).
+`GET /v1/accounts/{account_id}/limits` returns the posts SocialAPI.ai still accepts for the account in `posts_remaining` (rolling 24 hours) and `posts_hourly_remaining` (rolling hour): see [Read a platform's remaining quota](/guides/rate-limits#read-a-platforms-remaining-quota).
 
 ## Scopes
 
-SocialAPI's Meta app requests these scopes at connect through Instagram Login. You apply for no app review. The scopes of Facebook Login are in [Facebook Login scopes](#facebook-login-scopes). Each scope belongs to the account [permissions](/guides/permissions) in the last column, and the consent screen asks for the scopes of the permissions you selected. `instagram_business_basic` is always requested.
+SocialAPI.ai's Meta app requests these scopes at connect through Instagram Login. You apply for no app review. The scopes of Facebook Login are in [Facebook Login scopes](#facebook-login-scopes). Each scope belongs to the account [permissions](/guides/permissions) in the last column, and the consent screen asks for the scopes of the permissions you selected. `instagram_business_basic` is always requested.
 
 | Scope | Used for | Permissions |
 |---|---|---|

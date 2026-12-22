@@ -5,7 +5,7 @@ description: Connect an account with only the permissions your integration uses,
 
 Account permissions limit what one connected account can do. A brand's first account on a platform gets every permission the platform supports unless you send `permissions`. Send `permissions` when you connect an account to ask for less: the person connecting sees a shorter consent screen where the platform allows it, and the account can do only what you selected.
 
-Permissions are not [API key scopes](/guides/scoped-keys). A permission limits what a connected account can do on its platform and is written `resource.action`. A key scope limits what an API key can do in SocialAPI and is written `resource:action`. Connecting an account and changing its permissions cost no credits.
+Permissions are not [API key scopes](/guides/scoped-keys). A permission limits what a connected account can do on its platform and is written `resource.action`. A key scope limits what an API key can do in SocialAPI.ai and is written `resource:action`. Connecting an account and changing its permissions cost no credits.
 
 ## Endpoints
 
@@ -49,7 +49,7 @@ Response (HTTP 202): the usual connect response, described in [Connect accounts]
 
 `permissions` is a list of the names in [The permissions](#the-permissions). Duplicates collapse, and the lists are always in the order of that table.
 
-- **Omitted.** SocialAPI keeps the permissions of the brand's existing account on that platform. A brand with none gets every permission. Reconnecting without `permissions` never changes them.
+- **Omitted.** SocialAPI.ai keeps the permissions of the brand's existing account on that platform. A brand with none gets every permission. Reconnecting without `permissions` never changes them.
 - **An empty list.** The request returns `400 validation.permissions_empty`.
 - **An unknown name.** The request returns `400 validation.permission_unknown`, and `error.meta.permission` holds the name.
 - **A name the platform has no use for.** The request is accepted. The name stays in `permissions` and never appears in `effective_permissions`. For example `reviews.read` on Instagram.
@@ -58,17 +58,17 @@ Response (HTTP 202): the usual connect response, described in [Connect accounts]
 
 | Permission | Covers |
 |---|---|
-| `posts.read` | Reading the account's posts from the platform, including posts published outside SocialAPI: `POST /v1/accounts/{account_id}/sync`, stories, collaborators, and exports |
+| `posts.read` | Reading the account's posts from the platform, including posts published outside SocialAPI.ai: `POST /v1/accounts/{account_id}/sync`, stories, collaborators, and exports |
 | `posts.write` | Publishing, editing, and deleting posts, the platform's posting options, such as TikTok creator info, and accepting or declining collaborator invites |
 | `comments.read` | Reading comments and mentions, and the `comment.received` and `mention.received` webhooks |
 | `comments.write` | Replying to, hiding, deleting, and liking comments, and replying to mentions |
 | `messages.read` | Reading conversations, messages, participant profiles, and follow status, and the `dm.*` webhooks |
-| `messages.write` | Sending and reacting to messages, typing indicators and seen receipts, and private replies to comments |
+| `messages.write` | Sending, unsending, and reacting to messages, typing indicators and seen receipts, and private replies to comments |
 | `reviews.read` | Reading reviews and the `review.*` webhooks |
 | `reviews.write` | Replying to reviews |
 | `analytics.read` | The analytics overview, account, brand, and post analytics, best times to post, live post metrics, and platform insights |
-| `ads.read` | Reading a connected ad account through the [Ads API](/guides/ads/overview) (Beta): campaigns, ad sets, ads, creatives, audiences, lead forms, leads, insights, targeting search, Google Ads queries, and the webhook URL and key for Google lead forms. Also covers the `ads.lead.created` and `ads.review_status.changed` webhooks |
-| `ads.write` | Creating, changing, and deleting campaigns, ad sets, ads, and audiences, creating and deleting creatives, uploading ad media, boosting posts, and sending conversions |
+| `ads.read` | Reading a connected ad account through the [Ads API](/guides/ads/overview) (Beta): campaigns, ad sets, ads, creatives, audiences, lead forms, leads, insights, targeting search, [ad assets](/guides/ads/assets), Google Ads [keywords](/guides/ads/keywords) and queries, and the webhook URL and key for Google lead forms. Also covers the `ads.lead.created` and `ads.review_status.changed` webhooks |
+| `ads.write` | Creating, changing, and deleting campaigns, ad sets, ads, Google Ads keywords, and audiences, creating and deleting creatives, uploading ad media, boosting posts, and sending conversions |
 
 ## Permissions per platform
 
@@ -96,7 +96,7 @@ An account can use a permission only on a platform that supports it. The other n
 
 - **Follows the selection.** The consent screen asks for the platform scopes of the permissions you selected. A platform scope that serves more than one permission can make the screen show more than you selected: Instagram asks for comments and for messages as 1 scope each, covering reading and writing. Facebook asks for messages as 1 scope, and asks for `pages_read_user_content` for both `comments.read` and `comments.write`. Pinterest asks for `boards:read` and `pins:read` for both `posts.read` and `posts.write`. Threads asks for publishing and deleting as 1 pair of scopes shared by `posts.write` and `comments.write`. X asks for `tweet.write` once for `posts.write` and `comments.write`. Google Ads asks for 1 scope that covers reading and writing campaigns, and for access to customer data only with `ads.write`. The account stays limited to your selection: an Instagram account connected with `comments.read` alone cannot reply to comments.
 - **The same for every selection.** The platform shows its fixed list of scopes. Google Business Profile asks for 3 identity scopes and 1 scope, `business.manage`, that covers all of its permissions. YouTube asks for 1 scope that covers everything except YouTube Analytics, which has a scope of its own: see [YouTube scopes](/platforms/youtube#scopes). TikTok (except a creator connection), WhatsApp, Zalo, Meta Ads, and TikTok Ads ask for no scope that depends on your selection. The account is still limited to your selection, and an account connected with `reviews.read` alone cannot reply to reviews.
-- **No selection step.** Telegram, Bluesky, and App Store Connect connect without a consent screen, so SocialAPI alone enforces your selection.
+- **No selection step.** Telegram, Bluesky, and App Store Connect connect without a consent screen, so SocialAPI.ai alone enforces your selection.
 
 Each platform's page lists the scopes it requests, under Scopes.
 
@@ -108,20 +108,22 @@ Every account has three lists:
 |---|---|
 | `permissions` | What you selected, or `null` for every permission, including ones added later. Always present |
 | `effective_permissions` | What the account can use now. Always a list, empty when none apply |
-| `partial_permissions` | The effective permissions that work but give only part of their data. Always a list, empty when SocialAPI reports none |
+| `partial_permissions` | The effective permissions that work but give only part of their data. Always a list, empty when SocialAPI.ai reports none |
 
 `effective_permissions` is `permissions` limited to what the platform supports and what the person connecting granted. The person can decline part of the consent screen, and a platform can withdraw access later.
 
 A permission in `partial_permissions` works, but the person did not grant everything it uses on the platform's consent screen. Calls that need it still go through, without the part that is missing. For example, a TikTok account whose owner declined the insights has `analytics.read` in both `effective_permissions` and `partial_permissions`: its follower counts arrive, and its insights do not. To get the rest, [reconnect the account](/guides/connect-accounts#reconnect-an-account) and have the person accept everything. On TikTok, `analytics.read` appears in `partial_permissions` once TikTok has declined a request for the insights, so an account you just connected shows `[]` at first.
 
+On Meta Ads, `business_management` is an optional scope. An account connected without `business_management` keeps `ads.read` in `effective_permissions`, and `partial_permissions` also lists `ads.read`. Campaigns, insights, Pages, and datasets work, and only the [business portfolio](/guides/ads/assets#types-and-where-each-id-goes) that owns the ad account cannot be read. The other optional scopes are in [Meta Ads scopes](/platforms/meta-ads#scopes).
+
 An empty `partial_permissions` does not prove that the person granted everything: on Facebook and LinkedIn, some missing grants are not reported. [Insights that need a permission](/guides/analytics#insights-that-need-a-permission) names them and lists what each platform asks for.
 
-A call that needs a permission outside `effective_permissions` fails with `403 account.permission_missing`, and `error.meta.permission` names it. The refusal comes before the call reaches the platform. A platform's unsupported operation keeps its usual answer, `501 resource.not_supported`, whatever the permissions. These calls answer differently:
+A call that needs a permission outside `effective_permissions` fails with `403 account.permission_missing`, and `error.meta.permission` names it. The refusal comes before the call reaches the platform. A platform's unsupported operation keeps its usual answer, `501 resource.not_supported`, whatever the permissions. These unsupported operations return `400` instead, once the account has the permission the call needs: an attachment on a DM or a comment reply (`validation.attachment_unsupported`), `text_format: "markers"` (`validation.text_format_unsupported`), unsending a message (`validation.unsend_unsupported`), and a sender action (`validation.sender_action_unsupported`). When the permission is missing, the calls below answer differently:
 
 - **Publishing** (`POST /v1/posts`, `POST /v1/posts/{post_id}/publish`, `POST /v1/posts/{post_id}/retry`, and a scheduled post when it is delivered) reports `account.permission_missing` on the target and returns no `403`.
 - **Removing a published post from a platform.** `DELETE /v1/posts/{post_id}` reports the target in `results` with `outcome: "failed"` and leaves it `published`. `POST /v1/posts/{post_id}/unpublish` returns `500 system.internal`, and the target stays `published`.
 - **Live post metrics** (`GET /v1/posts/{post_id}/metrics`) report `resource.not_found` on the target.
-- **Lists.** `GET /v1/inbox/comments`, `GET /v1/inbox/conversations`, and `GET /v1/inbox/conversations/{conversation_id}/messages` never return `account.permission_missing`. Without the matching read permission, items that did not come from SocialAPI are not added to them. Removing the permission deletes what they already held: see [Removing a permission deletes data](#removing-a-permission-deletes-data).
+- **Lists.** `GET /v1/inbox/comments`, `GET /v1/inbox/conversations`, and `GET /v1/inbox/conversations/{conversation_id}/messages` never return `account.permission_missing`. Without the matching read permission, items that did not come from SocialAPI.ai are not added to them. Removing the permission deletes what they already held: see [Removing a permission deletes data](#removing-a-permission-deletes-data).
 - **Review accounts.** `GET /v1/inbox/reviews` does not check `reviews.read`.
 
 A refused call costs what its path charges:
@@ -132,7 +134,7 @@ A refused call costs what its path charges:
 
 An account without a permission also stops receiving what it covers:
 
-- **Webhooks and Automations.** Comments, mentions, messages, and reviews for a permission the account lacks are dropped: they do not reach your webhook endpoints, your Automations, or the inbox. With `messages.write` alone, the account still receives `dm.status.read` on Instagram, `dm.status.delivered` and `dm.status.read` on Facebook, and, on WhatsApp, every `dm.status.*` event and `dm.sent` for messages sent through SocialAPI. It receives no `dm.sent` and no `dm.status.sent` on Instagram or Facebook.
+- **Webhooks and Automations.** Comments, mentions, messages, and reviews for a permission the account lacks are dropped: they do not reach your webhook endpoints, your Automations, or the inbox. With `messages.write` alone, the account still receives `dm.status.read` on Instagram, `dm.status.delivered` and `dm.status.read` on Facebook, and, on WhatsApp, every `dm.status.*` event and `dm.sent` for messages sent through SocialAPI.ai. It receives no `dm.sent` and no `dm.status.sent` on Instagram or Facebook.
 - **Ads events.** Without `ads.read`, an ad account sends neither `ads.lead.created` nor `ads.review_status.changed`.
 - **Posts.** A post to an account without `posts.write` fails on its target with `account.permission_missing`, whether you publish it now or schedule it. For a scheduled post, the failure appears when the delivery runs.
 - **Analytics.** The account gets no new analytics history, and its history and best times return `403 account.permission_missing`.
@@ -172,7 +174,7 @@ Response (HTTP 201):
 }
 ```
 
-The response and every item of `GET /v1/invites` return `permissions` as you set it. `null` means you omitted it: when the link is used, SocialAPI applies the rule for an omitted `permissions` described in [Connect with permissions](#connect-with-permissions).
+The response and every item of `GET /v1/invites` return `permissions` as you set it. `null` means you omitted it: when the link is used, SocialAPI.ai applies the rule for an omitted `permissions` described in [Connect with permissions](#connect-with-permissions).
 
 ## Change an account's permissions
 
@@ -211,16 +213,16 @@ A request with neither `permissions` nor `post_series_enabled` returns `400 vali
 
 | Permission removed | Deleted at once |
 |---|---|
-| `comments.read` | The account's comments, and every post `GET /v1/inbox/comments` lists for the account, including posts published through SocialAPI |
+| `comments.read` | The account's comments, and every post `GET /v1/inbox/comments` lists for the account, including posts published through SocialAPI.ai |
 | `messages.read` | The account's conversations and messages, with their attachments |
-| `posts.read` | Posts SocialAPI read from the platform, including their analytics history. Posts you published through SocialAPI are kept |
+| `posts.read` | Posts SocialAPI.ai read from the platform, including their analytics history. Posts you published through SocialAPI.ai are kept |
 | `analytics.read` | The account's analytics history |
 | `posts.write`, `comments.write`, `messages.write`, `reviews.read`, `reviews.write` | Nothing. A post to the account fails on its target with `account.permission_missing`, and the other calls that need the permission fail with `403 account.permission_missing` |
 | `ads.read`, `ads.write` | Nothing. The ads requests that need the permission fail with `403 account.permission_missing` |
 
 If the deletion fails, the call fails and the permissions stay unchanged. Connecting the account again with a narrower `permissions` list deletes the same data.
 
-A permission the person declines on the consent screen when reconnecting leaves `effective_permissions`, and SocialAPI sends `account.updated`. It also deletes the same data, except on the first reconnect of an account connected before account permissions existed.
+A permission the person declines on the consent screen when reconnecting leaves `effective_permissions`, and SocialAPI.ai sends `account.updated`. It also deletes the same data, except on the first reconnect of an account connected before account permissions existed.
 
 ### Adding a permission
 
@@ -248,6 +250,7 @@ An update is checked only when it changes `steps` or sets `status` to `active`. 
 - `400 validation.permission_missing`: an Automation needs a permission the account does not have. `error.meta.permission` names it.
 - `403 platform.twitter.insufficient_scope`: X refused the call because the account's access lacks a scope.
 - `403 platform.google_ads.insufficient_scope`: the Google Ads account's access does not cover customer data.
+- `403 platform.meta_ads.insufficient_scope`: the Meta Ads account's access lacks the Meta scope in `error.meta.scope`, such as `business_management`. The account keeps its permissions.
 
 Every code is described in [Errors](/guides/errors).
 

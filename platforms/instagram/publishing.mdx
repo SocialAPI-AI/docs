@@ -1,7 +1,7 @@
 ---
 title: Instagram publishing
 sidebarTitle: "Publishing"
-description: Publish image, video, Reel, Story, and carousel posts to Instagram through SocialAPI, with platform-specific fields, limits, and error recovery.
+description: Publish image, video, Reel, Story, and carousel posts to Instagram through SocialAPI.ai, with platform-specific fields, limits, and error recovery.
 ---
 
 ## 1. Overview
@@ -33,7 +33,7 @@ Instagram processes media before it can be published, so every post type (image,
 
 `content_type` is required to publish or schedule an Instagram post, including a draft you publish later. Without it, the post fails validation with `400 publishing.validation_failed`. A draft can be saved without it, because drafts skip validation. On an account connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login), `content_type` is optional: see [Differences from Instagram Login](/platforms/instagram#differences-from-instagram-login).
 
-**File limits:** images must be JPEG and at most 8 MB. Videos must be MP4 or QuickTime, at most 300 MB, and 3 seconds to 15 minutes long. A Story video has the tighter limits of 3 to 60 seconds and 100 MB. A file outside these limits fails validation with `400 publishing.validation_failed`. SocialAPI does not convert files: convert a PNG to JPEG before you send it. Media you upload to SocialAPI (`source_type: "media_id"`) is checked against these limits. For a `url` item, SocialAPI checks the file type against these limits, and the size when the host reports it. The duration of a video sent by URL is not checked in advance, so a video outside the duration limits reaches Instagram and fails there.
+**File limits:** images must be JPEG and at most 8 MB. Videos must be MP4 or QuickTime, at most 300 MB, and 3 seconds to 15 minutes long. A Story video has the tighter limits of 3 to 60 seconds and 100 MB. A file outside these limits fails validation with `400 publishing.validation_failed`. SocialAPI.ai does not convert files: convert a PNG to JPEG before you send it. Media you upload to SocialAPI.ai (`source_type: "media_id"`) is checked against these limits. For a `url` item, SocialAPI.ai checks the file type against these limits, and the size when the host reports it. The duration of a video sent by URL is not checked in advance, so a video outside the duration limits reaches Instagram and fails there.
 
 **Caption limits:** 2,200 characters, 30 hashtags, and 20 mentions. More returns `400 publishing.validation_failed`.
 
@@ -44,7 +44,7 @@ Stories expire 24 hours after posting and carry no caption.
 Every Instagram post needs at least one image or video: Instagram has no text-only posts. An Instagram target with no `media` fails validation with `400 publishing.validation_failed`.
 
 <Warning>
-  Attach media through the `media` array. Each item sets a `source_type`: `media_id` for a file you uploaded to SocialAPI, or `url` for a public `http(s)` URL SocialAPI fetches at publish time. There is no separate `image_url`, `video_url`, or `media_urls` field. To upload first, use `POST /v1/media/upload` (multipart) or the presigned-URL flow (`GET /v1/media/upload-url` → `PUT` the file → `POST /v1/media/:id/verify`); the `verify` step is required, without it the media stays `pending`, and a post that names media that is not `ready` returns `400 publishing.validation_failed`.
+  Attach media through the `media` array. Each item sets a `source_type`: `media_id` for a file you uploaded to SocialAPI.ai, or `url` for a public `http(s)` URL SocialAPI.ai fetches at publish time. There is no separate `image_url`, `video_url`, or `media_urls` field. To upload first, use `POST /v1/media/upload` (multipart) or the presigned-URL flow (`GET /v1/media/upload-url` → `PUT` the file → `POST /v1/media/:id/verify`); the `verify` step is required, without it the media stays `pending`, and a post that names media that is not `ready` returns `400 publishing.validation_failed`.
 
   Instagram also accepts `source_type: "platform_attachment_id"` for a container you created through the Graph API yourself. It must then be the only item in `media`: Instagram cannot combine a pre-built container with other media, and doing so returns `422 publishing.media.mixing_unsupported`.
 </Warning>
@@ -100,7 +100,7 @@ Response (HTTP 201):
 }
 ```
 
-SocialAPI publishes in the background. The target moves from `pending` to `publishing`, then to `published` or `failed`. Poll `GET /v1/posts/{post_id}` or subscribe to the `post.published`, `post.partial`, and `post.failed` [webhook events](/guides/webhook-events). Publishing or scheduling costs 1 post credit; a draft is free (see [Plans and credits](/guides/plans)).
+SocialAPI.ai publishes in the background. The target moves from `pending` to `publishing`, then to `published` or `failed`. Poll `GET /v1/posts/{post_id}` or subscribe to the `post.published`, `post.partial`, and `post.failed` [webhook events](/guides/webhook-events). Publishing or scheduling costs 1 post credit; a draft is free (see [Plans and credits](/guides/plans)).
 
 ### Platform data fields
 
@@ -123,7 +123,7 @@ Send these keys in `platform_data.instagram` on the post, which applies them to 
 | `branded_content_sponsor_ids` | array of 1 or 2 numeric strings | feed, reel, carousel | Facebook Login only. Instagram account IDs of the sponsors named on the paid-partnership label. On Instagram Login it fails validation. |
 | `trial_params` | `{graduation_strategy}` | reel | Sets how a trial Reel graduates to your full audience. `graduation_strategy` is `"MANUAL"` or `"SS_PERFORMANCE"`. |
 
-SocialAPI forwards any additional keys in `platform_data.instagram` that the table above lists for the post type you publish, and no others. Any other key, including a key listed for another post type, is not sent, and `POST /v1/posts/validate` lists each one as a warning naming the key. `location_id` must be a string of digits, `share_to_feed` and `is_ai_generated` must be booleans, and `alt_text` on a Reel is not sent.
+SocialAPI.ai forwards any additional keys in `platform_data.instagram` that the table above lists for the post type you publish, and no others. Any other key, including a key listed for another post type, is not sent, and `POST /v1/posts/validate` lists each one as a warning naming the key. `location_id` must be a string of digits, `share_to_feed` and `is_ai_generated` must be booleans, and `alt_text` on a Reel is not sent.
 
 ### Reel cover
 
@@ -149,8 +149,8 @@ curl -X POST https://api.social-api.ai/v1/posts \
 
 - **Which key wins.** `cover_url` wins over both frame keys. `thumb_offset` is an alias of `video_cover_timestamp_ms`, and `thumb_offset` wins when you send both.
 - **Image rules.** Instagram asks for a JPEG of 8 MB or less on a public server, and recommends a 9:16 aspect ratio. Instagram crops any other ratio to its middle 9:16 area. When the Reel is shared to the feed, Instagram shows the middle 1:1 square of the cover, including a 9:16 one.
-- **A cover Instagram refuses.** SocialAPI does not check the image's type or size, and does not retry without the cover. If Instagram refuses the cover, the target fails: see [Errors](/guides/errors#instagram-and-facebook).
-- **Reels only.** On a feed, carousel, or Story post, SocialAPI sends none of the 3 keys. `POST /v1/posts/validate` then returns one warning on the field `cover`, and the post stays valid.
+- **A cover Instagram refuses.** SocialAPI.ai does not check the image's type or size, and does not retry without the cover. If Instagram refuses the cover, the target fails: see [Errors](/guides/errors#instagram-and-facebook).
+- **Reels only.** On a feed, carousel, or Story post, SocialAPI.ai sends none of the 3 keys. `POST /v1/posts/validate` then returns one warning on the field `cover`, and the post stays valid.
 - **Invalid values.** A `cover_url` that is not an absolute `http` or `https` URL fails validation with `400 publishing.validation_failed`. So does a `video_cover_timestamp_ms` that is not a whole number of 0 or more, or that is at or past the end of the video: see [Cover checks](/guides/publishing#cover-checks).
 
 ### AI-generated content
@@ -218,9 +218,9 @@ To correct a published post, delete it in the Instagram app and publish a new po
 
 ## 5. Delete post
 
-On an account connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login), `DELETE /v1/posts/{post_id}` deletes the post from Instagram, and `POST /v1/posts/{post_id}/unpublish` removes it from Instagram and keeps it in SocialAPI. The rest of this section covers Instagram Login.
+On an account connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login), `DELETE /v1/posts/{post_id}` deletes the post from Instagram, and `POST /v1/posts/{post_id}/unpublish` removes it from Instagram and keeps it in SocialAPI.ai. The rest of this section covers Instagram Login.
 
-On Instagram Login, `DELETE /v1/posts/{post_id}` returns HTTP 200 with `results[].outcome: "not_supported"` for an Instagram target, and the post stays live on Instagram. `POST /v1/posts/{post_id}/unpublish` returns `501 resource.not_supported` for an Instagram target. Instagram Login gives apps no media deletion call, so SocialAPI refuses rather than report a deletion that did not happen. Delete the post in the Instagram app.
+On Instagram Login, `DELETE /v1/posts/{post_id}` returns HTTP 200 with `results[].outcome: "not_supported"` for an Instagram target, and the post stays live on Instagram. `POST /v1/posts/{post_id}/unpublish` returns `501 resource.not_supported` for an Instagram target. Instagram Login gives apps no media deletion call, so SocialAPI.ai refuses rather than report a deletion that did not happen. Delete the post in the Instagram app.
 
 For a cross-platform post, the other platforms are still deleted or unpublished. The response names every platform whose content is still live, so an Instagram target refusing does not undo the targets that succeeded. See [Delete a post](/guides/delivery#delete-a-post).
 
@@ -266,7 +266,7 @@ Each post includes a `targets` array with per-platform status and engagement met
 
 **Metrics notes:**
 - `likes` and `comments` come from the media object itself. `shares`, `saves` and the insight metrics below are read live from `GET /v1/posts/{post_id}/metrics`.
-- `metrics_synced_at` reflects when SocialAPI last refreshed the metrics from Instagram.
+- `metrics_synced_at` reflects when SocialAPI.ai last refreshed the metrics from Instagram.
 
 ### Live metrics and insights
 
@@ -335,11 +335,11 @@ An Instagram target can include a `settings` object with the options Instagram r
 | `product_type` | string | Surface the post lives on: `FEED`, `REELS`, `STORY`, or `AD`. |
 | `audio_type` | string | Kind of audio on a Reel: `MUSIC` or `ORIGINAL_SOUND`. |
 
-`settings` is absent when Instagram reported none of these for the post. Instagram does not report location, user tag, audio name, or trial settings back, so those never appear here even when you set them at publish time. `settings` is also returned for posts published outside SocialAPI, since it reflects what Instagram reports at the time of the read for the post rather than what was sent through this API.
+`settings` is absent when Instagram reported none of these for the post. Instagram does not report location, user tag, audio name, or trial settings back, so those never appear here even when you set them at publish time. `settings` is also returned for posts published outside SocialAPI.ai, since it reflects what Instagram reports at the time of the read for the post rather than what was sent through this API.
 
 ### Media on published posts
 
-An Instagram target includes `platform_media`: every image and video on the published post, carousel slides in order. It is returned for posts published outside SocialAPI too, so you can read the photos and videos of an account's existing posts.
+An Instagram target includes `platform_media`: every image and video on the published post, carousel slides in order. It is returned for posts published outside SocialAPI.ai too, so you can read the photos and videos of an account's existing posts.
 
 | Field | Type | Description |
 |---|---|---|
@@ -353,7 +353,7 @@ The links expire. Download the files when you read the post rather than storing 
 
 `POST /v1/accounts/{account_id}/sync` covers up to the 500 most recent posts on an Instagram account. It returns at once and the sync runs in the background: poll `GET /v1/accounts/{account_id}/sync` until `state` is no longer `syncing`. Each account can be synced once every 15 minutes, and your plan sets a daily limit; see [Refresh an account's posts](/guides/analytics#refresh-an-accounts-posts). The account needs the `posts.read` [permission](/guides/permissions): without it the call returns `403 account.permission_missing`.
 
-`platform_media` is separate from `media`, which lists what you sent when publishing through SocialAPI and is empty for posts published elsewhere.
+`platform_media` is separate from `media`, which lists what you sent when publishing through SocialAPI.ai and is empty for posts published elsewhere.
 
 ---
 
@@ -369,11 +369,11 @@ If `first_comment` is set and the comment fails after publish, the post stays `p
 
 ### Stories expire
 
-Instagram removes a Story 24 hours after posting. The post stays in SocialAPI.
+Instagram removes a Story 24 hours after posting. The post stays in SocialAPI.ai.
 
 ### Posting caps
 
-SocialAPI refuses a publish that would pass 25 posts in an hour or 45 posts in 24 hours for one account, with `429 publishing.velocity_limit`. A scheduled post is held and published when the window clears. `GET /v1/accounts/{account_id}/limits` returns the posts SocialAPI still accepts in `posts_remaining` and `posts_hourly_remaining`. Instagram's own cap is 50 posts per rolling 24 hours, and posts published outside SocialAPI count toward it too. When Instagram refuses first, the target fails with `429 platform.instagram.rate_limit`. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
+SocialAPI.ai refuses a publish that would pass 25 posts in an hour or 45 posts in 24 hours for one account, with `429 publishing.velocity_limit`. A scheduled post is held and published when the window clears. `GET /v1/accounts/{account_id}/limits` returns the posts SocialAPI.ai still accepts in `posts_remaining` and `posts_hourly_remaining`. Instagram's own cap is 50 posts per rolling 24 hours, and posts published outside SocialAPI.ai count toward it too. When Instagram refuses first, the target fails with `429 platform.instagram.rate_limit`. See [Posting velocity caps](/guides/rate-limits#posting-velocity-caps).
 
 ### Errors on a failed target
 
@@ -501,7 +501,7 @@ Response once published:
 
 ## 9. Required OAuth scopes
 
-SocialAPI's Meta app requests these scopes during the OAuth flow. You configure nothing. The full list is in [Instagram scopes](/platforms/instagram#scopes). Publishing uses `instagram_business_basic`, `instagram_business_content_publish`, and, for `first_comment`, `instagram_business_manage_comments`.
+SocialAPI.ai's Meta app requests these scopes during the OAuth flow. You configure nothing. The full list is in [Instagram scopes](/platforms/instagram#scopes). Publishing uses `instagram_business_basic`, `instagram_business_content_publish`, and, for `first_comment`, `instagram_business_manage_comments`.
 
 | Scope | Purpose |
 |---|---|
