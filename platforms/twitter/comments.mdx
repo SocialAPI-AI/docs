@@ -101,7 +101,7 @@ The fields are described in [List comments and replies](/guides/comments#list-co
 | `capabilities.can_reply_with_media` | `true`: see [Reply with an image](#reply-with-an-image) |
 | `capabilities.can_hide` | `true` on every reply. Hiding works only on a reply in a conversation the account started: see [Hide and unhide a reply](#hide-and-unhide-a-reply) |
 | `capabilities.can_delete` | `true` on a reply the connected account wrote, `false` on every other reply |
-| `capabilities.can_private_reply` | `true` on another person's reply, `false` on the account's own: see [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) |
+| `capabilities.can_private_reply` | `true` on another person's reply when the account has the `messages.write` permission. `false` on the account's own replies, and when X does not name the author: see [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) |
 | `capabilities.can_like` | `false` |
 | `moderation_status`, `author_headline`, `author_profile_url` | Absent |
 
@@ -198,7 +198,7 @@ X lets an account delete only its own posts, so `can_delete` is `true` only on t
 | Action | Result |
 |---|---|
 | Like or unlike a reply | `403 platform.twitter.access_level` or `501 resource.not_supported`. X accepts likes only from apps on its Enterprise plan |
-| Reply to a post that neither mentions nor quotes the account | `403 platform.twitter.reply_restricted` |
+| Reply to another person's post that neither mentions nor quotes the account | `403 platform.twitter.reply_restricted` |
 | Reply with a video, or with more than 1 image | `400 validation.attachment_invalid` for a video. `attachment` holds 1 file |
 | Delete another person's reply | `501 resource.not_supported` or `403 platform.twitter.forbidden` |
 | Hide a reply in another person's conversation | `501 resource.not_supported` |
@@ -213,7 +213,7 @@ X lets an account delete only its own posts, so `can_delete` is `true` only on t
 | Reply age | Any age. When X refuses your app its full archive, the last 7 days: see [List the replies to a post](#list-the-replies-to-a-post) |
 | Image on a reply | 1 image of at most 5 MB |
 | Reply text through the MCP tool `social_api_reply_to_comment` | 2,200 bytes |
-| X's own rate limits | Per 15 minutes for each connected account: 300 requests to list replies (on a post or reply older than 7 days, also 1 request per second), 100 posts and replies, 50 hides and unhides, and 50 deletes. X also lists a per-app limit of 10,000 posts and replies per 24 hours |
+| X's own rate limits | Per 15 minutes for each connected account: 300 requests to list replies, 100 posts and replies, 50 hides and unhides, and 50 deletes. On a post or reply older than 7 days, X instead allows 1 list request per second, and 300 per 15 minutes for the whole app. X also lists a per-app limit of 10,000 posts and replies per 24 hours |
 | X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped`. Add credits in the X Developer Console |
 
 Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. When X is temporarily unavailable, the call returns `503 platform.twitter.unavailable`: retry later. See [Rate limits](/guides/rate-limits).
@@ -230,7 +230,7 @@ Check these in order when an X comment call fails or returns nothing:
 6. **`400 validation.field_required`, `400 validation.field_invalid`.** A required field is missing, or a parameter has a wrong value. `error.meta.field` names it.
 7. **`400 validation.id_invalid`, `400 validation.id_platform_mismatch`.** The comment ID is the wrong type or belongs to another platform: see [IDs](/guides/ids#what-each-endpoint-accepts).
 8. **`400 validation.attachment_too_large`, `400 validation.attachment_unreachable`, `400 validation.attachment_invalid`, `403 platform.twitter.media_permission_missing`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`.** The image cannot be sent, X took too long to process it, or X could not process it: see [Reply with an image](#reply-with-an-image).
-9. **`403 platform.twitter.reply_restricted`, `403 platform.twitter.duplicate_content`, `422 platform.twitter.text_too_long`, `403 platform.twitter.forbidden`.** X refused the reply or the delete. `reply_restricted`: the post neither mentions nor quotes the account. `duplicate_content`: the text repeats a recent post of the account. `text_too_long`: shorten the text. `forbidden`: `error.message` carries X's reason.
+9. **`403 platform.twitter.reply_restricted`, `403 platform.twitter.duplicate_content`, `422 platform.twitter.text_too_long`, `403 platform.twitter.forbidden`.** X refused the reply or the delete. `reply_restricted`: another person wrote the post, and it neither mentions nor quotes the account. `duplicate_content`: the text repeats a recent post of the account. `text_too_long`: shorten the text. `forbidden`: `error.message` carries X's reason.
 10. **`501 resource.not_supported`, `403 platform.twitter.access_level`.** X does not allow the action for this account or app: a like, a reply to hide in another person's conversation, or a reply to delete that another person wrote.
 11. **`503 platform.twitter.unavailable`, `500 system.internal`.** `unavailable`: X is temporarily unavailable, so retry later. `system.internal` on a reply: X can have published it without answering. Check on X whether the reply is live before you send it again.
 12. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.

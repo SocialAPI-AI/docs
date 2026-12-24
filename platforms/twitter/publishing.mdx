@@ -171,7 +171,7 @@ X bills 1 request ($0.005) for each media item that has an alt text, a country l
 
 `subtitles` attaches SRT files to the video of the post, one per language. Each entry needs an `https` `url` of a file of at most 1 MB that downloads within 15 seconds, a two-letter `language`, and the `name` X shows in the player.
 
-When an option of the media cannot be applied, for example a subtitle file that is not SRT, nothing is published. The target fails with `400 validation.field_invalid`, and `meta.field` names the option.
+When an option of the media cannot be applied, for example a subtitle file that is not SRT, nothing is published. The target fails, for example with `validation.field_invalid`, and `error.message` starts with the name of the option.
 
 ### Video call to action
 
@@ -216,7 +216,7 @@ The response is HTTP 201, as in [Create post](#3-create-post).
 
 ### Threads
 
-Set `segments` to publish a thread. The post's `text` is the first post, and each segment is posted as a reply to the one before it. A thread holds up to 25 posts after the first one. Each segment takes its own `text` and `media`, with the text and media limits of a single post.
+Set `segments` to publish a thread. The post's `text` is the first post, and each segment is posted as a reply to the one before it. A thread holds up to 25 posts after the first one. Each segment takes its own `text` and `media`, with the text and media limits of a single post. `text` is required on every segment: a segment with only media returns `400 publishing.validation_failed`.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/posts \
@@ -286,7 +286,7 @@ Set `scheduled_at` to an ISO 8601 timestamp (UTC) instead of `publish_now`. Soci
 - **Time.** The post was published less than 30 minutes ago. Otherwise the call returns `409 post.state_invalid`.
 - **Count.** The post has had fewer than 5 edits. Otherwise the call returns `409 post.state_invalid`.
 - **Subscription.** The account has a paid X subscription (Basic, Premium, or Premium+). Otherwise the call returns `403 platform.twitter.subscription_required`.
-- **Kind of post.** The post was published through SocialAPI.ai, has no poll, is not in a Community, and is not a reply to another person's post. Otherwise the call returns `409 post.state_invalid`.
+- **Kind of post.** The post was published through SocialAPI.ai, has no poll, is not in a Community, and is not a reply, except to a post the account published through SocialAPI.ai. Otherwise the call returns `409 post.state_invalid`.
 
 ```bash
 curl -X PATCH https://api.social-api.ai/v1/posts/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
@@ -333,7 +333,7 @@ Response (HTTP 200):
 
 ## 5. Delete post
 
-`DELETE /v1/posts/{post_id}` deletes the post from X when its X target is `published`. For a thread it deletes the first post only: the posts after it stay on X until you delete them there. See [Delete a post](/guides/delivery#delete-a-post).
+`DELETE /v1/posts/{post_id}` deletes the post from X when its X target is `published`. For a thread it deletes the first post only: the posts after it stay on X. Delete them on X, or one by one with [`DELETE /v1/inbox/comments/{post_id}/{comment_id}`](/platforms/twitter/comments). See [Delete a post](/guides/delivery#delete-a-post).
 
 ---
 
@@ -353,7 +353,7 @@ Text holds 280 characters. On an account with a paid X subscription (Basic, Prem
 
 Characters count the way X counts them. A link counts as 23 characters. Most Chinese, Japanese, and Korean characters, emoji, and symbols such as "…" count as 2. A longer text fails with `400 publishing.validation_failed`, and the issue names the field `text`.
 
-A post holds at most 1 distinct cashtag, such as `$ACME`.
+A post holds at most 1 distinct cashtag, such as `$ACME`. A post with more returns `400 publishing.validation_failed`.
 
 ### Features that need X Enterprise
 
@@ -375,7 +375,7 @@ X charges $0.200 for a post that contains a URL and $0.015 for a post without on
 
 A publish that fails after the request returned puts a structured error on the target, in `targets[].error`, with its `code`. Every code is in [Errors](/guides/errors).
 
-- `401 platform.twitter.auth`: the access token is no longer valid and renewal failed. The account is marked `token_expired`, and every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it.
+- `401 platform.twitter.auth`: the access token is no longer valid and renewal failed. [Reconnect the account](/guides/connect-accounts#reconnect-an-account), then retry the post.
 - `403 platform.twitter.insufficient_scope`: the account's access lacks a scope, for example `media.write`. Reconnect the account.
 - `402 platform.twitter.usage_capped`: your X app is out of credits, or reached its spending limit or its monthly post reads. Add credits or raise the limit in the X Developer Console, then retry.
 - `403 platform.twitter.duplicate_content`: the text repeats a recent post of the account. Change it.
