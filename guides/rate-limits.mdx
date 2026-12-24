@@ -33,7 +33,7 @@ A 429 from SocialAPI.ai's own limits on `/v1` uses the standard error envelope. 
 | `publishing.velocity_limit` | [Posts per hour and per 24 hours](#posting-velocity-caps) for one publish target | Yes |
 | `platform.{platform}.rate_limit` | The [platform's own limit](#platform-limits) | When the platform reports a wait |
 | `platform.{platform}.throttled` | Calls for an account or Page paused after the platform refused it with its own limit | Yes |
-| `messaging.velocity_limit` | How fast one sending Instagram account, Facebook Page, or WhatsApp number sends DMs, WhatsApp template messages, comment and mention replies, and private replies. It also limits public replies on Instagram and Facebook for [7 days after a Meta block](#public-replies-after-a-meta-block) | Yes |
+| `messaging.velocity_limit` | How fast one sending Instagram account, Facebook Page, or WhatsApp number sends DMs, WhatsApp template messages, comment and mention replies, and private replies. It also paces public replies on Instagram and Facebook [after a Meta block](#public-replies-after-a-meta-block) | Yes |
 | `messaging.recipient_limit` | How many different people are messaged per calendar day (UTC). It never refuses the DMs an [Automation](/guides/automations) sends, which still count toward it. See [Errors](/guides/errors#inbox-comments-messages-and-reviews) | Yes |
 | `whatsapp.frequency_cap`, `whatsapp.pair_rate_limit`, `whatsapp.throughput_exceeded` | WhatsApp's own limits on one person or one number. See [WhatsApp messages](/platforms/whatsapp/messages#errors-and-debugging) | No |
 | `inbox.sync_rate_limited` | Repeated `POST /v1/inbox/sync` for the same target. See [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually) | Yes |
@@ -101,13 +101,13 @@ After a platform refuses an account with its own limit, for example Instagram's 
 
 ## Public replies after a Meta block
 
-Meta can temporarily block an Instagram or Facebook account from posting (Meta's error code 368). SocialAPI.ai then pauses calls for that account for 6 to 48 hours, and replies and messages you send from it return `429 platform.{platform}.throttled` with `Retry-After`.
+While Meta blocks an Instagram or Facebook account from posting (Meta's error code 368), replies and messages you send from the account return `429 platform.{platform}.throttled`. Wait for the `Retry-After` header, then send again. To know when a block starts and when SocialAPI.ai sends again, subscribe to [`account.updated`](/guides/webhook-events#account-updated) and read `blocked_until` when `change` is `platform_blocked`.
 
-Once the pause ends, SocialAPI.ai accepts at most 50 public replies in any rolling 60 minutes from each Instagram account or Facebook Page of the connected account, until 7 days after the moment Meta blocked it. The 50 count every public reply sent through SocialAPI.ai: from the API, an AI agent, the dashboard, or an [Automation](/guides/automations).
+After that, SocialAPI.ai accepts public replies from the account at a slower pace for a time. A public reply above that pace returns `429 messaging.velocity_limit`, with the exact wait in `Retry-After` and `error.meta.retry_after_seconds`. Wait that long, then send it again.
 
-The next one you send returns `429 messaging.velocity_limit`, with the exact wait in `Retry-After` and `error.meta.retry_after_seconds`. The next one from an Automation waits or is skipped, and never fails with this code.
+The slower pace covers every public reply to a comment or a mention that leaves the same Instagram account or Facebook Page through SocialAPI.ai: from the API, an AI agent, the dashboard, or an [Automation](/guides/automations). An Automation's public reply waits or is skipped, and never fails with this code: see [How sending is paced](/guides/automations#how-sending-is-paced).
 
-Meta publishes no limit specific to public replies: the 50 are SocialAPI.ai's own limit. To know when Meta blocks an account, subscribe to [`account.updated`](/guides/webhook-events#account-updated) and handle `change: "platform_blocked"`. Automations also have their own public reply limits: see [How sending is paced](/guides/automations#how-sending-is-paced).
+Meta publishes no limit specific to public replies: this pace is SocialAPI.ai's own.
 
 ## Platform limits
 

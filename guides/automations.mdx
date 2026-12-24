@@ -193,7 +193,7 @@ Passes when the person follows the account. Instagram only.
 
 ## Actions
 
-Actions run in a fixed order, whatever order you write them in: `hide_comment`, `reply_comment`, `private_reply`, `send_dm`. Each action goes out on its own: an action that waits, fails, or is skipped does not hold back the next one. `failed` and `skipped` are final. An action that is `waiting` goes out when its turn comes: see [Firings](#firings).
+Actions run in a fixed order, whatever order you write them in: `hide_comment`, `reply_comment`, `private_reply`, `send_dm`. Each action goes out on its own: an action that waits, fails, or is skipped does not hold back the next one. `failed` and `skipped` are final. An action that is `waiting` is sent, fails, or is skipped later: see [Firings](#firings).
 
 | Action | What it does | Allowed on | Cost |
 |---|---|---|---|
@@ -202,7 +202,7 @@ Actions run in a fixed order, whatever order you write them in: `hide_comment`, 
 | `private_reply` | Sends a DM to the commenter | `start` of a comment Automation | Free |
 | `send_dm` | Sends a DM in the conversation | `start` of a dm Automation, and every step after `start` | 1 interaction credit |
 
-Each cost is the cost of the same API call. An action that waits is charged when it goes out, and a skipped action costs nothing. See [what counts as an interaction](/guides/plans#what-counts-as-a-post-or-interaction).
+Each cost is the cost of the same API call. A `reply_comment` or `send_dm` that waits is charged when it goes out, and a skipped action costs nothing. See [what counts as an interaction](/guides/plans#what-counts-as-a-post-or-interaction).
 
 Set the field named by `type` with the texts to send. `hide_comment` takes no field:
 
@@ -283,7 +283,7 @@ Rules for the graph:
 
 A tap has no expiry: it is honored whenever it arrives, weeks later included, and runs the step's current content, so an edit applies to buttons already sent. A tap on a paused or deleted Automation, or on a step that no longer exists, does nothing.
 
-Taps have no limit. Each costs what its actions cost, and taps are exempt from `once_per_person` and from the hourly cap on dm Automations: they continue the run the trigger started.
+Taps have no cap per person. The DMs they send still follow [How sending is paced](#how-sending-is-paced). Each tap costs what its actions cost, and taps are exempt from `once_per_person` and from the hourly cap on dm Automations: they continue the run the trigger started.
 
 ## The Follow gate
 
@@ -330,26 +330,17 @@ The gate is stored as three ordinary steps:
 
 ## How sending is paced
 
-SocialAPI.ai spreads out the public replies your Automations send from each Instagram account or Facebook Page. A private reply or DM goes out at once, unless a sending limit, a Meta block, Meta's own rate limit, or a messaging restriction holds it back: then it waits for its turn. An action whose turn comes too late is skipped. A `hide_comment` is not paced: it runs at once or fails.
+When many comments arrive in a short time, SocialAPI.ai spreads out the public replies your Automations send from each Instagram account or Facebook Page. A private reply or DM goes out at once, unless a sending limit, a Meta block, Meta's own rate limit, or a messaging restriction holds it back: then it waits for its turn. An action whose turn comes too late is skipped. A `hide_comment` is not paced: it runs at once or fails.
 
-Meta publishes no limit specific to public replies, so the public reply limits in this section are SocialAPI.ai's own. For private replies to comments on posts and Reels, Meta documents a limit of 750 per hour for each Instagram professional account or Facebook Page. Meta alone decides when it blocks an account, so no sending pace guarantees that it never does.
+Meta publishes no limit specific to public replies, so their pace is SocialAPI.ai's own. For private replies to comments on posts and Reels, Meta documents a limit of 750 per hour for each Instagram professional account or Facebook Page.
 
 ### Public replies
 
-These limits cover the `reply_comment` actions of all your Automations on one Instagram account or Facebook Page together. Public replies you send through the API, an AI agent, or the dashboard count toward only one of them: the 50 per rolling 60 minutes after a Meta block.
+The `reply_comment` actions of all your Automations on one Instagram account or Facebook Page share one pace:
 
-| Limit, per Instagram account or Facebook Page | Value | For 7 days after a [Meta block](#after-meta-blocks-an-account) |
-|---|---|---|
-| Public replies in any rolling 60 minutes | 200 | 50 |
-| Public replies in any rolling 24 hours | 1,000 | 250 |
-| Replies sent at once after a few quiet minutes | 10 | 3 |
-| Random gap before each further reply | 10 to 26 seconds, 18 on average | 40 to 104 seconds, 72 on average |
-| Replies with the same text in any rolling 60 minutes | 40 | 40 |
-| Replies by Automations to one comment | 1 | 1 |
-
-- **A public reply goes out within 15 minutes of the comment's arrival, or not at all.** Until its turn, its outcome is `waiting`. When a limit leaves no room for it within those 15 minutes, the reply is skipped with `rate_limit`.
-- **Give `reply_comment` at least 5 texts.** One text goes out at most 40 times in any rolling 60 minutes, so 5 texts cover all 200 replies. Among the texts still under 40, each reply takes the one that has gone unused the longest. When none is left, the reply is skipped with `repeated_text`. The 40 counts every Automation on the Instagram account or Facebook Page, and 2 texts that differ only in case or in spaces at the start or end count as the same text.
-- **One comment gets one public reply from your Automations.** When one Automation's public reply to the comment is waiting, was sent, or failed when its turn came, the public reply of any other Automation is skipped with `already_replied`.
+- **A public reply goes out within 15 minutes of the comment's arrival, or not at all.** Until its turn, its outcome is `waiting`. When there is no room for it within those 15 minutes, the reply is skipped with `rate_limit`.
+- **Give `reply_comment` at least 5 different texts.** One text goes out only so often in a short time, counted across every Automation on the Instagram account or Facebook Page. Each reply takes the text that has gone unused the longest among those that can still go out. When none can, the reply is skipped with `repeated_text`. 2 texts that differ only in case or in spaces at the start or end count as the same text.
+- **One comment gets one public reply from your Automations.** When one Automation's public reply to the comment is waiting, was sent, failed when its turn came, or was skipped while it waited, the public reply of any other Automation is skipped with `already_replied`.
 - **During a Meta block or Meta's own rate limit, public replies are skipped** with `account_held`. They do not wait for the end of it. A messaging restriction does not affect them.
 
 ### Private replies and DMs that wait
@@ -361,7 +352,7 @@ A private reply or DM that cannot go out now waits for its turn, up to the time 
 | `private_reply` | 24 hours after the comment arrived |
 | `send_dm` | 23 hours after the person's message or button tap arrived, which is inside Meta's 24-hour [messaging window](/guides/direct-messages#the-messaging-window) |
 
-The oldest comment, message, or tap goes first, and a new one goes behind those already waiting on the same Instagram account or Facebook Page. An action still waiting at the end of its time is skipped with `expired`. A messaging restriction can last weeks, so private replies and DMs can expire before it ends.
+Private replies and DMs each wait in an order of their own, oldest first. A new one goes behind those already waiting on the same Instagram account or Facebook Page. An action still waiting at the end of its time is skipped with `expired`. A messaging restriction can last weeks, so private replies and DMs can expire before it ends.
 
 Every other refusal fails at once, for example a comment that already had its private reply, a closed messaging window, a missing permission, or a used-up interaction allowance.
 
@@ -375,16 +366,16 @@ Pausing the Automation cancels its waiting actions: each one is skipped with `au
 
 ### After Meta blocks an account
 
-Meta can temporarily block an account from posting (Meta's error code 368). [`sending`](#read-the-sending-status) is then `held`, and SocialAPI.ai sends nothing from the account until the time in `sending.until`. You also receive an [`account.updated` webhook](/guides/webhook-events#account-updated) with `change` set to `platform_blocked`.
+While Meta blocks an account from posting (Meta's error code 368), [`sending`](#read-the-sending-status) is `held`, and SocialAPI.ai sends again at the time in `sending.until`. Webhook endpoints subscribed to [`account.updated`](/guides/webhook-events#account-updated) also receive it, with `change` set to `platform_blocked`.
 
-For 7 days, counted from the moment Meta blocks the account, the Automations on that account follow the lower public reply limits in the [table above](#public-replies). The 50 per rolling 60 minutes is shared with the public replies you send from that account through the API, an AI agent, or the dashboard: see [Public replies after a Meta block](/guides/rate-limits#public-replies-after-a-meta-block). Private replies and DMs keep their usual pace once the block ends.
+Once SocialAPI.ai sends again, public replies go out at a slower pace for a time. `sending` is then `slowed` with the reason `recent_block`, and `sending.until` tells when the usual pace returns. Public replies you send from the account through the API, an AI agent, or the dashboard share that slower pace: see [Public replies after a Meta block](/guides/rate-limits#public-replies-after-a-meta-block). Private replies and DMs are back at their usual pace at once, and those that waited go out in order.
 
 ### Read the sending status
 
 The `sending` object on an Automation says how sending from its account goes right now:
 
 ```json
-{ "status": "slowed", "reason": "recent_block", "until": "2026-10-09T09:20:00Z" }
+{ "status": "held", "reason": "platform_block", "until": "2026-10-02T15:20:00Z" }
 ```
 
 `held` means that Meta stopped the account from sending, and `reason` says what is stopped.
@@ -392,11 +383,11 @@ The `sending` object on an Automation says how sending from its account goes rig
 | `status` | `reason` | Meaning | `until` |
 |---|---|---|---|
 | `normal` | Absent | Actions go out at the usual pace | Absent |
-| `slowed` | `recent_block` | Meta blocked the account in the last 7 days, so the lower public reply limits apply | The end of the 7 days |
-| `slowed` | `volume` | The public replies of the last 60 minutes or 24 hours reached their limit, or actions are waiting for room | Absent |
+| `slowed` | `recent_block` | SocialAPI.ai sends again after a Meta block, with public replies at a slower pace | When the usual pace returns |
+| `slowed` | `volume` | Many public replies went out from the account, so there is no room for more right now, or actions are waiting for room | Absent |
 | `held` | `platform_block` | Meta blocked the account. Nothing goes out | When SocialAPI.ai sends again |
 | `held` | `platform_limit` | The account reached Meta's own rate limit. Nothing goes out | When SocialAPI.ai sends again |
-| `held` | `messaging_restricted` | Meta restricted the account from sending messages. Private replies and DMs do not go out, and public replies go out as usual | When private replies and DMs go out again |
+| `held` | `messaging_restricted` | Meta restricted the account from sending messages. Private replies and DMs do not go out, and public replies go out as usual | The date Meta named. When Meta named none, the time SocialAPI.ai tries again, which can move later |
 
 When 2 or more states apply, `sending` shows the first one in this order: `platform_block`, `platform_limit`, `messaging_restricted`, `recent_block`, `volume`. On a Facebook account with more than one Page, `sending` describes the Page in the worst state.
 
@@ -414,8 +405,6 @@ When 2 or more states apply, `sending` shows the first one in this order: `platf
 | Buttons per step | 3, each title up to 20 characters |
 | `post_ids` | Up to 100 |
 | Runs of one dm Automation for one person | 5 per hour, button taps not counted |
-| Public replies by Automations, per Instagram account or Facebook Page | 200 per rolling 60 minutes and 1,000 per rolling 24 hours. 50 and 250 for 7 days after a [Meta block](#after-meta-blocks-an-account) |
-| Public replies with the same text, per Instagram account or Facebook Page | 40 per rolling 60 minutes |
 | Public replies by Automations to one comment | 1 |
 | Longest wait of a public reply | 15 minutes after the comment arrived |
 | Longest wait of a private reply | 24 hours after the comment arrived |
@@ -503,8 +492,8 @@ A `waiting` or `skipped` outcome is not an error, and there is no `error_code` t
 
 | `skip_reason` | Why the action was skipped | What to do |
 |---|---|---|
-| `rate_limit` | A limit left no room for the public reply within 15 minutes of the comment's arrival | Narrow the trigger with keywords or `post_ids`, or answer with a `private_reply`, which waits up to 24 hours |
-| `repeated_text` | Every text of the `reply_comment` had already gone out 40 times in the last 60 minutes | Give the action at least 5 texts |
+| `rate_limit` | Many comments arrived in a short time, and there was no room for the public reply within 15 minutes of the comment's arrival | Narrow the trigger with keywords or `post_ids`, or answer with a `private_reply`, which waits up to 24 hours |
+| `repeated_text` | Every text of the `reply_comment` had already gone out as often as it can in a short time | Give the action at least 5 different texts |
 | `already_replied` | The public reply of another Automation to the same comment came first | Keep one Automation with a `reply_comment` for each kind of comment |
 | `account_held` | The public reply was due during a Meta block or Meta's own rate limit | Nothing. Automations reply publicly again to comments that arrive after `sending.until` |
 | `expired` | A private reply or DM was still waiting at the [end of its time](#private-replies-and-dms-that-wait) | Read `sending` for what holds or slows the account |
@@ -553,7 +542,7 @@ Automations do not change what your [webhooks](/guides/webhooks) receive. Every 
 - **Triggers are still delivered.** A comment or DM an Automation answers still arrives as [`comment.received`](/guides/webhook-events#comment-received) or [`dm.received`](/guides/webhook-events#dm-received). If your own handler also replies to those events, the person gets both replies, so let one or the other answer each kind of event.
 - **Button taps arrive as [`dm.postback`](/guides/webhook-events#dm-postback).** A tap on an Automation's postback button reaches your endpoint like any other tap, with an opaque `metadata.payload` that starts with `sa1.`. The Automation handles the tap, so ignore those payloads, and do not start your own payloads with `sa1.`.
 - **Sent DMs echo as [`dm.sent`](/guides/webhook-events#dm-sent).** DMs an Automation sends are messages the account sent through SocialAPI.ai, so on Instagram and Facebook they produce the same `dm.sent` echo as a DM you send through the API. Nothing in the event tells the two apart.
-- **There are no Automation events.** To see what an Automation did, read its [Firings](#firings). When Meta blocks the account, you receive [`account.updated`](/guides/webhook-events#account-updated) with `change` set to `platform_blocked`.
+- **There are no Automation events.** To see what an Automation did, read its [Firings](#firings). When Meta blocks the account, webhook endpoints subscribed to [`account.updated`](/guides/webhook-events#account-updated) receive it with `change` set to `platform_blocked`.
 
 ## Use from an AI agent
 
