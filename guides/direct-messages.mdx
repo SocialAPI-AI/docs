@@ -51,6 +51,7 @@ Response (HTTP 200):
       "last_message_at": "2026-10-13T14:30:00Z",
       "status": "active",
       "unread_count": 1,
+      "encrypted": false,
       "created_at": "2026-10-13T14:30:00Z",
       "updated_at": "2026-10-13T14:30:00Z",
       "last_message_attachment": null,
@@ -188,7 +189,7 @@ This table shows what `capabilities.attachments` lists on each platform.
 | WhatsApp | JPEG, PNG: 5 MB | MP4, 3GPP: 16 MB | AAC, AMR, MP3, M4A, OGG: 16 MB | PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT: 100 MB |
 | Telegram | JPEG, PNG, WebP: 5 MB. GIF: 20 MB | Any video: 20 MB | Any audio: 20 MB | Any file: 20 MB |
 | Zalo | JPEG, PNG: 1 MB | No | No | PDF, DOC, DOCX, CSV: 5 MB |
-| X | JPEG, PNG, WebP: 5 MB. GIF: 15 MB | MP4: 512 MB and 140 seconds, or 10 minutes with X Premium | No | No |
+| X | JPEG, PNG, WebP: 5 MB. GIF: 15 MB | MP4: 512 MB. X also limits the [length](/platforms/twitter/messages#send-photos-gifs-and-videos) | No | No |
 | Bluesky | No | No | No | No |
 
 Telegram and Zalo have their own rules:
@@ -542,14 +543,14 @@ Check these in order when a send fails:
 1. **`401`, `403 auth.insufficient_scope`.** The key is invalid, or a scoped key lacks `dms:send`.
 2. **`404 conversation.not_found`, `404 account.not_found`, `403 account.reconnection_required`.** The conversation is not yours or belongs to another connected account than `account_id`, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account).
 3. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `messages.write` to send or unsend a message, or to send a reaction, a typing indicator, or a seen receipt, and `messages.read` to start or read an inbox sync. `error.meta.permission` names it. The conversation and message lists never return this error. Without `messages.read`, incoming messages are not added to them, and removing `messages.read` deletes the conversations and messages already there: see [Removing a permission deletes data](/guides/permissions#removing-a-permission-deletes-data).
-4. **`400 validation.*`.** The request is wrong. `error.meta.field` names the field when the error has one. The codes are in the section of each action on this page. `validation.sender_action_unsupported`, `validation.text_format_unsupported`, `validation.attachment_unsupported`, and `validation.unsend_unsupported` mean the platform lacks the feature: read `capabilities` on the conversation.
+4. **`400 validation.*`.** The request is wrong. `error.meta.field` names the field when the error has one. The codes are in the section of each action on this page. `validation.sender_action_unsupported`, `validation.text_format_unsupported`, `validation.attachment_unsupported`, and `validation.unsend_unsupported` mean the platform lacks the feature, or, for an attachment on X, that X does not take the file: read `capabilities` on the conversation.
 5. **`400 platform.instagram.window_closed`, `400 platform.facebook.window_closed`, `400 whatsapp.window_closed`, `422 platform.zalo.not_deliverable`, `403 telegram.cannot_message`.** The messaging window is closed, or the person has not messaged the Telegram bot yet or blocked it: see [The messaging window](#the-messaging-window).
 6. **`422 platform.instagram.thread_unavailable`, `422 platform.facebook.thread_unavailable`.** The platform refused to deliver to this conversation, which can be restricted or unavailable.
 7. **`422 platform.instagram.messaging_restricted`, `422 platform.facebook.messaging_restricted`.** The platform has restricted the account or Page from sending messages until a set time. Wait for the `Retry-After` header (when present) before sending again.
 8. **`403 platform.instagram.permission_denied`, `403 platform.facebook.permission_denied`.** The platform scopes granted at connect do not cover the action. Reconnect the account and approve every scope.
 9. **`429 validation.interaction_limit_exhausted`, `429 platform.{platform}.rate_limit`.** `interaction_limit_exhausted` means the plan's interaction allowance is used up until `period_end`: upgrade the plan to continue sooner, see [Plans and usage](/guides/plans). `rate_limit` is the platform's own limit: wait for the `Retry-After` header when it is present, see [Rate limits](/guides/rate-limits). `429 messaging.velocity_limit` and `429 platform.{platform}.throttled`: wait for the `Retry-After` header, then retry.
 10. **`501 resource.not_supported`.** The platform has no DMs or no reactions, or you reacted in a conversation that came from a Telegram group. On X, a refused send returns `403 platform.twitter.chat_encrypted` or a `platform.twitter.dm_*` code: see [When X refuses a message](/platforms/twitter/messages#when-x-refuses-a-message).
-11. **`422 platform.{platform}.attachment_failed`.** Instagram or Facebook could not fetch or accept an attachment, or SocialAPI.ai could not download a `file` (Telegram, Zalo) or `audio` (Telegram) attachment, or that attachment is over its size limit. Check that the URL is public and the file is within the limits in [Attachment types and sizes](#attachment-types-and-sizes), then send again.
+11. **`422 platform.{platform}.attachment_failed`.** Instagram or Facebook could not fetch or accept an attachment, or SocialAPI.ai could not download an X attachment, a `file` (Telegram, Zalo), or an `audio` (Telegram), or that attachment is over its size limit. Check that the URL is public and the file is within the limits in [Attachment types and sizes](#attachment-types-and-sizes), then send again.
 
 When a conversation or a message is missing from a list, force a refresh with [`POST /v1/inbox/sync`](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
