@@ -424,7 +424,7 @@ Response (HTTP 201):
 - **Review.** A new template is `PENDING`. Meta moves it to `APPROVED` or `REJECTED`, and later can set it to `PAUSED` or `DISABLED`. Read the status with the list or get endpoint before sending.
 - **Validation.** A template that breaks a rule returns `400 validation.template_invalid`, with every issue in `error.meta.errors`. `POST /v1/platforms/whatsapp/templates/validate` takes the same body and returns `valid`, `errors`, and `warnings` without submitting anything.
 - **Editing.** An `APPROVED`, `REJECTED`, or `PAUSED` template can be edited. A successful edit returns HTTP 204. Meta reviews the edited template again, and an edited `APPROVED` or `PAUSED` template returns to `APPROVED` unless it fails that review. Meta allows an approved template 1 edit per 24 hours and 10 per 30 days.
-- **Get and edit.** `GET` and `PUT` by template ID return `404 whatsapp.no_account` when you have no connected WhatsApp account.
+- **Get and edit.** `GET` and `PUT` by template ID return `404 whatsapp.no_account` when you have no connected WhatsApp account. With a [brand-restricted key](/guides/scoped-keys#brand-restrictions), they return `404 account.not_found` when no WhatsApp account of the key's brands has the template.
 - **Listing.** Pass `paging.cursors.after` from one page as `cursor` to read the next: see [Pagination](/guides/pagination).
 
 ## Receive messages
@@ -536,8 +536,14 @@ When the send returned HTTP 200 but the message never arrived, read the `dm.stat
 
 | Scope | Operations |
 |---|---|
-| `dms:read` | List and get conversations, list messages |
+| `dms:read` | List and get conversations, archive a conversation or set it back to `active`, reset `unread_count`, list messages, and download a file with `GET /v1/inbox/media/{media_id}` |
 | `dms:send` | Send a message, send a template, add or remove a reaction, show a typing indicator, mark messages read |
+| `accounts:read` | List templates and get a template |
+| `accounts:manage` | Create, edit, and delete templates |
+
+A [scoped API key](/guides/scoped-keys) needs the scope of each operation it calls. Without it, the call returns `403 auth.insufficient_scope`. Validating a template needs no scope: any valid API key can call `POST /v1/platforms/whatsapp/templates/validate`.
+
+A brand-restricted key reaches only the WhatsApp accounts of its brands. Listing conversations with the `account_id` of another brand's account returns no conversations. Sending a message, a template, a reaction, or a sender action from that account, removing a reaction, or listing, creating, or deleting its templates returns `404 account.not_found`. Getting or archiving one of its conversations, setting it back to `active`, resetting its `unread_count`, or listing its messages returns `404 conversation.not_found`.
 
 ## Events
 

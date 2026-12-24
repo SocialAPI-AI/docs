@@ -37,7 +37,7 @@ Response (HTTP 201):
 {
   "id": "5b0e6f3a-8c2d-4e1f-9a7b-3c4d5e6f7a8b",
   "name": "Acme client bot",
-  "raw_key": "sapi_key_cd27569b0823266d6431e5431c09fd746edd48faa40aeb43e5e7ccd9a34fee",
+  "raw_key": "sapi_key_YOUR_KEY",
   "message": "Store this key securely. It will not be shown again.",
   "scopes": ["inbox:read", "inbox:write", "dms:send"],
   "brand_ids": ["1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f"]
@@ -55,16 +55,16 @@ Scopes have the form `resource:action`. A scope-restricted key can perform an op
 
 | Scope | Grants |
 |---|---|
-| `accounts:read` | List brands and connected accounts. Read account Pages, creator info, usage limits, Pinterest boards and Pins, account and brand analytics history, platform account summaries, Google Business Profile media, managers, insights, and search keywords, LinkedIn insights (company Page and member profile), Threads insights and profile lookups, and the Pages, locations, or profiles of a Facebook, Google, or LinkedIn login |
-| `accounts:manage` | Connect, reconnect, and disconnect accounts, change an account's [permissions](/guides/permissions), finish pending connections, assign Facebook Pages, Google locations, and LinkedIn member profiles and company Pages, change account Page settings, re-sync an account's posts, edit a Google Business Profile and its media, add and remove its managers, and create, edit, and delete Pinterest boards |
+| `accounts:read` | List brands and connected accounts. Read account Pages, creator info, usage limits, Pinterest boards and Pins, account and brand analytics history, platform account summaries, Google Business Profile media, managers, insights, and search keywords, LinkedIn insights (company Page and member profile), Threads insights and profile lookups, WhatsApp templates, phone number status, and business profile, and the Pages, locations, or profiles of a Facebook, Google, or LinkedIn login |
+| `accounts:manage` | Connect, reconnect, and disconnect accounts, change an account's [permissions](/guides/permissions), finish pending connections, assign Facebook Pages, Google locations, and LinkedIn member profiles and company Pages, change account Page settings, re-sync an account's posts, edit a Google Business Profile and its media, add and remove its managers, create, edit, and delete Pinterest boards, create, edit, and delete WhatsApp templates, verify, register, and deregister a WhatsApp phone number, and update a WhatsApp business profile |
 | `posts:read` | List and read posts, their metrics and analytics, the analytics overview, the best times to post, and Instagram collaborators |
 | `posts:write` | Create, edit, publish, retry, unpublish, validate (`POST /v1/posts/validate`), and delete posts, edit YouTube video details, and accept or decline Instagram collab invites |
-| `media:read` | List the media library |
+| `media:read` | List the media library and read its storage use |
 | `media:write` | Get an upload URL, upload, verify, and delete media |
 | `inbox:read` | Read comments and their replies, reviews, mentions, and Instagram stories, and list [saved replies](/guides/inbox#saved-replies) |
 | `inbox:write` | Reply to comments, reviews, and mentions, send private replies, hide or unhide comments, delete comments, like or unlike comments, moderate or edit YouTube comments, and create, update, and delete saved replies |
-| `dms:read` | Read DM conversations and messages, read Instagram participant profiles, and start or check an inbox sync |
-| `dms:send` | Send and unsend DMs, add or remove a reaction on a message, show a typing indicator, and mark messages seen |
+| `dms:read` | Read DM conversations and messages, download their attachments (`GET /v1/inbox/media/{media_id}`), archive conversations and reset their unread count, read Instagram participant profiles, and start or check an inbox sync |
+| `dms:send` | Send and unsend DMs, send WhatsApp template messages, add or remove a reaction on a message, show a typing indicator, and mark messages seen |
 | `automations:read` | Read [Automations](/guides/automations) and their runs |
 | `automations:write` | Create, edit, pause, resume, and delete Automations. Each action also needs its own scope, see [below](#automations-need-their-actions-scopes) |
 | `ads:read` | Read ad accounts, campaigns, ad sets, ads, creatives, audiences, lead forms, leads, and insights, search targeting, list ad assets and Google Ads keywords, run Google Ads queries, and read the webhook URL and key for Google lead forms. See [Ads API](/guides/ads/overview) (Beta) |
@@ -90,6 +90,33 @@ Response (HTTP 200, first entry shown):
 }
 ```
 
+### WhatsApp, media library, and inbox media
+
+WhatsApp, media library, and inbox media operations need these scopes:
+
+| Operation | Endpoint | Scope |
+|---|---|---|
+| List the WhatsApp templates of an account | `GET /v1/platforms/whatsapp/accounts/{account_id}/templates` | `accounts:read` |
+| Get a WhatsApp template | `GET /v1/platforms/whatsapp/templates/{template_id}` | `accounts:read` |
+| Create a WhatsApp template | `POST /v1/platforms/whatsapp/accounts/{account_id}/templates` | `accounts:manage` |
+| Edit a WhatsApp template | `PUT /v1/platforms/whatsapp/templates/{template_id}` | `accounts:manage` |
+| Delete a WhatsApp template | `DELETE /v1/platforms/whatsapp/accounts/{account_id}/templates` | `accounts:manage` |
+| Validate a WhatsApp template | `POST /v1/platforms/whatsapp/templates/validate` | None: any valid key |
+| Send a WhatsApp template message | `POST /v1/platforms/whatsapp/accounts/{account_id}/send-template` | `dms:send` |
+| Read the status of a WhatsApp phone number | `GET /v1/platforms/whatsapp/phone-numbers/{account_id}/status` | `accounts:read` |
+| Verify, register, or deregister a WhatsApp phone number | `POST /v1/platforms/whatsapp/phone-numbers/{account_id}/request-code`, `/verify-code`, `/register`, and `/deregister` | `accounts:manage` |
+| Read a WhatsApp business profile | `GET /v1/platforms/whatsapp/phone-numbers/{phone_number_id}/business-profile` | `accounts:read` |
+| Update a WhatsApp business profile | `PUT /v1/platforms/whatsapp/phone-numbers/{phone_number_id}/business-profile` | `accounts:manage` |
+| List the media library | `GET /v1/media` | `media:read` |
+| Read the library's storage use | `GET /v1/media/storage` | `media:read` |
+| Get an upload URL | `GET /v1/media/upload-url` | `media:write` |
+| Upload a file | `POST /v1/media/upload` | `media:write` |
+| Verify an upload | `POST /v1/media/{media_id}/verify` | `media:write` |
+| Delete a file | `DELETE /v1/media/{media_id}` | `media:write` |
+| Download a DM attachment | `GET /v1/inbox/media/{media_id}` | `dms:read` |
+
+WhatsApp conversations use the same scopes as every other platform: `dms:read` to read them and `dms:send` to send into them. [WhatsApp messages](/platforms/whatsapp/messages#scopes) lists each operation.
+
 ### Automations need their actions' scopes
 
 An [Automation](/guides/automations) carries out its actions long after the request that configured it. A key can configure only actions it can perform itself: besides `automations:write`, it needs the scope of each action.
@@ -110,8 +137,8 @@ Any valid key can call these endpoints, whatever its scopes and brands:
 - `GET /v1/users/me`
 - `GET /v1/usage`
 - `GET /v1/billing/plans`
-- `GET /v1/media/storage`
 - `GET /v1/posts/validate`
+- `POST /v1/platforms/whatsapp/templates/validate`
 - `GET /v1/keys/scopes`
 - `GET /v1/webhooks/events`
 - `GET /v1/announcements` and `POST /v1/announcements/{id}/seen`
@@ -137,6 +164,7 @@ A brand-restricted key behaves as if its brands are the only brands in your Soci
 
 - **Reading** an account, brand, or other resource outside the key's brands returns the same `404` as a resource that does not exist, for example `404 account.not_found` or `404 brand.not_found`.
 - **Lists** (accounts, brands, posts, conversations, comments, mentions, Automations) return only resources inside the key's brands. `GET /v1/brands` returns only the key's brands. An Automation belongs to the brand of its account.
+- **WhatsApp resources and DM attachments** follow the brand of their account. A WhatsApp template, phone number, or business profile of an account outside the key's brands returns `404 account.not_found`, and an attachment of such an account returns `404 http.404`, like an unknown media ID.
 - **Connecting** an account needs a `brand_id` from the key's list. A connection without `brand_id` creates a new brand that the key cannot see. See [Connect a social account](/guides/connect-accounts).
 
 ### Posts
@@ -149,7 +177,7 @@ A post belongs to the brands of its target accounts:
 
 ### Media is shared
 
-`media:read` and `media:write` work on the whole media library, whatever the key's brands. A file in the library reaches a platform only when a post uses it, and creating or changing a post is limited to the key's brands.
+The media library belongs to your SocialAPI.ai account, not to a brand: `media:read` and `media:write` work on the whole library, whatever the key's brands. A file in the library reaches a platform only when a request on a connected account uses it, for example a post or a DM, and a brand-restricted key can make those requests only on its brands' accounts.
 
 ### Webhooks and analytics need every brand
 
@@ -167,7 +195,7 @@ When you delete a brand that a key lists in `brand_ids`, its ID stays in the arr
 {
   "id": "5b0e6f3a-8c2d-4e1f-9a7b-3c4d5e6f7a8b",
   "name": "Acme client bot",
-  "preview": "sapi_key_cd275...",
+  "preview": "sapi_key_YOUR_...",
   "is_active": true,
   "last_used_at": "2026-10-12T16:04:00Z",
   "created_at": "2026-09-30T08:15:00Z",
@@ -235,6 +263,7 @@ A resource outside the key's brands returns its ordinary `404`, never a `403`. F
 - [Authentication](/guides/authentication) for creating, rotating, and revoking keys
 - [Connect a social account](/guides/connect-accounts) for connecting accounts with a brand-restricted key
 - [Automations](/guides/automations) for the scopes each action needs
+- [WhatsApp API](/platforms/whatsapp) for the endpoints behind the WhatsApp scopes
 - [Account permissions](/guides/permissions) for limiting what a connected account can do, which differs from a key's scopes
 - [Ads API](/guides/ads/overview) for the endpoints behind `ads:read` and `ads:write`
 - [The MCP server](/integrations/overview) for giving an AI agent a scoped key
