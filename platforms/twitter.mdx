@@ -79,7 +79,7 @@ X-specific rules:
 
 - **Saved app credentials.** Without them, `POST /v1/accounts/connect` returns `412 byok.credentials_missing`. When X rejects the saved credentials, or refuses your app access to its API, the connection ends on your redirect URI with the `error` parameter set to `byok.credentials_invalid` or `byok.app_access_denied`.
 - **One app per brand.** A brand can use a different X app from your default one: see [Use your own X app](/platforms/twitter/own-app#use-a-different-app-for-one-brand).
-- **Reconnect.** X access tokens last 2 hours and SocialAPI.ai renews them. If renewal fails, for example because the person revoked access, the first call that fails returns `401 platform.twitter.auth`, the account is marked `token_expired`, and SocialAPI.ai sends [`account.disconnected`](/guides/webhook-events#account-disconnected) with `reason` `access_revoked`. Every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it. When X refuses the access without naming the token as the cause, calls return `401 platform.twitter.unauthorized` and the account is marked `reconnect_recommended`: if it persists, reconnect it too. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
+- **Reconnect.** X access tokens last 2 hours and SocialAPI.ai renews them. When X refuses a call and names the token as the cause, the call returns `401 platform.twitter.auth`, the account is marked `token_expired`, and SocialAPI.ai sends [`account.disconnected`](/guides/webhook-events#account-disconnected) with `reason` `access_revoked`. Every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it. When X refuses the access without naming the token as the cause, the call returns `401 platform.twitter.unauthorized` and the account is marked `reconnect_recommended`: if it persists, reconnect it too. Both can happen after the person revoked access. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
 - **Media scope.** Uploading media needs the `media.write` scope. On an account connected without it, a post or a DM with media fails with `403 platform.twitter.insufficient_scope`, and a comment reply with an image returns `403 platform.twitter.media_permission_missing`. Text replies and text DMs keep working. When `posts.write` is also missing from the account's `effective_permissions`, every post fails with `account.permission_missing`, text posts included. In each case, reconnect the account.
 - **Extra permissions.** Bookmarks, Lists, mutes, followers, likes, and Spaces need a permission you ask for by name: see [Ask for extra permissions](#ask-for-extra-permissions).
 
@@ -129,7 +129,7 @@ SocialAPI.ai lists an X account's DM conversations, reads their messages with ph
 
 - **Only new mentions.** Send `since_id` with the `id` of a mention (`sapi_mnt_...`) or an X post ID to get only the mentions newer than it. It overrides `since`. Any other value returns `400 validation.field_invalid`.
 - **Reply.** Send the mention's `id`, or the X post ID, as `media_id`. A reply costs 1 interaction credit.
-- **X's price.** X bills $0.005 per mention returned, or $0.001 when the connected account also owns your X app, and can also bill $0.010 for each author.
+- **X's price.** X bills $0.005 per mention read, or $0.001 when the connected account also owns your X app, and can also bill $0.010 for each author. The smallest read X offers is 5 mentions, so a `limit` below 5 can still bill 5.
 
 ## Real-time events
 
@@ -178,11 +178,11 @@ Turning them on can return the [codes of every X call](/guides/errors#x-linkedin
 
 ## Post metrics
 
-`GET /v1/posts/{post_id}/metrics` returns the counts of an X post: likes, replies, reposts, bookmarks, views, and video views. SocialAPI.ai reuses what it read from X for 10 minutes, so the counts can be up to 10 minutes old. The fields are in [Analytics](/guides/analytics).
+`GET /v1/posts/{post_id}/metrics` returns the counts of an X post: likes, replies, reposts, bookmarks, views, and video views. A call within 10 minutes of the last read of the same account uses the counts already read, so they can be up to 10 minutes old, and causes no new read. The fields are in [Analytics](/guides/analytics).
 
-X bills each read to your X app: $0.005 per post read, or $0.001 when the connected account also owns that app, and it can also bill $0.010 for the author. One call can read more than one post. A call that reuses the last read costs nothing at X.
+A read returns the account's 100 most recent posts and replies, and X bills it to your X app: $0.005 per post, or $0.001 when the connected account also owns that app. One call can therefore bill up to $0.50 for the posts, or up to $0.10 when the account also owns the app. X can also bill $0.010 for the author.
 
-The read covers the account's most recent posts and replies. A target whose post is older, or was published after the read, can carry the error `404 resource.not_found` although the post is on X. For a new post, call again 10 minutes later.
+A target whose post is not among those 100 carries the error `404 resource.not_found`, although the post is on X. So does a post published after the last read: call again 10 minutes later.
 
 Add `private_metrics=true` to get the figures X shows only to the author of the post:
 
