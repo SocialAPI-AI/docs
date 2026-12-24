@@ -6,7 +6,7 @@ description: Read and send X direct messages through one API, with photos, GIFs,
 
 SocialAPI.ai lists the direct message (DM) conversations of a connected X account, reads their messages, and sends text, photos, GIFs, and videos to a person or a group. X DMs use the same endpoints as every other platform with DMs. The cross-platform rules are in [Direct messages](/guides/direct-messages).
 
-A send costs 1 interaction credit. Reading costs no credits. X also bills your own X developer app $0.015 per message sent and $0.010 per message read: see [What X charges](/platforms/twitter#what-x-charges). X has no messaging window, but it delivers a DM only to a person who accepts DMs from the connected account. To get new messages as they arrive, turn on [real-time events](/platforms/twitter#real-time-events). Without them, new messages appear after a refresh: see [New messages](#new-messages).
+A send costs 1 interaction credit. Reading, and [a DM to a commenter](#send-a-dm-to-a-commenter), cost no credits. X also bills your own X developer app $0.015 per message sent and $0.010 per message read: see [What X charges](/platforms/twitter#what-x-charges). X has no messaging window, but it delivers a DM only to a person who accepts DMs from the connected account. To get new messages as they arrive, turn on [real-time events](/platforms/twitter#real-time-events). Without them, new messages appear after a refresh: see [New messages](#new-messages).
 
 ## Endpoints
 
@@ -198,7 +198,7 @@ Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A sta
 | `message_tag` | Not supported. Any value returns `422 messaging.tag_not_supported`, and nothing is sent |
 | `reply_to_message_id` | Ignored. The message is sent as an ordinary message |
 
-- **Cost.** A send costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with `429 platform.twitter.throttled`, or with a `validation.*` error before any message is sent: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every other `platform.twitter.*` code, `501 resource.not_supported`, and `404 resource.not_found` keep the credit. `422 messaging.tag_not_supported` is refused before any credit is charged.
+- **Cost.** A send costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with a `validation.*` error before any message is sent: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every other `platform.twitter.*` code, `501 resource.not_supported`, and `404 resource.not_found` keep the credit. `422 messaging.tag_not_supported` is refused before any credit is charged.
 - **Who receives it.** X delivers a DM only to a person whose X message settings accept DMs from the connected account. When X refuses a send, the error code says why: see [When X refuses a message](#when-x-refuses-a-message).
 - **Where you can write.** You send into a conversation that `GET /v1/inbox/conversations` lists. To write to a person who replied to a post, [send a DM to a commenter](#send-a-dm-to-a-commenter).
 
@@ -235,8 +235,8 @@ The response has the same shape as for a text message.
 - **One file per message.** X takes 1 file in each message. Up to 10 entries in `attachments` go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent and `error.meta.failed_index` which entry failed.
 - **Files X does not take.** Audio, documents, other formats, and larger files return `400 validation.attachment_unsupported`.
 - **A file that cannot be downloaded** returns `422 platform.twitter.attachment_failed`. Check that the URL is public.
-- **Slow files.** When X needs more than 80 seconds for a file, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file.
-- **Missing media scope.** An account connected without the `media.write` scope returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account to send files. Text messages keep working.
+- **Slow files.** When sending a file takes more than 80 seconds, X's processing included, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file.
+- **Missing media scope.** An account connected without the `media.write` scope returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with the `posts.write` [permission](/guides/permissions) to send files. Text messages keep working.
 
 ### Group conversations
 
@@ -265,7 +265,7 @@ Response (HTTP 200):
 - **Text only.** `buttons` and `attachment` return `400 validation.field_not_supported`. A missing `text` returns `400 validation.field_required`, and a `text` made only of spaces returns `400 validation.text_required`.
 - **Who receives it.** The author of the reply, when X lets the account message them. A reply the account wrote itself returns `400 validation.recipient_invalid`. `can_private_reply` is `true` on every reply another person wrote.
 - **Permission.** The account needs `messages.write`, and the API key needs the scope `inbox:write`.
-- **X's price.** $0.005 for reading the reply, on top of $0.015 for the DM.
+- **Cost.** No interaction credit. X bills your X app $0.005 for reading the reply, on top of $0.015 for the DM.
 
 ### When X refuses a message
 
@@ -331,14 +331,14 @@ Check these in order when an X DM call fails:
 2. **`404 conversation.not_found`, `404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The conversation is not yours or belongs to another connected account than `account_id`, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect.
 3. **`412 byok.app_access_denied`, `401 byok.credentials_invalid`.** X refused your X app access to its API, or rejected the app credentials saved in SocialAPI.ai. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting), then reconnect the account.
 4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `messages.write` to send, `messages.read` to start or read a sync. `error.meta.permission` names it.
-5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks `dm.read` or `dm.write`. Check the app permissions in [Use your own X app](/platforms/twitter/own-app), then reconnect the account.
+5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks `dm.read`, `dm.write`, or, for a file, `media.write`. Check the app permissions in [Use your own X app](/platforms/twitter/own-app), then reconnect the account.
 6. **`400 validation.field_required`, `400 validation.text_required`, `400 validation.attachment_unsupported`, `400 validation.participant_required`, `422 messaging.tag_not_supported`, `422 platform.twitter.attachment_failed`.** The request holds something X DMs cannot send: see [Send a message](#send-a-message). `validation.participant_required`: the conversation has no known recipient.
 7. **`403 platform.twitter.chat_encrypted`.** X encrypts this chat: read and answer it in X. See [Encrypted chats](#encrypted-chats).
 8. **`platform.twitter.dm_*`.** X refused the message, and the code says why: see [When X refuses a message](#when-x-refuses-a-message).
 9. **`501 resource.not_supported`, `400 validation.sender_action_unsupported`.** X DMs have no reactions, typing indicator, or seen receipt through the API.
-10. **`503 platform.twitter.unavailable`, `503 platform.twitter.unreachable`, `503 platform.twitter.media_processing_timeout`.** X is temporarily unavailable, did not answer, or took too long to process a file. After `unreachable`, check in X whether the message is there before you send it again.
+10. **`503 platform.twitter.unavailable`, `503 platform.twitter.media_processing_timeout`, `500 system.internal`.** X is temporarily unavailable, or took too long to process a file: send again later. After `system.internal` on a send, X can have delivered the message without answering, so check in X whether it is there before you send it again.
 11. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
-12. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`, `429 platform.twitter.throttled`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present. `platform.twitter.throttled`: X refused this account with its own rate limit, and SocialAPI.ai refuses its calls until the wait ends. Wait for the `Retry-After` header.
+12. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 
 When a conversation or a message is missing, check that it was less than 30 days old when SocialAPI.ai first read the account, then start a sync as in [New messages](#new-messages). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 

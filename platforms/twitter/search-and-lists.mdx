@@ -29,8 +29,8 @@ Every path starts with `/v1/platforms/twitter/accounts/{account_id}`.
 | `GET` | `/users` | Look up users by ID or username | |
 | `GET` | `/communities/{community_id}` | Read one Community | `lists` |
 | `GET` | `/trends` | List the trends of a place | |
-| `POST` | `/articles` | Create an Article draft | Paid X subscription |
-| `POST` | `/articles/{article_id}/publish` | Publish an Article draft | Paid X subscription |
+| `POST` | `/articles` | Create an Article draft | X subscription with Articles |
+| `POST` | `/articles/{article_id}/publish` | Publish an Article draft | X subscription with Articles |
 | `GET`, `POST` | `/bookmarks` | List bookmarks, or add one | `bookmarks` |
 | `DELETE` | `/bookmarks/{post_id}` | Remove a bookmark | `bookmarks` |
 | `GET` | `/bookmark-folders` | List bookmark folders | `bookmarks` |
@@ -259,7 +259,7 @@ Each story has an `id`, a `title`, and `post_ids`, and can have a `hook`, a `sum
 
 ## Articles
 
-An Article is a long X post with a title, headings, lists, and quotes. Publishing one takes 2 calls: create a draft, then publish it. The account needs a paid X subscription. Without one, the call returns `403 platform.twitter.subscription_required`.
+An Article is a long X post with a title, headings, lists, and quotes. Publishing one takes 2 calls: create a draft, then publish it. The account needs an X subscription that includes Articles, such as Premium+. X decides which subscriptions include them. Without one, the call returns `403 platform.twitter.subscription_required`.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/articles \
@@ -384,7 +384,7 @@ Each page of folders, and of posts in a folder, holds at most 20 entries, and th
 
 These endpoints need the `mutes` extra permission. `GET /mutes` lists the users the account muted, `POST /mutes` with `{"user_id": "2244994945"}` mutes a user, and `DELETE /mutes/{user_id}` unmutes one.
 
-**X's price:** $0.010 per user listed, or $0.001 when the account also owns your X app. $0.005 to unmute a user. X's pricing page does not name the price of muting one.
+**X's price:** for the list, $0.001 per user when the account also owns your X app. Otherwise X's pricing page lists $0.001 per mute read and $0.010 per user read, without saying which one applies. $0.005 to unmute a user. X's pricing page does not name the price of muting one.
 
 ## Followers and liked posts
 
@@ -425,7 +425,7 @@ These endpoints need the `mutes` extra permission. `GET /mutes` lists the users 
 
 ## Paging
 
-Lists return `data` and `pagination`. Follow `next_cursor` until `has_more` is `false`.
+Every endpoint that lists items returns `data` and `pagination`, except `/users` and `/search/posts/counts`. Follow `next_cursor` until `has_more` is `false`.
 
 - **`limit`** is 10 by default. A value above 100 is treated as 100, and on `/trends` a value above 50 is treated as 50.
 - **Smallest page.** `/search/posts`, `/search/communities`, and `/posts/{post_id}/quotes` need a `limit` of 10 or more, and `/liked-posts` of 5 or more. A lower value returns `400 validation.limit_invalid`.
@@ -447,17 +447,17 @@ Check these in order when a call fails:
 
 1. **`401`, `403 auth.insufficient_scope`.** The API key is invalid, or a scoped key lacks the scope in [Scopes](#scopes).
 2. **`404 account.not_found`, `400 validation.platform_unsupported`.** The `acc_` ID is not yours, or the account is not on X.
-3. **`403 account.permission_missing`.** The account lacks `posts.read` for a read, or `posts.write` for a repost or an Article.
+3. **`403 account.permission_missing`.** The account lacks `posts.read` for a read, or `posts.write` for any other call.
 4. **`403 account.extra_permission_missing`.** The endpoint needs an extra permission, and `error.meta.extra_permission` names it. [Connect the account again](/platforms/twitter#ask-for-extra-permissions) and ask for it.
 5. **`400 validation.*`.** A parameter is missing or has a wrong value. `400 validation.x_request_invalid` means X refused the request, for example a search it cannot read.
 6. **`400 byok.bearer_token_missing`, `400 byok.bearer_token_refused`.** [Save your X app's Bearer Token](/platforms/twitter/own-app#save-the-bearer-token) to count posts with `archive=true`.
-7. **`403 platform.twitter.subscription_required`.** An Article needs a paid X subscription on the account.
+7. **`403 platform.twitter.subscription_required`.** An Article needs an X subscription that includes Articles on the account.
 8. **`403 platform.twitter.access_level`, `501 resource.not_supported`.** X does not allow this for your X app's access level, or for the account.
 9. **`404 resource.not_found`.** X has no such post, List, folder, Community, Space, or Article draft, or the account cannot see it.
 10. **`422 platform.twitter.not_applied`.** X accepted the request but did not make the change.
 11. **`402 platform.twitter.usage_capped`.** Your X app is out of credits, or reached its spending limit or its monthly post reads.
 12. **`429 platform.twitter.rate_limit`.** Wait for the `Retry-After` header when it is present.
-13. **`503 platform.twitter.unavailable`, `503 platform.twitter.unreachable`.** `unavailable`: X is temporarily unavailable, so retry later. `unreachable`: X did not answer a repost, an Article, or another write, and the change can still have gone through. Check on X before you send it again.
+13. **`503 platform.twitter.unavailable`, `503 platform.twitter.unreachable`, `500 system.internal`.** `unavailable`: X is temporarily unavailable, so retry later. `unreachable`: X did not answer a repost or an Article, and it can still have gone through. `system.internal` on a List, bookmark, or mute change: X can have made the change without answering. Check on X before you send it again.
 
 The full catalog is in [Errors](/guides/errors#x-linkedin-and-youtube).
 

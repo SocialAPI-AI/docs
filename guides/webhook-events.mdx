@@ -74,7 +74,7 @@ Treat `brand_id` as optional: an event can arrive without it. For example, these
 Which platforms emit an event is stated under each event as **Emitted for**. These groups hold across the page:
 
 - **Instagram, Facebook, Threads, WhatsApp, Telegram, Zalo, and Google Business Profile** send comments, direct messages, mentions, or reviews to SocialAPI.ai as they happen, so those events arrive as webhook events. Each platform's page has a Capabilities table, and [Supported platforms](/platforms/overview) compares them.
-- **X / Twitter** sends replies, mentions, quotes, reposts, and DMs as they happen once you turn on [real-time events](/platforms/twitter#real-time-events) for the account. They are off by default, because X bills each one to your own X app. While they are off, the account emits none of these events, and you read replies, mentions, and DMs with the inbox endpoints. Listing X mentions also sends `mention.received` (see [Mentions you list](#mentions-you-list)).
+- **X / Twitter** sends replies, mentions, quotes, reposts, and DMs as they happen once you turn on [real-time events](/platforms/twitter#real-time-events) for the account. They are off by default, because X bills these events to your own X app, except `dm.sent`. While they are off, X reports none of them to SocialAPI.ai, and you read replies, mentions, and DMs with the inbox endpoints. Listing X mentions sends `mention.received` whether they are on or off (see [Mentions you list](#mentions-you-list)).
 - **YouTube, Bluesky, Pinterest, LinkedIn, and App Store Connect** push nothing to SocialAPI.ai. They emit no comment, DM, or review events, and no mention event from the platform: read those with the inbox endpoints. Listing mentions on Bluesky and a LinkedIn company Page sends `mention.received` (see [Mentions you list](#mentions-you-list)).
 - **TikTok** sends new comments to SocialAPI.ai, so it emits `comment.received`. It has no DM events or review events. Listing TikTok mentions sends `mention.received` (see [Mentions you list](#mentions-you-list)). TikTok accounts also emit the `post.*` events for posts you publish through SocialAPI.ai, `account.connected` when you connect an account, and `account.disconnected` when SocialAPI.ai flags the account for reconnection. A TikTok [creator connection](/platforms/tiktok#creator-connection) emits no comment or mention events, and neither does a TikTok account connected before 2026-10-13 until it is reconnected. A creator connection also emits `account.disconnected` when the person removes SocialAPI.ai's app.
 - **Meta Ads, Google Ads, and TikTok Ads** (Beta) emit the 2 [ads events](#ads) and the [account events](#accounts) listed for them. They emit no post, comment, DM, mention, or review events.
@@ -246,7 +246,7 @@ The example is the Instagram comment shown in the [envelope](#event-envelope). T
 | Facebook | `author.id`, `author.name`, and `page_id` (the SocialAPI.ai page that received the comment). `platform_post_id` is the Facebook post ID |
 | Threads | `author.username` only. `platform_post_id` is the root post's ID, `permalink` is the reply's URL, and `metadata` holds `parent_id` (the post or reply being answered) and `is_verified`. `account_id` is the Threads user ID, not an `acc_` ID. `raw_payload` is the `values` object of the Threads event |
 | TikTok | `author.id` (TikTok's unique identifier for the person), `author.name`, `author.username`, and `author.avatar_url`. `platform_post_id` is the TikTok video ID. A reply under a comment is also `comment.received`. `post_id` and `permalink` are not set, and `metadata` is `null`. Comments written by the connected account are not sent. `raw_payload` is TikTok's notification: see [TikTok](/platforms/tiktok/comments#comment-events) |
-| X | `author.id`, `author.name`, `author.username`, and `author.avatar_url`. `platform_post_id` is the first post of the conversation when the account wrote it, and otherwise the account's post that was answered. `metadata` is `null`. Replies the connected account wrote are not sent. `raw_payload` is X's notification |
+| X | `author.id`, `author.name`, `author.username`, and `author.avatar_url`. `platform_post_id` is the first post of the conversation when the account wrote it, and otherwise the account's post that was answered. When the reply answers another person in a conversation the account did not start, it is the first post of that conversation. `metadata` is `null`. Replies the connected account wrote are not sent. `raw_payload` is X's notification |
 
 `post_id` is set on Instagram, Facebook, and X when the post was published through SocialAPI.ai.
 
@@ -500,7 +500,7 @@ On WhatsApp:
 
 Fires in two cases: the platform tells SocialAPI.ai that a connected account was @mentioned in a comment or in a post caption, or you list mentions with `GET /v1/accounts/{account_id}/mentions` (see [Mentions you list](#mentions-you-list)).
 
-**Emitted for:** Instagram, Facebook, and Threads when the platform reports a mention, and every platform that lists mentions when you list them. Instagram story mentions are not `mention.received`: they arrive as `dm.received` (see above).
+**Emitted for:** Instagram, Facebook, Threads, and X with [real-time events](/platforms/twitter#real-time-events) on, when the platform reports a mention, and every platform that lists mentions when you list them. Instagram story mentions are not `mention.received`: they arrive as `dm.received` (see above).
 
 ```json
 {
@@ -527,7 +527,7 @@ Fires in two cases: the platform tells SocialAPI.ai that a connected account was
 }
 ```
 
-SocialAPI.ai reads the mention's text and author from the platform before sending. When that read fails, the event is still delivered with `content`, `author`, and `metadata.permalink` missing or empty.
+On Instagram, Facebook, and Threads, SocialAPI.ai reads the mention's text and author from the platform before sending. When that read fails, the event is still delivered with `content`, `author`, and `metadata.permalink` missing or empty.
 
 | Platform | What is in `data` |
 |---|---|
@@ -536,7 +536,7 @@ SocialAPI.ai reads the mention's text and author from the platform before sendin
 | Threads | `author.username` only. `platform_post_id` is the mentioning post's ID, `permalink` is its URL, and there is no `mention_type`. `account_id` is the Threads user ID, not an `acc_` ID |
 | X | Also fires when a post quotes one of the account's posts. `platform_post_id` is the mentioning post's ID, or the ID of the quoted post when the post quotes the account. To answer, use the event's `id`. A post that both quotes and mentions the account sends 1 event. There is no `mention_type` |
 
-On Threads and X, `GET /v1/accounts/{account_id}/mentions` returns the same mention with the same `id`, so the event and the list can be matched. Mentions are described on [Mentions](/guides/mentions).
+On Threads and X, `GET /v1/accounts/{account_id}/mentions` returns the same mention with the same `id`, so the event and the list can be matched. On X, a post that quotes the account without mentioning it is in the event only. Mentions are described on [Mentions](/guides/mentions).
 
 #### Mentions you list
 
@@ -811,7 +811,7 @@ Fires when something changes on the account. Branch on `change`.
 }
 ```
 
-`permissions_reduced` fires when X refused a media upload because the account's access lacks `media.write`, when a Google Ads request needed access to customer data that the account lacks, or when a reconnect granted less than the account had. It does not fire when you remove a permission with `PATCH /v1/accounts/{account_id}`. Reconnect the account to ask for the permissions again.
+`permissions_reduced` fires when X refused a media upload for a post because the account's access lacks `media.write`, when a Google Ads request needed access to customer data that the account lacks, or when a reconnect granted less than the account had. It does not fire when you remove a permission with `PATCH /v1/accounts/{account_id}`. Reconnect the account to ask for the permissions again.
 
 ```json
 {
@@ -928,14 +928,14 @@ Comments, direct messages, and mentions share one `data` shape. Fields marked op
 | `brand_id` | The brand of that account. See [Route events by brand](#route-events-by-brand) |
 | `page_id` | Optional. Facebook only: the SocialAPI.ai page ID of the Page that received the event |
 | `author` | Who wrote it: `id`, `name`, `username`, and `avatar_url`, each omitted when the platform gives none |
-| `recipient` | Optional. The other party of a DM event on Instagram, Facebook, and WhatsApp, in the shape of `author` |
+| `recipient` | Optional. The other party of a DM event on Instagram, Facebook, and WhatsApp, and of `dm.sent` on X, in the shape of `author` |
 | `content` | `text` (empty for attachment-only messages and referrals) and `media`, a list of `url` and `type` items, omitted when there is none |
 | `metadata` | Platform-specific keys, described per event. `null` when the event has none |
 | `received_at` | When the interaction happened in ISO 8601 UTC. On Instagram comments and on Instagram and Facebook mentions it is the time SocialAPI.ai received the event |
 | `post_id` | Optional. The SocialAPI.ai post ID, when the post was published through SocialAPI.ai |
 | `platform_post_id` | Optional. The platform's ID of the post the interaction belongs to |
 | `permalink` | Optional. Threads replies and mentions, and TikTok mentions: the URL of the reply or mention |
-| `conversation_id` | Optional. The SocialAPI.ai conversation ID of a DM on Instagram, Facebook, WhatsApp, and Telegram |
+| `conversation_id` | Optional. The SocialAPI.ai conversation ID of a DM on Instagram, Facebook, WhatsApp, and Telegram, and on X in a 1:1 conversation |
 | `platform_id` | Optional. The platform's message ID of a DM. Not set on `dm.referral` and on Zalo |
 | `story` | Optional. Instagram only: the story the person responded to, with `id`, `media_url`, and `expires_at`. Without `content.text` or `metadata.attachments`, the person reposted or otherwise acted on the story without writing a message |
 | `reply_to` | Optional. The earlier message a DM replies to, as `{ "platform_id": "..." }` |
@@ -944,7 +944,8 @@ Comments, direct messages, and mentions share one `data` shape. Fields marked op
 |---|---|
 | `comment.received` | `comment` |
 | `mention.received` | `mention` |
-| `dm.received` | `dm.received` on Instagram, Facebook, and Zalo. `dm` on WhatsApp and Telegram |
+| `dm.received` | `dm.received` on Instagram, Facebook, Zalo, and X. `dm` on WhatsApp and Telegram |
+| `repost.received` | `repost` |
 | `dm.sent`, `dm.referral`, `dm.postback`, `dm.deleted` | The event name |
 
 Match on `event`, not on `type`.

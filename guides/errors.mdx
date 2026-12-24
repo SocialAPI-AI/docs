@@ -270,6 +270,7 @@ A target that fails after `POST /v1/posts` returned is a failed delivery. It doe
 | `validation.publish` | The post failed validation when the delivery ran, after the request had been accepted. A problem with a [TikTok sound key](/platforms/tiktok/publishing#choose-a-sound), such as `music_sound_id`, gives its own code instead |
 | `platform.<name>.publish_failed` | The platform failed the publish and gave no code SocialAPI.ai maps |
 | `platform.<name>.<code>` | Any [platform error](#platform-errors) the platform raised during the publish |
+| `platform.api_error` | The platform did not answer the publish, or its answer could not be read, so the post can be live. Check the account on the platform before you retry |
 | `system.internal` | The target never finished, or a SocialAPI.ai error stopped it |
 
 ## Inbox: comments, messages, and reviews
@@ -290,7 +291,7 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `platform.whatsapp.invalid_parameter` | WhatsApp rejected a parameter. `error.message` carries WhatsApp's reason |
 | 400 | `validation.field_required` | The message has no `text`, attachment, or interactive content. A comment reply has no `text` and no `attachment`. A review ID or a comment path parameter is missing |
 | 400 | `validation.field_invalid` | `status` is not `active` or `archived`, `moderation_status` is not an allowed value, `order` is not `newest`, `rating_asc`, or `rating_desc`, `text_format` is not `plain` or `markers`, or the `title` or `text` of a saved reply is missing on create, empty, only spaces, or too long |
-| 400 | `validation.attachment_invalid` | An attachment has no `source`, or its `source_type` is missing or not an allowed value. On a comment reply, `source_type` is `url` or `media_id`, and `type` is `image` |
+| 400 | `validation.attachment_invalid` | An attachment has no `source`, or its `source_type` is missing or not an allowed value. On a comment reply, `source_type` is `url` or `media_id`, and `type` is `image`. On X, also a comment reply whose file is not a JPEG, PNG, GIF, or WebP image |
 | 400 | `validation.attachment_type_required` | An attachment of source `platform_attachment_id` has no `type` |
 | 400 | `validation.field_not_supported` | A private reply carries `attachment` or `buttons` on a platform whose private replies take none. `meta.field` names the field |
 | 400 | `validation.recipient_invalid` | The connected X account wrote the comment itself, so there is nobody to send a private reply to |
@@ -325,7 +326,7 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `validation.cards_unsupported`, `validation.quick_replies_unsupported` | WhatsApp has no carousel or quick replies, and `cards` or `quick_replies` was sent together with `buttons` or `list_sections`. Use buttons or `list_sections` |
 | 400 | `validation.duplicate_payload` | WhatsApp button payloads or list row IDs are not unique |
 | 400 | `validation.attachment_unsupported` | A DM on Bluesky, or a comment reply on a platform with comments other than Facebook and X, carries an attachment, or a DM on X carries a file X does not take: see [Send photos, GIFs, and videos](/platforms/twitter/messages#send-photos-gifs-and-videos). No credit is used, unless other messages of the same request were already sent |
-| 400 | `validation.text_required` | The text of a DM or a private reply on X holds only spaces, or a DM on X has `quick_replies` or `buttons` and no text |
+| 400 | `validation.text_required` | The text of a DM or a private reply on X holds only spaces, or a DM on X has `quick_replies`, `buttons`, `cards`, or `list_sections` and no text |
 | 403 | `platform.bluesky.not_own_record` | Bluesky lets you delete only your own replies. Hide the reply instead |
 | 403 | `platform.bluesky.not_thread_owner` | Only the author of the original Bluesky post can hide replies to it |
 | 422 | `platform.bluesky.hidden_replies_full` | The Bluesky thread already holds 300 hidden replies |
@@ -588,7 +589,7 @@ A TikTok code that this table does not list returns `503` with the code after `p
 | 403 | `platform.twitter.reply_restricted` | X refused a reply to a post that neither mentions nor quotes the connected account, and that the account did not write |
 | 403 | `platform.twitter.duplicate_content` | X refused a post or reply whose text repeats a recent post of the account. Change the text |
 | 403 | `platform.twitter.access_level` | X does not allow the feature for the access level of your X app, for example quoting a post, which needs X's Enterprise plan |
-| 403 | `platform.twitter.subscription_required` | The feature needs a paid X subscription (Basic, Premium, or Premium+) on the account, for example editing a post or publishing an Article |
+| 403 | `platform.twitter.subscription_required` | The feature needs a paid X subscription on the account: Basic, Premium, or Premium+ to edit a post, and a subscription that includes Articles to publish an Article |
 | 403 | `account.extra_permission_missing` | The endpoint needs an [extra permission](/platforms/twitter#ask-for-extra-permissions) the X account does not hold. `meta.extra_permission` names it. Connect the account again and ask for it |
 | 403 | `platform.twitter.media_permission_missing` | The X account was connected without the `media.write` scope, so it cannot send an image in a comment reply. Reconnect it. Text replies keep working |
 | 403 | `platform.twitter.private_metrics_refused` | X refused the metrics that `private_metrics=true` asks for. It is on the target, next to its other metrics |
@@ -599,7 +600,7 @@ A TikTok code that this table does not list returns `503` with the code after `p
 | 503 | `platform.twitter.edit_unconfirmed` | X did not confirm the edit of a published post, so it can be live. Check the post on X before you send it again |
 | 503 | `platform.twitter.subscription_unknown` | X did not say whether the account has a paid X subscription, so the edit was not sent. Send it again later |
 | 503 | `platform.twitter.unavailable` | X is temporarily unavailable. Retry later |
-| 503 | `platform.twitter.unreachable` | X did not answer a write, for example a post, a repost, or an Article, so it can have gone through. Check on X before you send it again |
+| 503 | `platform.twitter.unreachable` | X did not answer a repost or an Article, so it can have gone through. Check on X before you send it again. When X does not answer another write, for example a reply or a DM, the call returns `500 system.internal`: check on X in the same way |
 | 503 | `platform.twitter.media_processing_failed`, `platform.twitter.media_processing_timeout` | X could not process a media file, or took too long. The post or message was not sent |
 | 404 | `account.not_found` | LinkedIn: LinkedIn refused the action without a reason. On a company Page, check that the member who connected it still administers it. Then reconnect the account |
 | 400 | `validation.field_required` with `meta.field` `request_body` | LinkedIn or X rejected the request as malformed, for example a LinkedIn comment URN built on a `urn:li:share:` ID |
@@ -612,7 +613,8 @@ A TikTok code that this table does not list returns `503` with the code after `p
 | 400 | `validation.platform_unsupported` | An X endpoint under `/v1/platforms/twitter` names an account that is not on X |
 | 400 | `validation.<parameter>_invalid` | A parameter of an X endpoint has a wrong value, for example `validation.limit_invalid` or `validation.start_time_invalid`. `meta.field` names it |
 | 400 | `validation.x_request_invalid` | X refused the request as invalid, for example a search it cannot read |
-| 400 | `validation.no_fields_to_update` | An update of an X List sends none of `name`, `description`, and `private` |
+| 400 | `validation.no_fields_to_update` | An update of an X List sends none of `name`, `description`, and `private`, or an edit of a published post sends no `text` |
+| 400 | `validation.field_not_editable` | An edit of a published post sends a field that cannot change after publishing. `meta.field` names it |
 | 422 | `platform.linkedin.processing_failed` | LinkedIn failed to process the media |
 | 503 | `platform.linkedin.upload_timeout`, `platform.linkedin.processing_timeout` | A LinkedIn image upload, or video or document processing, timed out |
 | 403 | `platform.linkedin.access_denied` | LinkedIn refused the action for this account. Reconnecting does not change it. Read `message` |
@@ -639,10 +641,11 @@ X refuses a DM for reasons of its own. The status is `403`, or `400`, `404`, or 
 | `platform.twitter.dm_recipient_not_found`, `platform.twitter.dm_recipient_unavailable` | The person's X account does not exist or is not available |
 | `platform.twitter.dm_sender_dms_closed`, `platform.twitter.dm_sender_phone_required`, `platform.twitter.dm_sender_not_verified`, `platform.twitter.dm_sender_blocks_recipient`, `platform.twitter.dm_sender_declined_dms` | The connected account has to change something in X first: open its DMs, add a phone number, get verified, unblock the person, or accept the conversation |
 | `platform.twitter.dm_sender_not_in_conversation`, `platform.twitter.dm_sender_not_permitted`, `platform.twitter.dm_sender_read_only`, `platform.twitter.dm_sender_unavailable` | X does not let the connected account send in this conversation |
-| `platform.twitter.dm_safety_rejected`, `platform.twitter.dm_bad_url`, `platform.twitter.dm_duplicate`, `platform.twitter.dm_text_too_long`, `platform.twitter.dm_text_empty` | X refused the text. Change it, then send again |
-| `platform.twitter.dm_bad_attachment`, `platform.twitter.dm_bad_media`, `platform.twitter.dm_unsupported_message` | X refused the file or the kind of message |
-| `platform.twitter.dm_conversation_not_found`, `platform.twitter.dm_participant_unavailable`, `platform.twitter.dm_participant_restricted`, `platform.twitter.dm_too_few_participants` | The conversation does not exist on X, or X restricts one of its members |
-| `platform.twitter.dm_request_in_progress`, `platform.twitter.dm_not_delivered` | X is still handling an earlier request, or could not deliver the message. Send again in a moment |
+| `platform.twitter.dm_safety_rejected`, `platform.twitter.dm_bad_url`, `platform.twitter.dm_duplicate`, `platform.twitter.dm_text_too_long`, `platform.twitter.dm_text_empty`, `platform.twitter.dm_conversation_name_too_long` | X refused the text. Change it, then send again |
+| `platform.twitter.dm_bad_attachment`, `platform.twitter.dm_bad_media`, `platform.twitter.dm_bad_cta`, `platform.twitter.dm_bad_quick_reply`, `platform.twitter.dm_bad_custom_profile`, `platform.twitter.dm_unsupported_message` | X refused the file or the kind of message |
+| `platform.twitter.dm_conversation_not_found`, `platform.twitter.dm_participant_unavailable`, `platform.twitter.dm_participant_restricted`, `platform.twitter.dm_participant_not_found`, `platform.twitter.dm_participant_not_added`, `platform.twitter.dm_too_few_participants`, `platform.twitter.dm_too_many_participants` | The conversation does not exist on X, or X does not accept its members |
+| `platform.twitter.dm_not_found`, `platform.twitter.dm_not_owner` | The message does not exist on X, or does not belong to the account |
+| `platform.twitter.dm_request_in_progress`, `platform.twitter.dm_not_delivered`, `platform.twitter.dm_inactive_device` | X is still handling an earlier request, or did not deliver the message. Send again in a moment |
 | `platform.twitter.dm_safety_limited` | X limits the messages of the account. Always `429`. Wait before you send again |
 | `platform.twitter.dm_refused` | Any other reason |
 | `platform.twitter.attachment_failed` | SocialAPI.ai could not download the file. Always `422`. Check that its URL is public |
@@ -763,7 +766,7 @@ When a platform refuses a call, the code is `platform.<name>.<reason>`, where `<
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 401 | `platform.<name>.auth` | The platform rejected the saved token. Reconnect the account |
-| 403 | `platform.twitter.insufficient_scope` | X refused the call because the account's access lacks a scope. `meta.scope` names it for a media upload. The account does not become `token_expired`. Reconnect the account to grant it |
+| 403 | `platform.twitter.insufficient_scope` | X refused the call because the account's access lacks a scope. `meta.scope` names it for the media of a post (`media.write`) or a DM (`media`). The account does not become `token_expired`. Reconnect the account to grant it |
 | 401 | `platform.<name>.unauthorized` | The platform answered 401 without saying the token is bad. A healthy account keeps working. Reconnect if it persists |
 | 429 | `platform.<name>.rate_limit` | The platform's own limit. See [Rate limits](#rate-limits) |
 | 422 | `platform.<name>.publish_failed` | A publish failed with an error SocialAPI.ai does not map. Appears in [Delivery failures](#delivery-failures) |
