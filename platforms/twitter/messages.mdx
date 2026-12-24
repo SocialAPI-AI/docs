@@ -232,10 +232,10 @@ The response has the same shape as for a text message.
 | Video | MP4, at most 140 seconds, or 10 minutes on an account with X Premium | 512 MB |
 
 - **Text and files together.** `text` goes out first, as its own message. To put text in the same message as the file, use `caption`.
-- **One file per message.** X takes 1 file in each message. Up to 10 entries in `attachments` go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent and `error.meta.failed_index` which entry failed.
+- **One file per message.** X takes 1 file in each message. Up to 10 entries in `attachments` go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent. `error.meta.failed_index` is the message that failed, counted from 0, and `text` is message 0 when you send it.
 - **Files X does not take.** Audio, documents, other formats, and larger files return `400 validation.attachment_unsupported`.
 - **A file that cannot be downloaded** returns `422 platform.twitter.attachment_failed`. Check that the URL is public.
-- **Slow files.** When sending a file takes more than 80 seconds, X's processing included, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file.
+- **Slow files.** When sending a file takes more than 80 seconds, X's processing included, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file. When X cannot process the file, the call returns `503 platform.twitter.media_processing_failed`: use another file.
 - **Missing media scope.** An account connected without the `media.write` scope returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with the `posts.write` [permission](/guides/permissions) to send files. Text messages keep working.
 
 ### Group conversations
@@ -269,9 +269,9 @@ Response (HTTP 200):
 
 ### When X refuses a message
 
-X refuses a DM for reasons of its own, for example the person's message settings. The call returns a `platform.twitter.dm_*` code that names the reason, with X's explanation in `error.message`:
+X refuses a DM for reasons of its own, for example the person's message settings. The call returns a `platform.twitter.dm_*` code that names the reason, with X's explanation in `error.message`. The status is `403`, or `400`, `404`, or `422` when X answers with that status:
 
-- **`403 platform.twitter.dm_recipient_not_accepting`.** The person does not accept DMs from the account.
+- **`platform.twitter.dm_recipient_not_accepting`.** The person does not accept DMs from the account.
 - **`platform.twitter.dm_recipient_blocks_sender`.** The person blocked the account.
 - **`platform.twitter.dm_recipient_not_found`.** The person's X account does not exist any more.
 - **`platform.twitter.dm_sender_dms_closed`, `platform.twitter.dm_sender_phone_required`.** The connected account has to open its own DMs, or add a phone number, in X.
@@ -336,7 +336,7 @@ Check these in order when an X DM call fails:
 7. **`403 platform.twitter.chat_encrypted`.** X encrypts this chat: read and answer it in X. See [Encrypted chats](#encrypted-chats).
 8. **`platform.twitter.dm_*`.** X refused the message, and the code says why: see [When X refuses a message](#when-x-refuses-a-message).
 9. **`501 resource.not_supported`, `400 validation.sender_action_unsupported`.** X DMs have no reactions, typing indicator, or seen receipt through the API.
-10. **`503 platform.twitter.unavailable`, `503 platform.twitter.media_processing_timeout`, `500 system.internal`.** X is temporarily unavailable, or took too long to process a file: send again later. After `system.internal` on a send, X can have delivered the message without answering, so check in X whether it is there before you send it again.
+10. **`503 platform.twitter.unavailable`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`, `500 system.internal`.** X is temporarily unavailable, or took too long to process a file: send again later. After `media_processing_failed`, use another file. After `system.internal` on a send, X can have delivered the message without answering, so check in X whether it is there before you send it again.
 11. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
 12. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 
