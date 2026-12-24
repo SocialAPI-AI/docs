@@ -160,7 +160,7 @@ The fields are described in [Read messages](/guides/direct-messages#read-message
 - **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns.
 - **`reply_to`** is `null`.
 - **`sender_name`** is the sender's X name, not the `@` username. It is empty on a message sent through SocialAPI.ai, and on one that arrived as `dm.sent`: `direction` says who wrote it.
-- **Delivery status.** SocialAPI.ai does not report on X whether a message was delivered or read. A message sent through SocialAPI.ai has the `status` `pending`. In a 1:1 conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a 1:1 conversation, and no `status` otherwise.
+- **Delivery status.** On X, SocialAPI.ai does not report whether a message was delivered or read. A message sent through SocialAPI.ai has the `status` `pending`. In a 1:1 conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a 1:1 conversation, and no `status` otherwise.
 - **History.** When SocialAPI.ai first reads a conversation, its history starts with its 100 most recent messages from the last 30 days.
 
 ## New messages
@@ -326,7 +326,7 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 
 Past one of X's rate limits, a send returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. When X is temporarily unavailable, a send returns `503 platform.twitter.unavailable`: retry later. See [Rate limits](/guides/rate-limits).
 
-When X refuses a read for one of these reasons, listing conversations or messages still returns `200`, with what SocialAPI.ai has stored, which can be an empty list. To see why messages are missing, [start a sync](#new-messages) and read `state` and `error` in `GET /v1/inbox/sync`: a refused read ends as `failed`.
+When X refuses a read for one of these reasons, listing conversations or messages still returns `200`, with what SocialAPI.ai has stored, which can be an empty list. To see whether X refuses the read, [start a sync](#new-messages) and read `state` and `error` in `GET /v1/inbox/sync`: a refused read ends as `failed`. For 1 hour after a refused read, a new sync of the same account or conversation can end as `failed` without reading X, and its `error` then does not give X's reason. To check your X credits, read `credit_balance_usd_cents` in [`GET /v1/accounts/{account_id}/limits`](/platforms/twitter#what-x-charges).
 
 ## Errors and debugging
 
@@ -345,7 +345,7 @@ Check these in order when an X DM call fails:
 11. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
 12. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 
-When a conversation or a message is missing, check that it was less than 30 days old when SocialAPI.ai first read the account, then start a sync as in [New messages](#new-messages). When the sync ends as `failed`, its `error` says why. The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
+When a conversation or a message is missing, check that it was less than 30 days old when SocialAPI.ai first read the account, then start a sync as in [New messages](#new-messages). When the sync ends as `failed`, read its `error`, and wait 1 hour before you start it again: see [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
 ## Scopes
 
@@ -359,7 +359,7 @@ The X connection needs `dm.read` to read DMs and `dm.write` to send them, and `m
 
 ## Events
 
-With `realtime_events_enabled` on, an X account sends `dm.received` for each message it receives and `dm.sent` for each message it sends, from SocialAPI.ai or from X. The switch is off by default. X bills $0.010 per `dm.received` and does not bill `dm.sent`: see [Real-time events](/platforms/twitter#real-time-events). SocialAPI.ai does not report on X whether a message was delivered or read, so there are no `dm.status.*` events, and encrypted chats send no event. The payloads are in [Webhook events](/guides/webhook-events#dm-received).
+With `realtime_events_enabled` on, an X account sends `dm.received` for each message it receives and `dm.sent` for each message it sends, from SocialAPI.ai or from X. The switch is off by default. X bills $0.010 per `dm.received` and does not bill `dm.sent`: see [Real-time events](/platforms/twitter#real-time-events). On X, SocialAPI.ai does not report whether a message was delivered or read, so there are no `dm.status.*` events, and encrypted chats send no event. The payloads are in [Webhook events](/guides/webhook-events#dm-received).
 
 ## Use from an AI agent
 
