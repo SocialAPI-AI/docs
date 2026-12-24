@@ -96,7 +96,7 @@ These codes apply to any endpoint. `error.meta.field` names the offending input 
 | 404 | `brand.not_found` | The brand is outside the brands your [brand-restricted key](/guides/scoped-keys) can reach. The Facebook, Google, and LinkedIn assign calls also return it for a brand that does not exist or is not yours |
 | 404 | `conversation.not_found` | The conversation does not exist, is not yours, or belongs to an account outside the brands of your [brand-restricted key](/guides/scoped-keys#brand-restrictions) |
 | 404 | `media.not_found` | The media item does not exist or is not yours. A `media_id` attachment on a post, a DM, or a comment reply also returns it when the upload has not finished |
-| 409 | `resource.conflict` | The request conflicts with current state. Duplicate post content and invite creation use it: see below |
+| 409 | `resource.conflict` | The request conflicts with current state. Duplicate post content, invite creation, and turning on [real-time events](#x-real-time-events) for X use it: see below |
 | 409 | `ambiguous_post_id` | The platform post ID you passed matches more than one post. Use the SocialAPI.ai post ID |
 | 501 | `resource.not_supported` | The operation does not exist on this account's platform. `meta.platform` names it. On an [ads endpoint](#ads), `meta.capability` names the missing capability. See the [capability matrix](/platforms/overview). On X, also returned when X does not allow the action for your X app or for the account, for example hiding a reply in another person's conversation: `meta.reason` is `access_level` when the app's access level is the cause. See [X comments](/platforms/twitter/comments) |
 | 422 | `account.platform_unsupported` | The account's platform has no reviews, and the request was for reviews |
@@ -586,10 +586,10 @@ A TikTok code that this table does not list returns `503` with the code after `p
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 403 | `platform.twitter.forbidden` | X refused the action, for example a delete of another person's reply. `error.message` carries X's reason |
-| 403 | `platform.twitter.reply_restricted` | X refused a reply to a post that neither mentions nor quotes the connected account, and that the account did not write |
+| 403 | `platform.twitter.reply_restricted` | X refused a reply to, or a quote of, a post that neither mentions nor quotes the connected account, and that the account did not write |
 | 403 | `platform.twitter.duplicate_content` | X refused a post or reply whose text repeats a recent post of the account. Change the text |
 | 403 | `platform.twitter.access_level` | X does not allow the feature for the access level of your X app, for example quoting a post, which needs X's Enterprise plan |
-| 403 | `platform.twitter.subscription_required` | The feature needs a paid X subscription on the account: Basic, Premium, or Premium+ to edit a post, and a subscription that includes Articles to publish an Article |
+| 403 | `platform.twitter.subscription_required` | The feature needs a paid X subscription on the account: Basic, Premium, or Premium+ to edit a post, and a subscription that includes Articles to create or publish an Article |
 | 403 | `account.extra_permission_missing` | The endpoint needs an [extra permission](/platforms/twitter#ask-for-extra-permissions) the X account does not hold. `meta.extra_permission` names it. Connect the account again and ask for it |
 | 403 | `platform.twitter.media_permission_missing` | The X account was connected without the `media.write` scope, so it cannot send an image in a comment reply. Reconnect it. Text replies keep working |
 | 403 | `platform.twitter.private_metrics_refused` | X refused the metrics that `private_metrics=true` asks for. It is on the target, next to its other metrics |
@@ -613,7 +613,7 @@ A TikTok code that this table does not list returns `503` with the code after `p
 | 400 | `validation.platform_unsupported` | An X endpoint under `/v1/platforms/twitter` names an account that is not on X |
 | 400 | `validation.<parameter>_invalid` | A parameter of an X endpoint has a wrong value, for example `validation.limit_invalid` or `validation.start_time_invalid`. `meta.field` names it |
 | 400 | `validation.x_request_invalid` | X refused the request as invalid, for example a search it cannot read |
-| 400 | `validation.no_fields_to_update` | An update of an X List sends none of `name`, `description`, and `private`, or an edit of a published post sends no `text` |
+| 400 | `validation.no_fields_to_update` | An update of an X List sends none of `name`, `description`, and `private`, or an edit of a published post sends neither `text` nor, for Google Business Profile, `platform_data.google.callToAction` |
 | 400 | `validation.field_not_editable` | An edit of a published post sends a field that cannot change after publishing. `meta.field` names it |
 | 422 | `platform.linkedin.processing_failed` | LinkedIn failed to process the media |
 | 503 | `platform.linkedin.upload_timeout`, `platform.linkedin.processing_timeout` | A LinkedIn image upload, or video or document processing, timed out |
@@ -641,11 +641,13 @@ X refuses a DM for reasons of its own. The status is `403`, or `400`, `404`, or 
 | `platform.twitter.dm_recipient_not_found`, `platform.twitter.dm_recipient_unavailable` | The person's X account does not exist or is not available |
 | `platform.twitter.dm_sender_dms_closed`, `platform.twitter.dm_sender_phone_required`, `platform.twitter.dm_sender_not_verified`, `platform.twitter.dm_sender_blocks_recipient`, `platform.twitter.dm_sender_declined_dms` | The connected account has to change something in X first: open its DMs, add a phone number, get verified, unblock the person, or accept the conversation |
 | `platform.twitter.dm_sender_not_in_conversation`, `platform.twitter.dm_sender_not_permitted`, `platform.twitter.dm_sender_read_only`, `platform.twitter.dm_sender_unavailable` | X does not let the connected account send in this conversation |
-| `platform.twitter.dm_safety_rejected`, `platform.twitter.dm_bad_url`, `platform.twitter.dm_duplicate`, `platform.twitter.dm_text_too_long`, `platform.twitter.dm_text_empty`, `platform.twitter.dm_conversation_name_too_long` | X refused the text. Change it, then send again |
+| `platform.twitter.dm_safety_rejected`, `platform.twitter.dm_bad_url`, `platform.twitter.dm_duplicate`, `platform.twitter.dm_text_too_long`, `platform.twitter.dm_text_empty` | X refused the text. Change it, then send again |
+| `platform.twitter.dm_conversation_name_too_long` | The name of the group conversation is too long for X |
 | `platform.twitter.dm_bad_attachment`, `platform.twitter.dm_bad_media`, `platform.twitter.dm_bad_cta`, `platform.twitter.dm_bad_quick_reply`, `platform.twitter.dm_bad_custom_profile`, `platform.twitter.dm_unsupported_message` | X refused the file or the kind of message |
 | `platform.twitter.dm_conversation_not_found`, `platform.twitter.dm_participant_unavailable`, `platform.twitter.dm_participant_restricted`, `platform.twitter.dm_participant_not_found`, `platform.twitter.dm_participant_not_added`, `platform.twitter.dm_too_few_participants`, `platform.twitter.dm_too_many_participants` | The conversation does not exist on X, or X does not accept its members |
 | `platform.twitter.dm_not_found`, `platform.twitter.dm_not_owner` | The message does not exist on X, or does not belong to the account |
-| `platform.twitter.dm_request_in_progress`, `platform.twitter.dm_not_delivered`, `platform.twitter.dm_inactive_device` | X is still handling an earlier request, or did not deliver the message. Send again in a moment |
+| `platform.twitter.dm_request_in_progress`, `platform.twitter.dm_not_delivered` | X is still handling an earlier request, or did not deliver the message. Send again in a moment |
+| `platform.twitter.dm_inactive_device` | X refused the message because the device it came from is not active |
 | `platform.twitter.dm_safety_limited` | X limits the messages of the account. Always `429`. Wait before you send again |
 | `platform.twitter.dm_refused` | Any other reason |
 | `platform.twitter.attachment_failed` | SocialAPI.ai could not download the file. Always `422`. Check that its URL is public |
@@ -656,6 +658,9 @@ X refuses a DM for reasons of its own. The status is `403`, or `400`, `404`, or 
 
 | HTTP | Code | When it occurs |
 |---|---|---|
+| 400 | `byok.bearer_token_missing`, `byok.bearer_token_refused` | No Bearer Token is saved for your X app, or X refused the saved one |
+| 403 | `account.permission_missing` | The account has neither `comments.read` nor `messages.read` |
+| 409 | `resource.conflict` | Another request is changing the account. Try again in a moment |
 | 400 | `validation.realtime_events_unsupported` | The account is not on X |
 | 409 | `platform.twitter.subscription_limit` | Your X app reached the number of event subscriptions X allows |
 | 409 | `platform.twitter.subscription_exists` | Your X app already has a subscription for this account that was made outside SocialAPI.ai. Remove it on X, then try again |
@@ -766,7 +771,7 @@ When a platform refuses a call, the code is `platform.<name>.<reason>`, where `<
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 401 | `platform.<name>.auth` | The platform rejected the saved token. Reconnect the account |
-| 403 | `platform.twitter.insufficient_scope` | X refused the call because the account's access lacks a scope. `meta.scope` names it for the media of a post (`media.write`) or a DM (`media`). The account does not become `token_expired`. Reconnect the account to grant it |
+| 403 | `platform.twitter.insufficient_scope` | X refused the call because the account's access lacks a scope. `meta.scope` names it when it is known, for example `media.write` for the media of a post. The account does not become `token_expired`. Reconnect the account to grant it |
 | 401 | `platform.<name>.unauthorized` | The platform answered 401 without saying the token is bad. A healthy account keeps working. Reconnect if it persists |
 | 429 | `platform.<name>.rate_limit` | The platform's own limit. See [Rate limits](#rate-limits) |
 | 422 | `platform.<name>.publish_failed` | A publish failed with an error SocialAPI.ai does not map. Appears in [Delivery failures](#delivery-failures) |
