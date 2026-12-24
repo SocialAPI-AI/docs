@@ -34,7 +34,7 @@ A 429 from SocialAPI.ai's own limits on `/v1` uses the standard error envelope. 
 | `platform.{platform}.rate_limit` | The [platform's own limit](#platform-limits) | When the platform reports a wait |
 | `platform.{platform}.throttled` | Calls for an account or Page paused after the platform refused it with its own limit | Yes |
 | `messaging.velocity_limit` | How fast one sending Instagram account, Facebook Page, or WhatsApp number sends DMs, WhatsApp template messages, comment and mention replies, and private replies. It also limits public replies on Instagram and Facebook for [7 days after a Meta block](#public-replies-after-a-meta-block) | Yes |
-| `messaging.recipient_limit` | How many different people are messaged per calendar day (UTC). It does not apply to the DMs an [Automation](/guides/automations) sends. See [Errors](/guides/errors#inbox-comments-messages-and-reviews) | Yes |
+| `messaging.recipient_limit` | How many different people are messaged per calendar day (UTC). It never refuses the DMs an [Automation](/guides/automations) sends, which still count toward it. See [Errors](/guides/errors#inbox-comments-messages-and-reviews) | Yes |
 | `whatsapp.frequency_cap`, `whatsapp.pair_rate_limit`, `whatsapp.throughput_exceeded` | WhatsApp's own limits on one person or one number. See [WhatsApp messages](/platforms/whatsapp/messages#errors-and-debugging) | No |
 | `inbox.sync_rate_limited` | Repeated `POST /v1/inbox/sync` for the same target. See [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually) | Yes |
 | `accounts.sync_rate_limited` | Repeated `POST /v1/accounts/{account_id}/sync` for the same connected account. See [Analytics](/guides/analytics#refresh-an-accounts-posts) | Yes |
@@ -101,9 +101,9 @@ After a platform refuses an account with its own limit, for example Instagram's 
 
 ### Public replies after a Meta block
 
-Meta can temporarily block an Instagram or Facebook account from posting (Meta's error code 368). For 7 days after the block, SocialAPI.ai accepts at most 50 public replies in any rolling 60 minutes from each Instagram account or Facebook Page of the connected account. The 50 count every public reply, whether it comes from the API, an AI agent, the dashboard, or an [Automation](/guides/automations). The next one you send returns `429 messaging.velocity_limit`, with the exact wait in `Retry-After` and `error.meta.retry_after_seconds`. The next one from an Automation waits or is skipped, and never fails with this code.
+Meta can temporarily block an Instagram or Facebook account from posting (Meta's error code 368). SocialAPI.ai then pauses the account for 6 to 48 hours, and replies and messages you send from it return `429 platform.{platform}.throttled` with `Retry-After`. Once the pause ends, SocialAPI.ai accepts at most 50 public replies in any rolling 60 minutes from each Instagram account or Facebook Page of the connected account, until 7 days after the moment Meta blocked it. The 50 count every public reply, whether it comes from the API, an AI agent, the dashboard, or an [Automation](/guides/automations). The next one you send returns `429 messaging.velocity_limit`, with the exact wait in `Retry-After` and `error.meta.retry_after_seconds`. The next one from an Automation waits or is skipped, and never fails with this code.
 
-Meta publishes no limit for public replies: the 50 are SocialAPI.ai's own limit. To know when Meta blocks an account, subscribe to [`account.updated`](/guides/webhook-events#account-updated) and handle `change: "platform_blocked"`. Automations also have their own public reply limits: see [How sending is paced](/guides/automations#how-sending-is-paced).
+Meta publishes no limit specific to public replies: the 50 are SocialAPI.ai's own limit. To know when Meta blocks an account, subscribe to [`account.updated`](/guides/webhook-events#account-updated) and handle `change: "platform_blocked"`. Automations also have their own public reply limits: see [How sending is paced](/guides/automations#how-sending-is-paced).
 
 ## Platform limits
 
