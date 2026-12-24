@@ -34,7 +34,7 @@ X posts publish through your own X app, so X bills each write to your X develope
 | Poll | `platform_data.twitter.poll` | 2 to 4 options, without media: see [Polls](#polls) |
 | Thread | `segments` on the post | Each post of the thread takes the media in this table: see [Threads](#threads) |
 
-A post holds up to 20 photos, or exactly one video, or exactly one GIF, never a mix. A post that breaks a rule in the table returns `400 publishing.validation_failed`. With `skip_validation: true`, the target fails at publish time with `400 validation.media_count`, `400 validation.media_mix`, `400 validation.media_type`, or `400 validation.media_size`.
+A post holds up to 20 photos, or exactly one video, or exactly one GIF, never a mix. A post that breaks a rule in the table returns `400 publishing.validation_failed`. With `skip_validation: true`, the target fails at publish time instead. Too many files, a mix, a format X does not take, and a file larger than 4,194,304,000 bytes fail with `validation.media_count`, `validation.media_mix`, `validation.media_type`, and `validation.media_size`. X itself refuses a text, a photo, a GIF, or a video over its other limits, and the target fails with X's code, such as `422 platform.twitter.text_too_long`.
 
 **File limits for media you upload to SocialAPI.ai** (`source_type: "media_id"`): the limits in the table apply, and a file outside them fails validation with `400 publishing.validation_failed`. SocialAPI.ai uploads all media to X before it creates the post, including the media of every post in a thread. If an upload fails, the whole post fails: SocialAPI.ai never publishes the text without its media.
 
@@ -323,7 +323,7 @@ Response (HTTP 200):
 - **New X ID.** X creates a new version of the post, so `platform_post_id` and `permalink` change. The SocialAPI.ai post ID stays the same, and the earlier X IDs still find the post in calls that accept a platform post ID.
 - **Text only.** The media stays on the post and is attached again to the new version, so keep the files available. The rest of a thread and the first comment stay as they are.
 - **Same text.** Sending the text the post already has sends nothing to X.
-- **X's price.** X bills each edit as a new post. Until SocialAPI.ai has a paid X subscription on record for the account, each edit also reads the account's profile, and X bills $0.010 for each read.
+- **X's price.** X bills each edit as a new post, and $0.005 again for each media item with alt text, countries, or content warnings. Until SocialAPI.ai has a paid X subscription on record for the account, each edit also reads the account's profile, and X bills $0.010 for each read.
 - **After a `503`.** `503 platform.twitter.edit_not_sent` means the post is unchanged: send the edit again. After `503 platform.twitter.edit_unconfirmed`, check the post on X before you send the edit again, because the edit can be live. After `503 platform.twitter.subscription_unknown`, X did not say whether the account has a subscription: send the edit again later.
 - **`422 platform.twitter.edit_refused`.** X refused the edit, and the post is unchanged.
 
@@ -357,7 +357,7 @@ A post holds at most 1 distinct cashtag, such as `$ACME`.
 
 ### Features that need X Enterprise
 
-X accepts `quote_tweet_id` only from apps on its Enterprise plan. From any other app the target fails with `403 platform.twitter.access_level` or `501 resource.not_supported`, and `error.message` says that the app's access level does not cover quotes. Without Enterprise, repost the post instead: see [Reposts](/platforms/twitter/search-and-lists#reposts).
+X accepts `quote_tweet_id` only from apps on its Enterprise plan. From any other app the target fails with `403 platform.twitter.access_level`, `403 platform.twitter.reply_restricted`, or `501 resource.not_supported`. Without Enterprise, repost the post instead: see [Reposts](/platforms/twitter/search-and-lists#reposts).
 
 ### A thread can stop partway
 
@@ -379,7 +379,7 @@ A publish that fails after the request returned puts a structured error on the t
 - `403 platform.twitter.insufficient_scope`: the account's access lacks a scope, for example `media.write`. Reconnect the account.
 - `402 platform.twitter.usage_capped`: your X app is out of credits, or reached its spending limit or its monthly post reads. Add credits or raise the limit in the X Developer Console, then retry.
 - `403 platform.twitter.duplicate_content`: the text repeats a recent post of the account. Change it.
-- `403 platform.twitter.reply_restricted`: `in_reply_to_tweet_id` names a post that neither mentions nor quotes the account, and that the account did not write.
+- `403 platform.twitter.reply_restricted`: `in_reply_to_tweet_id` or `quote_tweet_id` names a post that neither mentions nor quotes the account, and that the account did not write.
 - `403 platform.twitter.subscription_required`: X needs a paid X subscription on the account for this post.
 - `422 platform.twitter.text_too_long`: the text is longer than X allows for the account.
 - `429 platform.twitter.rate_limit`: X's own limit. Wait, then retry.

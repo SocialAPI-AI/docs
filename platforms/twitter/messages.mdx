@@ -113,7 +113,7 @@ Response (HTTP 200):
 - **`platform_id`** is X's conversation ID. A conversation between 2 people has the form `{smaller_user_id}-{larger_user_id}`. A group conversation has a numeric ID.
 - **`participant_id`** is the X user ID of the member who sent the most recent message by anyone other than the connected account, as of when the conversation first appeared, and `participant_name` and `participant_picture` are that person's X name and profile picture. In a 1:1 conversation where only the connected account has written, `participant_id` is the other person's ID, and `participant_name` and `participant_picture` are empty. In a group conversation where no other member had written when it first appeared, `participant_id` is empty.
 - **`unread_count`** goes up by 1 for each message received as a [real-time event](/platforms/twitter#real-time-events). `POST /v1/inbox/conversations/{conversation_id}/read` sets it back to `0`. Without real-time events it stays `0`.
-- **`encrypted`** is `true` on a chat that X encrypts: see [Encrypted chats](#encrypted-chats).
+- **`encrypted`** is `true` once X has refused a message because it encrypts the chat: see [Encrypted chats](#encrypted-chats).
 - **30-day history.** X returns only the last 30 days of DMs. A conversation or message that is already more than 30 days old when SocialAPI.ai first reads the account never appears.
 - **First list after connecting.** The list starts with the conversations in the account's 100 most recent DMs. An older conversation appears when someone sends a new message in it.
 
@@ -159,7 +159,7 @@ The fields are described in [Read messages](/guides/direct-messages#read-message
 - **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns.
 - **`reply_to`** is `null`.
 - **`sender_name`** is the sender's X name, not the `@` username.
-- **Delivery status.** X reports no delivery or read receipts. With real-time events on, `status` of a message sent through SocialAPI.ai changes from `pending` to `sent` when X confirms the send with `dm.sent`. Without them, it stays `pending`. A message the account sent in X has no `status`.
+- **Delivery status.** X reports no delivery or read receipts. A message sent through SocialAPI.ai has the `status` `pending`. In a one-to-one conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a one-to-one conversation, and no `status` otherwise.
 - **History.** When SocialAPI.ai first reads a conversation, its history starts with its 100 most recent messages from the last 30 days.
 
 ## New messages
@@ -198,7 +198,7 @@ Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A sta
 | `message_tag` | Not supported. Any value returns `422 messaging.tag_not_supported`, and nothing is sent |
 | `reply_to_message_id` | Ignored. The message is sent as an ordinary message |
 
-- **Cost.** A send costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with a `validation.*` error before any message is sent: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every other `platform.twitter.*` code, `501 resource.not_supported`, and `404 resource.not_found` keep the credit. `422 messaging.tag_not_supported` is refused before any credit is charged.
+- **Cost.** A send costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with a `validation.*` error before any message is sent: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every `platform.twitter.*` code, `501 resource.not_supported`, and `404 resource.not_found` keep the credit. `422 messaging.tag_not_supported` is refused before any credit is charged.
 - **Who receives it.** X delivers a DM only to a person whose X message settings accept DMs from the connected account. When X refuses a send, the error code says why: see [When X refuses a message](#when-x-refuses-a-message).
 - **Where you can write.** You send into a conversation that `GET /v1/inbox/conversations` lists. To write to a person who replied to a post, [send a DM to a commenter](#send-a-dm-to-a-commenter).
 
@@ -229,7 +229,7 @@ The response has the same shape as for a text message.
 |---|---|---|
 | Photo | JPEG, PNG, WebP | 5 MB |
 | GIF | GIF | 15 MB |
-| Video | MP4 | 512 MB |
+| Video | MP4, at most 140 seconds, or 10 minutes on an account with X Premium | 512 MB |
 
 - **Text and files together.** `text` goes out first, as its own message. To put text in the same message as the file, use `caption`.
 - **One file per message.** X takes 1 file in each message. Up to 10 entries in `attachments` go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent and `error.meta.failed_index` which entry failed.
@@ -316,7 +316,7 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 | Messages per conversation | History starts with the 100 most recent, from the last 30 days |
 | Message text | 10,000 characters |
 | Text through the MCP tools `social_api_send_dm` and `social_api_private_reply_to_comment` | 1,000 bytes |
-| Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB |
+| Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB and 140 seconds (10 minutes with X Premium) |
 | X's DM read limit | 15 requests per 15 minutes for each connected account |
 | X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours |
 | X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped`. Add credits in the X Developer Console |
