@@ -162,7 +162,7 @@ A page can hold fewer comments than `limit`, because the platform sets its own p
 | `platform` | The platform slug |
 | `text` | The comment text |
 | `author_id`, `author_name`, `author_username`, `author_picture` | Who wrote it. Each is empty when the platform gives none |
-| `is_owner` | `true` when the connected account wrote the comment. On Threads, X, LinkedIn, and YouTube, `false` can appear on the account's own comments: see each platform's comments page |
+| `is_owner` | `true` when the connected account wrote the comment. On Threads, LinkedIn, and YouTube, `false` can appear on the account's own comments: see each platform's comments page |
 | `like_count` | Likes on the comment |
 | `reply_count` | Deprecated: not every platform reports an exact count. Read `has_replies` instead |
 | `has_replies` | `true` when the comment has replies |
@@ -178,11 +178,13 @@ Comments in webhook events use the nested [Interaction](/guides/webhook-events#i
 | `capabilities` key | `true` when |
 |---|---|
 | `can_reply` | You can reply publicly |
-| `can_delete` | You can delete the comment. On YouTube and Threads it is `true` for every comment, but deleting another account's comment fails: see [YouTube comments](/platforms/youtube/comments#delete-a-comment) and [Threads comments](/platforms/threads/comments#delete-a-reply). On X it is `false` for every reply, but deleting a reply the account wrote works: see [X comments](/platforms/twitter/comments) |
+| `can_delete` | You can delete the comment. On YouTube and Threads it is `true` for every comment, but deleting another account's comment fails: see [YouTube comments](/platforms/youtube/comments#delete-a-comment) and [Threads comments](/platforms/threads/comments#delete-a-reply). On X it is `true` for the replies the account wrote |
 | `can_hide` | You can hide and unhide the comment. On Threads it is `true` for every reply, but hiding a reply your account wrote fails: see [Threads comments](/platforms/threads/comments#hide-and-unhide-a-reply). On X it is `true` for every reply, but hiding works only in a conversation the account's own post started: see [X comments](/platforms/twitter/comments) |
 | `can_like` | You can like the comment |
 | `can_private_reply` | You can send a private reply to its author |
 | `can_reply_with_media` | Your public reply can carry a photo. `true` on Facebook comments only |
+
+On X, `can_reply` is `false` when X would refuse the reply: see [X comments](/platforms/twitter/comments#fields-that-differ-on-x).
 
 Read `capabilities` instead of assuming. A call the platform does not support returns `501 resource.not_supported`, except a reply with a photo, which returns `400 validation.attachment_unsupported`.
 
@@ -194,7 +196,7 @@ Read `capabilities` instead of assuming. A call the platform does not support re
 |---|---|
 | `account_id` | Required. The connected account that replies |
 | `text` | The reply text. Required unless you send `attachment`: a reply with neither returns `400 validation.field_required` |
-| `attachment` | Facebook only. One photo to show in the reply, with or without `text`. `source_type` is `url` (a public URL) or `media_id` (a file from your [media library](/guides/media)), `source` holds the reference, and `type` is `image`, the default. The photo is a JPEG, PNG, or GIF |
+| `attachment` | Facebook and X. One photo to show in the reply, with or without `text`. `source_type` is `url` (a public URL) or `media_id` (a file from your [media library](/guides/media)), `source` holds the reference, and `type` is `image`, the default. The photo is a JPEG, PNG, or GIF. X also takes WebP, and at most 5 MB: see [Reply with an image](/platforms/twitter/comments#reply-with-an-image) |
 | `comment_id` | The comment to reply to. Omit it to comment on the post itself |
 
 To send a photo, check that `can_reply_with_media` is `true` on the comment:
@@ -257,7 +259,9 @@ curl -X POST "https://api.social-api.ai/v1/inbox/comments/17895695668004550/1785
   }'
 ```
 
-Private replies exist on Instagram and Facebook. The platform allows 1 private reply per comment, within 7 days of the comment. A second reply, or a comment older than 7 days, returns `400 platform.instagram.private_reply_ineligible` or `400 platform.facebook.private_reply_ineligible`. When the platform refuses the reply, `error.meta.fbtrace_id` holds Meta's trace ID for Meta support when Meta sends one. When the comment is already known to be ineligible, the error instead carries `error.meta.blocked_locally: true` and `error.meta.reason`: `already_replied`, `platform_refused`, or `window_expired`. When `error.meta.blocked_locally` is `true`, or the reply was text only, this 400 is final. When the platform refuses a reply that carried `buttons` or an attachment, the refusal can come from that content: send it once more as text only. Every other platform returns `501 resource.not_supported`.
+Private replies exist on Instagram, Facebook, and X. On X, a private reply is a text DM with no `buttons` and no `attachment`, and the rest of this section does not apply: see [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter).
+
+Instagram and Facebook allow 1 private reply per comment, within 7 days of the comment. A second reply, or a comment older than 7 days, returns `400 platform.instagram.private_reply_ineligible` or `400 platform.facebook.private_reply_ineligible`. When the platform refuses the reply, `error.meta.fbtrace_id` holds Meta's trace ID for Meta support when Meta sends one. When the comment is already known to be ineligible, the error instead carries `error.meta.blocked_locally: true` and `error.meta.reason`: `already_replied`, `platform_refused`, or `window_expired`. When `error.meta.blocked_locally` is `true`, or the reply was text only, this 400 is final. When the platform refuses a reply that carried `buttons` or an attachment, the refusal can come from that content: send it once more as text only. Every other platform returns `501 resource.not_supported`.
 
 A private reply does not open the [messaging window](/guides/direct-messages#the-messaging-window). You cannot message the person again until they answer, and their answer opens the window.
 
@@ -317,7 +321,7 @@ Every platform has its own comment rules: whether replies nest, who can hide or 
 
 | Limit | Value |
 |---|---|
-| Private replies per comment | 1, within 7 days of the comment |
+| Private replies per comment on Instagram and Facebook | 1, within 7 days of the comment |
 | Buttons on a private reply | 1 to 3, with a body of 640 characters at most |
 | Private reply text on Instagram | 1,000 bytes of UTF-8 |
 | `q` filter length | 256 bytes |
@@ -352,7 +356,7 @@ When the list is empty, check that the post has comments, that `account_id` owns
 
 ## Events
 
-SocialAPI.ai sends `comment.received` when a person comments on a post of a connected account, on the platforms that report comments to SocialAPI.ai. See [`comment.received`](/guides/webhook-events#comments) for the platforms and the payload. Platforms that report nothing, such as X, YouTube, and Bluesky, need the list endpoints above. An account without the `comments.read` [permission](/guides/permissions) receives no `comment.received` events.
+SocialAPI.ai sends `comment.received` when a person comments on a post of a connected account, on the platforms that report comments to SocialAPI.ai. See [`comment.received`](/guides/webhook-events#comments) for the platforms and the payload. X reports replies once you turn on [real-time events](/platforms/twitter#real-time-events) for the account. Platforms that report nothing, such as YouTube and Bluesky, need the list endpoints above. An account without the `comments.read` [permission](/guides/permissions) receives no `comment.received` events.
 
 ## Use from an AI agent
 

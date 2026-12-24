@@ -98,7 +98,7 @@ These codes apply to any endpoint. `error.meta.field` names the offending input 
 | 404 | `media.not_found` | The media item does not exist or is not yours. A `media_id` attachment on a post, a DM, or a comment reply also returns it when the upload has not finished |
 | 409 | `resource.conflict` | The request conflicts with current state. Duplicate post content and invite creation use it: see below |
 | 409 | `ambiguous_post_id` | The platform post ID you passed matches more than one post. Use the SocialAPI.ai post ID |
-| 501 | `resource.not_supported` | The operation does not exist on this account's platform. `meta.platform` names it. On an [ads endpoint](#ads), `meta.capability` names the missing capability. See the [capability matrix](/platforms/overview). On X, also returned when X refuses the action for that resource or person, for example a DM to a person who does not accept DMs from the account: see [X comments](/platforms/twitter/comments) and [X direct messages](/platforms/twitter/messages) |
+| 501 | `resource.not_supported` | The operation does not exist on this account's platform. `meta.platform` names it. On an [ads endpoint](#ads), `meta.capability` names the missing capability. See the [capability matrix](/platforms/overview). On X, also returned when X does not allow the action for your X app or for the account, for example hiding a reply in another person's conversation: `meta.reason` is `access_level` when the app's access level is the cause. See [X comments](/platforms/twitter/comments) |
 | 422 | `account.platform_unsupported` | The account's platform has no reviews, and the request was for reviews |
 | 4xx, 5xx | `http.<status>` | A routing or transport error. `http.404` is an unknown path. `GET /v1/inbox/media/{media_id}` also returns `http.404` (unknown media, or media of an account outside the brands of your [brand-restricted key](/guides/scoped-keys#brand-restrictions)), `http.410` (media expired), and `http.503` (the media is not ready yet, or too many requests are waiting: send the request again, after the `Retry-After` delay when the response carries one, until you get 200 or 410) |
 
@@ -146,6 +146,8 @@ A code marked **Redirect** has no HTTP status: it reaches your `redirect_uri` as
 | 400 | `validation.platform_invalid` | `platform` is `linkedin_page` on `POST /v1/accounts/connect` or `POST /v1/invites`. Connect LinkedIn member profiles and company Pages with `linkedin`. `meta.field` is `platform` |
 | 400 | `validation.customer_state_too_long` | `state` is longer than 512 characters |
 | 400 | `validation.permission_unknown` | A value in `permissions` is not a [permission](/guides/permissions#the-permissions). `meta.permission` names it. `POST /v1/accounts/connect`, `POST /v1/invites`, and `PATCH /v1/accounts/{account_id}` return it |
+| 400 | `validation.extra_permission_unknown` | A value in `extra_permissions` is not `bookmarks`, `lists`, `mutes`, `followers`, `likes`, or `spaces`. `meta.extra_permission` names it. See [Ask for extra permissions](/platforms/twitter#ask-for-extra-permissions) |
+| 400 | `validation.extra_permissions_unsupported` | `extra_permissions` was sent for a platform other than `twitter` |
 | 400 | `validation.permissions_empty` | `permissions` is an empty list. Send at least one permission, or omit the field. `PATCH /v1/accounts/{account_id}` also returns it, where `null` gives the account every permission |
 | 400 | `validation.field_invalid` | `manager_email` is not a valid email address, or was sent with a platform other than `google`. `meta.field` is `manager_email`. `POST /v1/accounts/connect`, `POST /v1/invites`, and the Google location assign call return it. See [Add a manager while connecting](/guides/connect-accounts#add-a-manager-while-connecting) |
 | 400 | `validation.redirect_uri_invalid_format` | `redirect_uri` is malformed |
@@ -207,6 +209,8 @@ Platforms that use [your own app](/guides/platform-credentials) (X) return these
 | 412 | `byok.credentials_missing` | You saved no app credentials for the platform. `POST /v1/accounts/connect` returns it |
 | 401 | `byok.credentials_invalid` | The platform rejected the saved app credentials. When you connect an account, it arrives as the `error` parameter on your redirect URI |
 | 412 | `byok.app_access_denied` | The platform's app tier does not allow the call. Upgrade the app's access on the platform. When you connect an account, it arrives as the `error` parameter on your redirect URI |
+| 400 | `byok.bearer_token_missing` | The feature needs the Bearer Token of your X app, and none is saved. Real-time events and post counts with `archive=true` return it. See [Save the Bearer Token](/platforms/twitter/own-app#save-the-bearer-token) |
+| 400 | `byok.bearer_token_refused` | X refused the saved Bearer Token. Copy it again from X and save it |
 
 ## Brands, invites, and keys
 
@@ -288,7 +292,9 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `validation.field_invalid` | `status` is not `active` or `archived`, `moderation_status` is not an allowed value, `order` is not `newest`, `rating_asc`, or `rating_desc`, `text_format` is not `plain` or `markers`, or the `title` or `text` of a saved reply is missing on create, empty, only spaces, or too long |
 | 400 | `validation.attachment_invalid` | An attachment has no `source`, or its `source_type` is missing or not an allowed value. On a comment reply, `source_type` is `url` or `media_id`, and `type` is `image` |
 | 400 | `validation.attachment_type_required` | An attachment of source `platform_attachment_id` has no `type` |
-| 400 | `validation.field_not_supported` | A private reply carries `attachment` on a platform whose private replies take none. `meta.field` is `attachment` |
+| 400 | `validation.field_not_supported` | A private reply carries `attachment` or `buttons` on a platform whose private replies take none. `meta.field` names the field |
+| 400 | `validation.recipient_invalid` | The connected X account wrote the comment itself, so there is nobody to send a private reply to |
+| 400 | `validation.attachment_too_large`, `validation.attachment_unreachable` | The image of a comment reply on X is larger than 5 MB, or cannot be downloaded from its URL. Nothing is sent and no credit is used |
 | 400 | `validation.comment_urn` | LinkedIn: the comment ID on a delete does not start with `sapi_` and is not a LinkedIn comment URN |
 | 400 | `validation.media_unresolved` | A `media_id` attachment could not be resolved |
 | 400 | `validation.attachment_conflict` | A private reply sent `attachment` together with text or buttons. A private reply carries text or 1 attachment |
@@ -318,8 +324,8 @@ See [Comments](/guides/comments), [Direct messages](/guides/direct-messages), [R
 | 400 | `validation.button_type_unsupported` | A WhatsApp button is neither `postback` nor `url`, or a `url` button is sent beside other buttons. Send up to 3 `postback` buttons, or 1 `url` button alone |
 | 400 | `validation.cards_unsupported`, `validation.quick_replies_unsupported` | WhatsApp has no carousel or quick replies, and `cards` or `quick_replies` was sent together with `buttons` or `list_sections`. Use buttons or `list_sections` |
 | 400 | `validation.duplicate_payload` | WhatsApp button payloads or list row IDs are not unique |
-| 400 | `validation.attachment_unsupported` | A DM on X or Bluesky, or a comment reply on a platform with comments other than Facebook, carries an attachment. Nothing is sent and no credit is used. Send text only |
-| 400 | `validation.text_required` | X requires message text |
+| 400 | `validation.attachment_unsupported` | A DM on Bluesky, or a comment reply on a platform with comments other than Facebook and X, carries an attachment, or a DM on X carries a file X does not take: see [Send photos, GIFs, and videos](/platforms/twitter/messages#send-photos-gifs-and-videos). No credit is used, unless other messages of the same request were already sent |
+| 400 | `validation.text_required` | The text of a DM or a private reply on X holds only spaces, or a DM on X has `quick_replies` or `buttons` and no text |
 | 403 | `platform.bluesky.not_own_record` | Bluesky lets you delete only your own replies. Hide the reply instead |
 | 403 | `platform.bluesky.not_thread_owner` | Only the author of the original Bluesky post can hide replies to it |
 | 422 | `platform.bluesky.hidden_replies_full` | The Bluesky thread already holds 300 hidden replies |
@@ -578,14 +584,35 @@ A TikTok code that this table does not list returns `503` with the code after `p
 
 | HTTP | Code | When it occurs |
 |---|---|---|
-| 403 | `platform.twitter.forbidden` | X refused the action, for example a reply to a post whose author did not mention or quote the connected account, or a delete of another person's reply. `error.message` carries X's reason |
+| 403 | `platform.twitter.forbidden` | X refused the action, for example a delete of another person's reply. `error.message` carries X's reason |
+| 403 | `platform.twitter.reply_restricted` | X refused a reply to a post that neither mentions nor quotes the connected account, and that the account did not write |
 | 403 | `platform.twitter.duplicate_content` | X refused a post or reply whose text repeats a recent post of the account. Change the text |
+| 403 | `platform.twitter.access_level` | X does not allow the feature for the access level of your X app, for example quoting a post, which needs X's Enterprise plan |
+| 403 | `platform.twitter.subscription_required` | The feature needs a paid X subscription (Basic, Premium, or Premium+) on the account, for example editing a post or publishing an Article |
+| 403 | `account.extra_permission_missing` | The endpoint needs an [extra permission](/platforms/twitter#ask-for-extra-permissions) the X account does not hold. `meta.extra_permission` names it. Connect the account again and ask for it |
+| 403 | `platform.twitter.media_permission_missing` | The X account was connected without the `media.write` scope, so it cannot send an image in a comment reply. Reconnect it. Text replies keep working |
+| 403 | `platform.twitter.private_metrics_refused` | X refused the metrics that `private_metrics=true` asks for. It is on the target, next to its other metrics |
+| 422 | `platform.twitter.text_too_long` | The text is longer than X allows for the account |
+| 422 | `platform.twitter.not_applied` | X accepted the request but did not make the change |
+| 422 | `platform.twitter.edit_refused` | X refused the edit of a published post. The post is unchanged |
+| 503 | `platform.twitter.edit_not_sent` | The edit of a published X post took too long to get ready and was not sent. The post is unchanged. Send it again |
+| 503 | `platform.twitter.edit_unconfirmed` | X did not confirm the edit of a published post, so it can be live. Check the post on X before you send it again |
+| 503 | `platform.twitter.subscription_unknown` | X did not say whether the account has a paid X subscription, so the edit was not sent. Send it again later |
+| 503 | `platform.twitter.unavailable` | X is temporarily unavailable. Retry later |
+| 503 | `platform.twitter.unreachable` | X did not answer a write, for example a post, a repost, or an Article, so it can have gone through. Check on X before you send it again |
+| 503 | `platform.twitter.media_processing_failed`, `platform.twitter.media_processing_timeout` | X could not process a media file, or took too long. The post or message was not sent |
 | 404 | `account.not_found` | LinkedIn: LinkedIn refused the action without a reason. On a company Page, check that the member who connected it still administers it. Then reconnect the account |
 | 400 | `validation.field_required` with `meta.field` `request_body` | LinkedIn or X rejected the request as malformed, for example a LinkedIn comment URN built on a `urn:li:share:` ID |
-| 400 | `validation.media_count` | An X post has more media items than X accepts |
+| 400 | `validation.media_count` | An X post has more than 20 photos |
+| 400 | `validation.media_mix` | An X post mixes photos, a video, or a GIF, or has more than 1 video or GIF |
 | 400 | `validation.media_type` | X does not accept the media type, or a LinkedIn multi-image post includes a video |
-| 400 | `validation.media_size` | An X media file is too large to upload in the chunks X allows |
-| 402 | `platform.twitter.usage_capped` | Your own X developer app is out of API credits or reached its X usage cap. Add credits or raise the spending limit in the X Developer Console. Waiting does not clear it |
+| 400 | `validation.media_size` | An X media file is larger than X allows |
+| 402 | `platform.twitter.usage_capped` | Your own X developer app is out of API credits, or reached its spending limit or its monthly post reads. Add credits or raise the spending limit in the X Developer Console. Waiting does not clear a missing credit or a spending limit |
+| 400 | `validation.article_invalid` | The `title`, `content_state`, or `cover_media` of an X Article is missing or wrong. `meta.field` names the field when it is known |
+| 400 | `validation.platform_unsupported` | An X endpoint under `/v1/platforms/twitter` names an account that is not on X |
+| 400 | `validation.<parameter>_invalid` | A parameter of an X endpoint has a wrong value, for example `validation.limit_invalid` or `validation.start_time_invalid`. `meta.field` names it |
+| 400 | `validation.x_request_invalid` | X refused the request as invalid, for example a search it cannot read |
+| 400 | `validation.no_fields_to_update` | An update of an X List sends none of `name`, `description`, and `private` |
 | 422 | `platform.linkedin.processing_failed` | LinkedIn failed to process the media |
 | 503 | `platform.linkedin.upload_timeout`, `platform.linkedin.processing_timeout` | A LinkedIn image upload, or video or document processing, timed out |
 | 403 | `platform.linkedin.access_denied` | LinkedIn refused the action for this account. Reconnecting does not change it. Read `message` |
@@ -600,6 +627,38 @@ A TikTok code that this table does not list returns `503` with the code after `p
 | 429 | `validation.youtube_daily_reply_limit` | The channel posted its 5 replies and top-level comments for the day (midnight to midnight Pacific Time). The call costs no credit. Retry after midnight Pacific Time |
 | 429 | `validation.youtube_daily_moderation_limit` | Your account reached today's limit for hiding, unhiding and moderating YouTube comments, counted across all your YouTube channels (midnight to midnight Pacific Time). Nothing was changed. Retry after midnight Pacific Time |
 | 422 | `platform.youtube.comments_disabled` | The video has comments turned off. Retrying does not help until the channel owner turns them back on, and the error can continue for up to 24 hours after that |
+
+### X direct messages
+
+X refuses a DM for reasons of its own. The status is `403`, or `400`, `404`, or `422` when X answers with that status. `error.message` explains the reason.
+
+| Code | When it occurs |
+|---|---|
+| `platform.twitter.chat_encrypted` | X encrypts this chat. Read and answer it in X: see [Encrypted chats](/platforms/twitter/messages#encrypted-chats). Always `403` |
+| `platform.twitter.dm_recipient_not_accepting`, `platform.twitter.dm_recipient_blocks_sender`, `platform.twitter.dm_recipient_cannot_receive`, `platform.twitter.dm_recipient_restricts_groups` | The person does not accept this message from the account |
+| `platform.twitter.dm_recipient_not_found`, `platform.twitter.dm_recipient_unavailable` | The person's X account does not exist or is not available |
+| `platform.twitter.dm_sender_dms_closed`, `platform.twitter.dm_sender_phone_required`, `platform.twitter.dm_sender_not_verified`, `platform.twitter.dm_sender_blocks_recipient`, `platform.twitter.dm_sender_declined_dms` | The connected account has to change something in X first: open its DMs, add a phone number, get verified, unblock the person, or accept the conversation |
+| `platform.twitter.dm_sender_not_in_conversation`, `platform.twitter.dm_sender_not_permitted`, `platform.twitter.dm_sender_read_only`, `platform.twitter.dm_sender_unavailable` | X does not let the connected account send in this conversation |
+| `platform.twitter.dm_safety_rejected`, `platform.twitter.dm_bad_url`, `platform.twitter.dm_duplicate`, `platform.twitter.dm_text_too_long`, `platform.twitter.dm_text_empty` | X refused the text. Change it, then send again |
+| `platform.twitter.dm_bad_attachment`, `platform.twitter.dm_bad_media`, `platform.twitter.dm_unsupported_message` | X refused the file or the kind of message |
+| `platform.twitter.dm_conversation_not_found`, `platform.twitter.dm_participant_unavailable`, `platform.twitter.dm_participant_restricted`, `platform.twitter.dm_too_few_participants` | The conversation does not exist on X, or X restricts one of its members |
+| `platform.twitter.dm_request_in_progress`, `platform.twitter.dm_not_delivered` | X is still handling an earlier request, or could not deliver the message. Send again in a moment |
+| `platform.twitter.dm_safety_limited` | X limits the messages of the account. Always `429`. Wait before you send again |
+| `platform.twitter.dm_refused` | Any other reason |
+| `platform.twitter.attachment_failed` | SocialAPI.ai could not download the file. Always `422`. Check that its URL is public |
+
+### X real-time events
+
+`PATCH /v1/accounts/{account_id}` with `realtime_events_enabled: true` returns these codes. See [Real-time events](/platforms/twitter#real-time-events).
+
+| HTTP | Code | When it occurs |
+|---|---|---|
+| 400 | `validation.realtime_events_unsupported` | The account is not on X |
+| 409 | `platform.twitter.subscription_limit` | Your X app reached the number of event subscriptions X allows |
+| 409 | `platform.twitter.subscription_exists` | Your X app already has a subscription for this account that was made outside SocialAPI.ai. Remove it on X, then try again |
+| 409 | `platform.twitter.webhook_limit` | Your X app already has as many webhooks as X allows. Remove one on X, then try again |
+| 400 | `platform.twitter.webhook_check_failed` | X could not verify your X app. Save its current Client Secret in the dashboard, then try again |
+| 400 | `platform.twitter.realtime_refused` | X refused for another reason. `error.message` carries it |
 
 ### WhatsApp
 
