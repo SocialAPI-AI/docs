@@ -72,7 +72,9 @@ The fields are described in [List comments and replies](/guides/comments#list-co
 
 ## List the replies to a post
 
-`GET /v1/inbox/comments/{post_id}` returns the replies in the post's conversation, newest first. The list holds direct replies to the post and replies to those replies, at every depth, in one flat list. Reposts are left out.
+`GET /v1/inbox/comments/{post_id}` returns the replies in the post's conversation, newest first. The list holds direct replies to the post and replies to those replies, at every depth, in one flat list. The later posts of the account's own thread are in it too, with `is_owner: true`. Reposts are left out.
+
+The list works on the post that started the conversation. For a post that is itself a reply, such as a later post of a thread, it is empty: send that post's ID as `{comment_id}` to the `replies` endpoint below, which lists its direct replies.
 
 | Parameter | Description |
 |---|---|
@@ -95,7 +97,7 @@ The fields are described in [List comments and replies](/guides/comments#list-co
 | `is_owner` | `true` on a reply the connected account wrote |
 | `parent_id` | Always `null`, including on a reply to a reply. Use the `replies` endpoint to read one reply's direct replies |
 | `is_hidden` | Always `false`, including on a reply you hid |
-| `liked_by_viewer` | Always `false` |
+| `liked_by_viewer` | `true` only on a reply the account liked through SocialAPI.ai, which needs an X app on the Enterprise plan |
 | `reply_count`, `has_replies` | X's reply count for the reply. `has_replies` is `true` when the count is above 0 |
 | `capabilities.can_reply` | `true` when the reply answers, mentions, or quotes the connected account, or when the account wrote it. `false` when X would refuse the answer. When X's data does not settle it, the value is `true` and the call can still return `403 platform.twitter.reply_restricted` |
 | `capabilities.can_reply_with_media` | `true`: see [Reply with an image](#reply-with-an-image) |
@@ -213,7 +215,7 @@ X lets an account delete only its own posts, so `can_delete` is `true` only on t
 | Reply age | Any age. When X refuses your app its full archive, the last 7 days: see [List the replies to a post](#list-the-replies-to-a-post) |
 | Image on a reply | 1 image of at most 5 MB |
 | Reply text through the MCP tool `social_api_reply_to_comment` | 2,200 bytes |
-| X's own rate limits | Per 15 minutes for each connected account: 300 requests to list replies, 100 posts and replies, 50 hides and unhides, and 50 deletes. On a post or reply older than 7 days, X instead allows 1 list request per second, and 300 per 15 minutes for the whole app. X also lists a per-app limit of 10,000 posts and replies per 24 hours |
+| X's own rate limits | Per 15 minutes for each connected account: 300 requests to list replies, 100 posts and replies, 50 hides and unhides, and 50 deletes. On a post or reply older than 7 days, X instead allows 1 list request per second. X also lists a per-app limit of 10,000 posts and replies per 24 hours |
 | X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped`. Add credits in the X Developer Console |
 
 Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. When X is temporarily unavailable, the call returns `503 platform.twitter.unavailable`: retry later. See [Rate limits](/guides/rate-limits).
@@ -223,20 +225,20 @@ Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`,
 Check these in order when an X comment call fails or returns nothing:
 
 1. **`401`, `403 auth.insufficient_scope`.** The API key is invalid, or a scoped key lacks the scope in [Scopes](#scopes).
-2. **`404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The `acc_` ID is not yours, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect.
-3. **`412 byok.app_access_denied`, `401 byok.credentials_invalid`.** X refused your X app access to its API, or rejected the app credentials saved in SocialAPI.ai. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting), then reconnect the account.
+2. **`404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The `acc_` ID is not yours, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect. Both 401 codes can also mean that X no longer accepts the Client Secret saved in SocialAPI.ai: see [Replace the client secret](/platforms/twitter/own-app#replace-the-client-secret).
+3. **`412 byok.app_access_denied`.** X refused your X app access to its API. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting).
 4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `comments.read` to list replies, `comments.write` to reply, hide, unhide, or delete, `messages.write` to send a DM to a commenter. `error.meta.permission` names it.
 5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks a scope the call needs, for example `tweet.moderate.write` to hide. Reconnect the account.
-6. **`400 validation.field_required`, `400 validation.field_invalid`.** A required field is missing, or a parameter has a wrong value. `error.meta.field` names it.
-7. **`400 validation.id_invalid`, `400 validation.id_platform_mismatch`.** The comment ID is the wrong type or belongs to another platform: see [IDs](/guides/ids#what-each-endpoint-accepts).
-8. **`400 validation.attachment_too_large`, `400 validation.attachment_unreachable`, `400 validation.attachment_invalid`, `403 platform.twitter.media_permission_missing`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`.** The image cannot be sent, X took too long to process it, or X could not process it: see [Reply with an image](#reply-with-an-image).
+6. **`400 validation.field_required`, `400 validation.field_invalid`.** A required field is missing, or a parameter has a wrong value. `error.meta.field` names it. The value `request_body` means that X rejected the reply itself: change its text or its image.
+7. **`400 validation.id_invalid`, `400 validation.id_platform_mismatch`, `404 resource.not_found`.** The comment ID is the wrong type or belongs to another platform: see [IDs](/guides/ids#what-each-endpoint-accepts). `resource.not_found`: X has no post or reply with the ID you sent.
+8. **`400 validation.attachment_too_large`, `400 validation.attachment_unreachable`, `400 validation.attachment_invalid`, `403 platform.twitter.media_permission_missing`, `503 platform.twitter.media_init`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`.** The image cannot be sent, or X did not accept it, took too long to process it, or could not process it: see [Reply with an image](#reply-with-an-image).
 9. **`403 platform.twitter.reply_restricted`, `403 platform.twitter.duplicate_content`, `422 platform.twitter.text_too_long`, `403 platform.twitter.forbidden`.** X refused the reply or the delete. `reply_restricted`: another person wrote the post, and it neither mentions nor quotes the account. `duplicate_content`: the text repeats a recent post of the account. `text_too_long`: shorten the text. `forbidden`: `error.message` carries X's reason.
 10. **`501 resource.not_supported`, `403 platform.twitter.access_level`.** X does not allow the action for this account or app: a like, a reply to hide in another person's conversation, or a reply to delete that another person wrote.
 11. **`503 platform.twitter.unavailable`, `500 system.internal`.** `unavailable`: X is temporarily unavailable, so retry later. `system.internal` on a reply: X can have published it without answering. Check on X whether the reply is live before you send it again.
 12. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
 13. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to reply now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 
-When the list is empty, check that the post has replies, that your X app is on pay-per-use or Enterprise access when they are older than 7 days, and that `account_id` is the account that published the post. The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
+When the list is empty, check that the post has replies, that it started its conversation and is not itself a reply, that your X app is on pay-per-use or Enterprise access when they are older than 7 days, and that `account_id` is the account that published the post. The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
 ## Scopes
 

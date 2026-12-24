@@ -181,9 +181,9 @@ curl -X POST https://api.social-api.ai/v1/inbox/sync \
 - **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`. It then loads the messages of up to 20 of the most recent conversations whose messages were never loaded. X bills $0.010 for each message read.
 - **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation.
 
-`GET /v1/inbox/conversations?account_id={account_id}` waits for X while SocialAPI.ai holds no conversation of the account, then returns the account's conversations. Without `account_id`, the list returns at once and can be empty: call it again. The first `GET /v1/inbox/conversations/{conversation_id}/messages` on a conversation waits for X and returns up to `limit` of its most recent messages. Its older messages appear in later calls.
+`GET /v1/inbox/conversations?account_id={account_id}` waits for X when SocialAPI.ai holds no conversation of the account and has not read them from X in the last hour, then returns the account's conversations. Without `account_id`, the list returns at once and can be empty: call it again. The first `GET /v1/inbox/conversations/{conversation_id}/messages` on a conversation waits for X and returns up to `limit` of its most recent messages. Its older messages appear in later calls.
 
-Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A start while a sync of the same target is still running returns `202` with that sync, `state` `syncing`, and starts nothing new. Each target accepts 1 new sync you start every 5 minutes: another start within that time, once the running one has finished, returns `429 inbox.sync_rate_limited` with a `Retry-After` header. X bills your X app for the DMs each refresh reads.
+Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A start while a sync of the same target is still running returns `202` with that sync, `state` `syncing`, and starts nothing new. Each target accepts 1 new sync you start every 5 minutes: another start within that time, once the running one has finished, returns `429 inbox.sync_rate_limited` with a `Retry-After` header. With `conversation_id`, a start can also return `202` with a `state` other than `syncing`: it started nothing. Send it again 10 minutes after the `finished_at` in that response. X bills your X app for the DMs each refresh reads.
 
 ## Send a message
 
@@ -232,7 +232,7 @@ The response has the same shape as for a text message.
 | Video | MP4, at most 140 seconds, or 10 minutes on an account with X Premium or Premium+ | 512 MB |
 
 - **Text and files together.** `text` goes out first, as its own message. To put text in the same message as the file, use `caption`.
-- **One file per message.** X takes 1 file in each message. Up to 10 entries in `attachments` go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent. `error.meta.failed_index` is the message that failed, counted from 0, and `text` is message 0 when you send it.
+- **One file per message.** X takes 1 file in each message. Send at most 10 entries in `attachments`: they go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent. `error.meta.failed_index` is the message that failed, counted from 0, and `text` is message 0 when you send it.
 - **Files X does not take.** Audio, documents, other formats, and larger files return `400 validation.attachment_unsupported`.
 - **A file that cannot be downloaded** returns `422 platform.twitter.attachment_failed`. Check that the URL is public.
 - **Slow files.** When sending a file takes more than 80 seconds, X's processing included, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file. When X cannot process the file, the call returns `503 platform.twitter.media_processing_failed`: use another file.
@@ -299,6 +299,8 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 | Read or answer an encrypted chat | `403 platform.twitter.chat_encrypted` on a send: see [Encrypted chats](#encrypted-chats) |
 | Quick replies, buttons, cards, or list menus | Ignored. The text is sent alone |
 | React to a message | `501 resource.not_supported` |
+| Unsend a message | `400 validation.unsend_unsupported` |
+| Format text with `text_format: "markers"` | `400 validation.text_format_unsupported` |
 | Typing indicator or seen receipt | `POST /v1/inbox/conversations/{conversation_id}/sender-action` returns `400 validation.sender_action_unsupported`. Marking a conversation as read changes it in SocialAPI.ai only |
 | Send with `message_tag` | `422 messaging.tag_not_supported` |
 | Start a conversation with a person who has not replied to a post | No endpoint |
@@ -318,7 +320,7 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 | Text through the MCP tools `social_api_send_dm` and `social_api_private_reply_to_comment` | 1,000 bytes |
 | Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB and 140 seconds (10 minutes with X Premium or Premium+) |
 | X's DM read limit | 15 requests per 15 minutes for each connected account |
-| X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours |
+| X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours, and limits an X account to 500 sent DMs per day across every app |
 | X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped`. Add credits in the X Developer Console |
 
 Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. When X is temporarily unavailable, the call returns `503 platform.twitter.unavailable`: retry later. See [Rate limits](/guides/rate-limits).
@@ -328,8 +330,8 @@ Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`,
 Check these in order when an X DM call fails:
 
 1. **`401`, `403 auth.insufficient_scope`.** The API key is invalid, or a scoped key lacks the scope the call needs: see [Scopes](#scopes).
-2. **`404 conversation.not_found`, `404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The conversation is not yours or belongs to another connected account than `account_id`, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect.
-3. **`412 byok.app_access_denied`, `401 byok.credentials_invalid`.** X refused your X app access to its API, or rejected the app credentials saved in SocialAPI.ai. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting), then reconnect the account.
+2. **`404 conversation.not_found`, `404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The conversation is not yours or belongs to another connected account than `account_id`, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect. Both 401 codes can also mean that X no longer accepts the Client Secret saved in SocialAPI.ai: see [Replace the client secret](/platforms/twitter/own-app#replace-the-client-secret).
+3. **`412 byok.app_access_denied`.** X refused your X app access to its API. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting).
 4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `messages.write` to send, `messages.read` to start or read a sync. `error.meta.permission` names it.
 5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks `dm.read`, `dm.write`, or, for a file, `media.write`. Reconnect the account and approve every scope on X's consent screen.
 6. **`400 validation.field_required`, `400 validation.text_required`, `400 validation.attachment_unsupported`, `400 validation.participant_required`, `422 messaging.tag_not_supported`, `422 platform.twitter.attachment_failed`.** The request holds something X DMs cannot send: see [Send a message](#send-a-message). `validation.participant_required`: the conversation has no known recipient.
@@ -348,6 +350,7 @@ When a conversation or a message is missing, check that it was less than 30 days
 |---|---|
 | `dms:read` | List and get conversations, list messages, archive a conversation or make it active again, mark a conversation as read, start or read an inbox sync |
 | `dms:send` | Send a message |
+| `inbox:write` | Send a DM to a commenter |
 
 The X connection needs `dm.read` to read DMs and `dm.write` to send them, and `media.write` to send files, on top of `tweet.read` and `users.read`. The full list is in [X scopes](/platforms/twitter#scopes).
 

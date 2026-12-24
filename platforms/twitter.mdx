@@ -38,7 +38,7 @@ An unsupported call returns `501 resource.not_supported` unless the table names 
 | Reply to a comment | Conditional | Text, 1 image, or both. Only when `can_reply` is `true`: X accepts a reply to a post that mentions or quotes the account, or that the account wrote |
 | Hide or unhide a comment | Conditional | Only a reply in a conversation that the account's own post started. Elsewhere X refuses the action for that reply, and the call returns `501 resource.not_supported` |
 | Delete a comment | Conditional | Only a reply the account wrote: `can_delete` is `true` on those |
-| Like a comment | No | X accepts likes only from apps on its Enterprise plan. `can_like` is `false` |
+| Like a comment | Conditional | X accepts likes only from apps on its Enterprise plan. `can_like` is `false` |
 | Private reply to a comment | Yes | A text DM to the person who wrote it. See [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) |
 | DMs: list, read, send | Yes | Text, photos, GIFs, and videos, in 1:1 and group conversations. X returns only the last 30 days of DMs. New messages in a chat that X encrypts are not available through SocialAPI.ai: see [Encrypted chats](/platforms/twitter/messages#encrypted-chats) |
 | Mentions | Yes | Posts that mention the account. See [Mentions](#mentions) |
@@ -80,7 +80,7 @@ X-specific rules:
 - **Saved app credentials.** Without them, `POST /v1/accounts/connect` returns `412 byok.credentials_missing`. When X rejects the saved credentials, or refuses your app access to its API, the connection ends on your redirect URI with the `error` parameter set to `byok.credentials_invalid` or `byok.app_access_denied`.
 - **One app per brand.** A brand can use a different X app from your default one: see [Use your own X app](/platforms/twitter/own-app#use-a-different-app-for-one-brand).
 - **Reconnect.** X access tokens last 2 hours and SocialAPI.ai renews them. If renewal fails, for example because the person revoked access, the first call that fails returns `401 platform.twitter.auth` and the account is marked `token_expired`. Every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
-- **Media scope.** Uploading media needs the `media.write` scope. An account connected without it cannot upload media until the person reconnects. The error is `403 platform.twitter.insufficient_scope` on a post or a DM and `403 platform.twitter.media_permission_missing` on a comment reply. Text replies and text DMs keep working.
+- **Media scope.** Uploading media needs the `media.write` scope. Until the person reconnects, an account connected without it has no `posts.write` [permission](/guides/permissions): each of its posts fails with `account.permission_missing`, text posts included. A DM with a file returns `403 platform.twitter.insufficient_scope`, and a comment reply with an image returns `403 platform.twitter.media_permission_missing`. Text replies and text DMs keep working.
 - **Extra permissions.** Bookmarks, Lists, mutes, followers, likes, and Spaces need a permission you ask for by name: see [Ask for extra permissions](#ask-for-extra-permissions).
 
 ### Ask for extra permissions
@@ -144,13 +144,15 @@ curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J
   -d '{"realtime_events_enabled": true}'
 ```
 
+The key needs the `accounts:manage` scope. The MCP tool `social_api_update_account_permissions` changes the same setting.
+
 Response (HTTP 200): the account, with `realtime_events_enabled` set to `true`. The other fields are as in [Turn on post history](#turn-on-post-history).
 
 | What happens on X | Webhook event | Permission it needs | X's price |
 |---|---|---|---|
 | A person replies to the account | `comment.received` | `comments.read` | $0.005 per reply |
 | A post mentions the account | `mention.received` | `comments.read` | $0.005 per mention |
-| A post quotes the account | `mention.received` | `comments.read` | $0.005 per quote |
+| A post quotes one of the account's posts | `mention.received` | `comments.read` | $0.005 per quote |
 | A person reposts one of the account's posts, or a post that mentions it | `repost.received` | `comments.read` | $0.005 per repost |
 | A person sends the account a DM | `dm.received` | `messages.read` | $0.010 per message |
 | The account sends a DM | `dm.sent` | `messages.read` | X does not bill it |
@@ -176,11 +178,11 @@ Turning them on can return the [codes of every X call](/guides/errors#x-linkedin
 
 ## Post metrics
 
-`GET /v1/posts/{post_id}/metrics` reads the current counts of an X post: likes, replies, reposts, bookmarks, views, and video views. The fields are in [Analytics](/guides/analytics).
+`GET /v1/posts/{post_id}/metrics` returns the counts of an X post: likes, replies, reposts, bookmarks, views, and video views. SocialAPI.ai reuses what it read from X for 10 minutes, so the counts can be up to 10 minutes old. The fields are in [Analytics](/guides/analytics).
 
-X bills each read to your X app: $0.005 per post read, or $0.001 when the connected account also owns that app, and it can also bill $0.010 for the author. One call can read more than one post.
+X bills each read to your X app: $0.005 per post read, or $0.001 when the connected account also owns that app, and it can also bill $0.010 for the author. One call can read more than one post. A call that reuses the last read costs nothing at X.
 
-The call finds the account's most recent posts and replies. A target whose post is older can return `404 resource.not_found` although the post is still on X.
+The read covers the account's most recent posts and replies. A target whose post is older, or was published after the read, can return `404 resource.not_found` although the post is on X. For a new post, call again 10 minutes later.
 
 Add `private_metrics=true` to get the figures X shows only to the author of the post:
 
@@ -191,7 +193,7 @@ Add `private_metrics=true` to get the figures X shows only to the author of the 
 | `link_clicks` | Clicks on links in the post |
 | `total_watch_time_ms` | Total time the video was watched, in milliseconds. Video posts only |
 
-They are in the response for the account's own posts published less than 29 days ago, and X bills 1 more post read ($0.005) on top of the read above. An older post returns without them, with no error and no extra charge. When X refuses the read, the target keeps its other metrics and carries the error `403 platform.twitter.private_metrics_refused`.
+They are in the response for the account's own posts published less than 29 days ago, and are read from X on every call: X bills 1 more post read ($0.005) each time. An older post returns without them, with no error and no extra charge. When X refuses the read, the target keeps its other metrics and carries the error `403 platform.twitter.private_metrics_refused`.
 
 ## Turn on post history
 
@@ -247,7 +249,7 @@ X bills your X developer account for each call. X sets these prices and can chan
 
 | Call | X's price |
 |---|---|
-| Publish a post, each post of a thread, a first comment, an edit | $0.015. $0.200 when the post contains a URL |
+| Publish a post, each post of a thread, a first comment, an edit, a reply other than in the next row | $0.015. $0.200 when the post contains a URL |
 | Reply to a post that mentioned or quoted the account | $0.010 |
 | Alt text, countries, or content warnings on a media item | $0.005 per item |
 | Read a post, a reply, or a mention | $0.005 each. X can also bill $0.010 for each author |
