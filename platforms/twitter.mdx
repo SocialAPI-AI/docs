@@ -46,7 +46,7 @@ An unsupported call returns `501 resource.not_supported` unless the table names 
 | Reviews | No | X has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
 | Automations | No | `422 automation.platform_unsupported` |
 | Analytics | Partial | Live post metrics: Yes, see [Post metrics](#post-metrics). Post history: once you [turn it on](#turn-on-post-history). Inbox metrics: Partial, see [Inbox metrics](/guides/analytics#inbox-metrics). Follower history and live account summary: No. See [Analytics](/guides/analytics) |
-| Webhook events | Conditional | Replies, mentions, quotes, reposts, and DMs once you [turn on real-time events](#real-time-events). Always: `account.connected`, `account.updated` when the account loses [permissions](/guides/permissions) you did not remove yourself, the `post.*` events, and `mention.received` when you list mentions ([Mentions you list](/guides/webhook-events#mentions-you-list)) |
+| Webhook events | Conditional | Replies, mentions, quotes, reposts, and DMs once you [turn on real-time events](#real-time-events). Always: `account.connected`, `account.disconnected` with `reason` `access_revoked` when X says that the account's access is no longer valid, `account.updated` when the account loses [permissions](/guides/permissions) you did not remove yourself, the `post.*` events, and `mention.received` when you list mentions ([Mentions you list](/guides/webhook-events#mentions-you-list)) |
 
 The cross-platform matrix is on [Platforms](/platforms/overview).
 
@@ -79,7 +79,7 @@ X-specific rules:
 
 - **Saved app credentials.** Without them, `POST /v1/accounts/connect` returns `412 byok.credentials_missing`. When X rejects the saved credentials, or refuses your app access to its API, the connection ends on your redirect URI with the `error` parameter set to `byok.credentials_invalid` or `byok.app_access_denied`.
 - **One app per brand.** A brand can use a different X app from your default one: see [Use your own X app](/platforms/twitter/own-app#use-a-different-app-for-one-brand).
-- **Reconnect.** X access tokens last 2 hours and SocialAPI.ai renews them. If renewal fails, for example because the person revoked access, the first call that fails returns `401 platform.twitter.auth` and the account is marked `token_expired`. Every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it. When X refuses the access without naming the token as the cause, calls return `401 platform.twitter.unauthorized` and the account is marked `reconnect_recommended`: if it persists, reconnect it too. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
+- **Reconnect.** X access tokens last 2 hours and SocialAPI.ai renews them. If renewal fails, for example because the person revoked access, the first call that fails returns `401 platform.twitter.auth`, the account is marked `token_expired`, and SocialAPI.ai sends [`account.disconnected`](/guides/webhook-events#account-disconnected) with `reason` `access_revoked`. Every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it. When X refuses the access without naming the token as the cause, calls return `401 platform.twitter.unauthorized` and the account is marked `reconnect_recommended`: if it persists, reconnect it too. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
 - **Media scope.** Uploading media needs the `media.write` scope. On an account connected without it, a post or a DM with media fails with `403 platform.twitter.insufficient_scope`, and a comment reply with an image returns `403 platform.twitter.media_permission_missing`. Text replies and text DMs keep working. When `posts.write` is also missing from the account's `effective_permissions`, every post fails with `account.permission_missing`, text posts included. In each case, reconnect the account.
 - **Extra permissions.** Bookmarks, Lists, mutes, followers, likes, and Spaces need a permission you ask for by name: see [Ask for extra permissions](#ask-for-extra-permissions).
 
@@ -110,7 +110,7 @@ The response has the same shape as in [Connect an account](#connect-an-account).
 | `spaces` | Find Spaces and read one Space | `space.read` |
 
 - **Asked for by name only.** Connecting with every permission does not include them. `permissions` and `extra_permissions` are 2 separate lists.
-- **Add one later.** Connect the same account again and name the new one. The account keeps the extras it already holds.
+- **Add one later.** Connect the same account again with its current `brand_id`, which `GET /v1/accounts` returns, and name the new extra. The account then keeps the extras it already holds. Without `brand_id`, it keeps only the extras you name, and it moves to a new brand that counts against your plan.
 - **Check what an account holds.** `GET /v1/accounts` returns `extra_permissions` on X accounts, `[]` when the account holds none.
 - **Without it.** An endpoint that needs a missing extra returns `403 account.extra_permission_missing`, and `error.meta.extra_permission` names it. The rest of the account keeps working.
 - **Invalid values.** An unknown name returns `400 validation.extra_permission_unknown`. On another platform, `extra_permissions` returns `400 validation.extra_permissions_unsupported`.
@@ -226,6 +226,8 @@ Response (HTTP 200): the account, with `post_series_enabled` set to `true`.
 ```
 
 - The history starts the day you turn it on. Send `false` to turn it off and stop the reads X bills.
+- **What it reads.** SocialAPI.ai reads the account's 25 most recent posts and replies once a day. A post that is no longer among them gets no new points, so on an account that posts often, a post's history can end before its first 30 days.
+- **X's price.** This daily read bills up to $0.125 per account at $0.005 per post, or up to $0.025 when the account also owns your X app. X can also bill $0.010 for the author.
 - The metrics are `post_likes`, `post_comments` (replies), and `post_shares` (reposts).
 - `GET /v1/accounts` returns `post_series_enabled` on X accounts only. Turning it on for another platform returns `400 validation.post_series_unsupported`: posts on those platforms need no setting.
 - The key needs the `accounts:manage` scope. The MCP tool `social_api_update_account_permissions` changes the same setting.

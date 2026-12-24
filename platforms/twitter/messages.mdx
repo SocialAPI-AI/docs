@@ -179,8 +179,8 @@ curl -X POST https://api.social-api.ai/v1/inbox/sync \
   }'
 ```
 
-- **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`. It then loads the messages of up to 20 of the most recent conversations whose messages were never loaded. X bills $0.010 for each message read.
-- **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation.
+- **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`. It then loads up to 100 messages for each of up to 20 of the most recent conversations whose messages were never loaded. X bills $0.010 for each message read.
+- **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation. Each such sync reads up to 100 of its most recent messages from the last 30 days, also the ones you already have, so 1 sync can cost up to $1.00 at X.
 
 `GET /v1/inbox/conversations?account_id={account_id}` waits for X when SocialAPI.ai holds no conversation of the account and has not read them from X in the last hour, then returns the account's conversations. Without `account_id`, the list returns at once and can be empty: call it again. The first `GET /v1/inbox/conversations/{conversation_id}/messages` on a conversation waits for X and returns up to `limit` of its most recent messages. Its older messages appear in later calls.
 
@@ -235,7 +235,7 @@ The response has the same shape as for a text message.
 - **Text and files together.** `text` goes out first, as its own message. To put text in the same message as the file, use `caption`.
 - **One file per message.** X takes 1 file in each message. Send at most 10 entries in `attachments`: they go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent. `error.meta.failed_index` is the message that failed, counted from 0, and `text` is message 0 when you send it.
 - **Files X does not take.** Audio, documents, other formats, and larger files return `400 validation.attachment_unsupported`.
-- **A file that cannot be downloaded** returns `422 platform.twitter.attachment_failed`. Check that the URL is public.
+- **A file that cannot be downloaded** returns `422 platform.twitter.attachment_failed`. Check that the URL is public and that its server sends a `Content-Length` header. Without that header the file always fails: [upload it](/guides/media) and send it as `media_id`.
 - **Slow files.** When sending a file takes more than 80 seconds, X's processing included, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file. When X cannot process the file, the call returns `503 platform.twitter.media_processing_failed`: use another file.
 - **Missing media scope.** An account connected without the `media.write` scope returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with the `posts.write` [permission](/guides/permissions) to send files. Text messages keep working.
 
@@ -341,7 +341,7 @@ Check these in order when an X DM call fails:
 7. **`403 platform.twitter.chat_encrypted`.** X encrypts this chat: read and answer it in X. See [Encrypted chats](#encrypted-chats).
 8. **`platform.twitter.dm_*`, `403 platform.twitter.forbidden`.** X refused the message. A `dm_*` code says why, and `forbidden` means that X gave no reason: see [When X refuses a message](#when-x-refuses-a-message).
 9. **`501 resource.not_supported`, `400 validation.sender_action_unsupported`.** X DMs have no reactions, typing indicator, or seen receipt through the API.
-10. **`503 platform.twitter.unavailable`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`, `500 system.internal`.** X is temporarily unavailable, or took too long to process a file: send again later. After `media_processing_failed`, use another file. After `system.internal` on a send, X can have delivered the message without answering, so check in X whether it is there before you send it again.
+10. **`503 platform.twitter.unavailable`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`, `platform.twitter.api_error`, `500 system.internal`.** X is temporarily unavailable, or took too long to process a file: send again later. After `media_processing_failed`, use another file. After `api_error` or `system.internal` on a send, X answered with a server error or did not answer, and can have delivered the message: check in X whether it is there before you send it again.
 11. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
 12. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 

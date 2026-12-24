@@ -34,7 +34,7 @@ X posts publish through your own X app, so X bills each write to your X develope
 | Poll | `platform_data.twitter.poll` | 2 to 4 options, without media: see [Polls](#polls) |
 | Thread | `segments` on the post | Each post of the thread takes the media in this table: see [Threads](#threads) |
 
-A post holds up to 20 photos, or exactly one video, or exactly one GIF, never a mix. A post that breaks a rule in the table returns `400 publishing.validation_failed`. The duration of a video sent by `url`, its size when the host does not report it, and a file sent by `platform_attachment_id` are not checked in advance: when one breaks a limit, the target fails at publish time. With `skip_validation: true`, the target fails at publish time instead. Too many files, a mix, a format X does not take, and a file larger than 4,194,304,000 bytes fail with `validation.media_count`, `validation.media_mix`, `validation.media_type`, and `validation.media_size`. X itself refuses a text, a photo, a GIF, or a video over its other limits. The target then fails with a `platform.twitter.*` code, such as `422 platform.twitter.text_too_long`, or with `validation.field_required` when X gives no precise reason.
+A post holds up to 20 photos, or exactly one video, or exactly one GIF, never a mix. A post that breaks a rule in the table returns `400 publishing.validation_failed`. The duration of a video sent by `url`, and a file sent by `platform_attachment_id`, are not checked in advance: when one breaks a limit, the target fails at publish time. A `url` whose server sends no `Content-Length` header always fails at publish time, with `system.internal`: [upload the file](/guides/media) and send it as `media_id`. With `skip_validation: true`, the target fails at publish time instead. Too many files, a mix, a format X does not take, and a file larger than 4,194,304,000 bytes fail with `validation.media_count`, `validation.media_mix`, `validation.media_type`, and `validation.media_size`. X itself refuses a text, a photo, a GIF, or a video over its other limits. The target then fails with a `platform.twitter.*` code, such as `422 platform.twitter.text_too_long`, or with `validation.field_required` when X gives no precise reason.
 
 **File limits for media you upload to SocialAPI.ai** (`source_type: "media_id"`): the limits in the table apply, and a file outside them fails validation with `400 publishing.validation_failed`. SocialAPI.ai uploads all media to X before it creates the post, including the media of every post in a thread. If an upload fails, the whole post fails: SocialAPI.ai never publishes the text without its media.
 
@@ -341,7 +341,7 @@ Response (HTTP 200):
 
 ## 6. Retrieve posts
 
-`GET /v1/posts?platform=twitter&account_ids={account_id}` lists the account's posts and replies, without reposts. Each published target carries `platform_post_id`, `permalink`, and `metrics`. A post published through SocialAPI.ai before 2026-12-24 has an empty `permalink` until a [sync of the account's posts](/guides/analytics#refresh-an-accounts-posts) reads it: build the link as `https://x.com/i/status/{platform_post_id}`. `GET /v1/posts/{post_id}/metrics` returns the counts from X, at most 10 minutes old, and returns the author-only figures with `private_metrics=true`: see [Post metrics](/platforms/twitter#post-metrics).
+`GET /v1/posts?platform=twitter&account_ids={account_id}` lists the posts published through SocialAPI.ai, and the posts and replies SocialAPI.ai has read from X, without reposts. SocialAPI.ai reads the 25 most recent when you connect the account, at each [sync of the account's posts](/guides/analytics#refresh-an-accounts-posts), and once a day with [post history](/platforms/twitter#turn-on-post-history) on. It does not refresh X posts otherwise, because X bills each read: a post published in X appears after the next of these reads. Each published target carries `platform_post_id` and `permalink`, and `metrics` once SocialAPI.ai has read its counts. A post published through SocialAPI.ai before 2026-12-24 has an empty `permalink` until one of these reads finds it: build the link as `https://x.com/i/status/{platform_post_id}`. `GET /v1/posts/{post_id}/metrics` returns the counts from X, at most 10 minutes old, and returns the author-only figures with `private_metrics=true`: see [Post metrics](/platforms/twitter#post-metrics).
 
 To read any public post on X by its ID, use [Look up a post](/platforms/twitter/search-and-lists#look-up-a-post).
 
@@ -389,7 +389,7 @@ A publish that fails after the request returned puts a structured error on the t
 - `503 platform.twitter.unavailable`: X is temporarily unavailable. Retry later.
 - `validation.field_required` on `request_body`: X rejected the post without a precise reason. Check its text, media, and options against this page.
 - `503 platform.twitter.media_init`, `503 platform.twitter.media_processing_failed`, `503 platform.twitter.media_processing_timeout`: X did not accept a media file, could not process it, or took too long. The post was not published.
-- `platform.api_error`: X did not answer, so the post can be live. Check the account on X before you retry.
+- `platform.api_error`, `platform.twitter.api_error`: X did not answer, or answered with a server error, so the post can be live. Check the account on X before you retry.
 
 ### Recovery
 
