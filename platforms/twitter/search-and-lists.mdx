@@ -1,0 +1,492 @@
+---
+title: X / Twitter search, Articles, and Lists
+sidebarTitle: "Search, Articles, and Lists"
+description: Look up and search X posts, users, and trends, repost, publish Articles, and manage X Lists, bookmarks, and mutes through one API, with X's prices.
+---
+
+SocialAPI.ai looks up and searches X posts, users, news, and Communities, reads trends and Spaces, reposts, publishes Articles, and manages Lists, bookmarks, and mutes. It also lists followers and liked posts. Each call goes through a connected X account.
+
+These calls cost no SocialAPI.ai credit. X bills each one to your own X developer app, and each section below names X's price where X's pricing page gives one. X can change its prices: the current list is on [X's pricing page](https://docs.x.com/x-api/getting-started/pricing).
+
+## Endpoints
+
+Every path starts with `/v1/platforms/twitter/accounts/{account_id}`.
+
+| Method | Path | Description | Needs |
+|---|---|---|---|
+| `GET` | `/posts/{post_id}` | Look up a post | |
+| `GET` | `/posts/{post_id}/quotes` | List the posts that quote a post | |
+| `GET` | `/posts/{post_id}/reposts` | List the reposts of a post, as posts | |
+| `GET` | `/posts/{post_id}/reposted-by` | List the users who reposted a post | |
+| `GET` | `/posts/{post_id}/liking-users` | List the users who liked a post | `likes` |
+| `POST` | `/reposts` | Repost a post | |
+| `DELETE` | `/reposts/{post_id}` | Undo a repost | |
+| `GET` | `/search/posts` | Search posts | |
+| `GET` | `/search/posts/counts` | Count the posts that match a search | Bearer Token with `archive=true` |
+| `GET` | `/search/users` | Search users | |
+| `GET` | `/search/communities` | Search Communities | |
+| `GET` | `/search/news` | Search news stories | |
+| `GET` | `/users` | Look up users by ID or username | |
+| `GET` | `/communities/{community_id}` | Read one Community | `lists` |
+| `GET` | `/trends` | List the trends of a place | |
+| `POST` | `/articles` | Create an Article draft | X subscription with Articles |
+| `POST` | `/articles/{article_id}/publish` | Publish an Article draft | X subscription with Articles |
+| `GET`, `POST` | `/bookmarks` | List bookmarks, or add one | `bookmarks` |
+| `DELETE` | `/bookmarks/{post_id}` | Remove a bookmark | `bookmarks` |
+| `GET` | `/bookmark-folders` | List bookmark folders | `bookmarks` |
+| `GET` | `/bookmark-folders/{folder_id}/posts` | List the post IDs in a folder | `bookmarks` |
+| `GET`, `POST` | `/lists` | List the account's Lists, or create one | `lists` |
+| `GET`, `PATCH`, `DELETE` | `/lists/{list_id}` | Read, change, or delete a List | `lists` |
+| `GET` | `/lists/{list_id}/posts` | List the posts of a List | `lists` |
+| `GET`, `POST` | `/lists/{list_id}/members` | List the members of a List, or add one | `lists` |
+| `DELETE` | `/lists/{list_id}/members/{user_id}` | Remove a member | `lists` |
+| `GET`, `POST` | `/mutes` | List the muted users, or mute one | `mutes` |
+| `DELETE` | `/mutes/{user_id}` | Unmute a user | `mutes` |
+| `GET` | `/followers`, `/following` | List the followers, or the users the account follows | `followers` |
+| `GET` | `/liked-posts` | List the posts the account liked | `likes` |
+| `GET` | `/spaces`, `/spaces/{space_id}` | Find live and scheduled Spaces, or read one | `spaces` |
+
+In the last column, `bookmarks`, `lists`, `mutes`, `followers`, `likes`, and `spaces` are extra permissions. Name them in `extra_permissions` when you connect the account: see [Ask for extra permissions](/platforms/twitter#ask-for-extra-permissions).
+
+## Look up a post
+
+Read any public post on X by its ID:
+
+```bash
+curl https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/posts/1901234567890123456 \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "data": {
+    "id": "1901234567890123456",
+    "platform": "twitter",
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "caption": "We shipped the new release today.",
+    "permalink": "https://x.com/i/status/1901234567890123456",
+    "timestamp": "2026-12-20T09:00:00Z",
+    "like_count": 42,
+    "comments_count": 5,
+    "shares_count": 8,
+    "view_count": 3100,
+    "author": {
+      "id": "2244994945",
+      "name": "Jane Smith",
+      "username": "janesmith",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2244994945/jane_normal.jpg"
+    }
+  }
+}
+```
+
+| Field | Meaning on X |
+|---|---|
+| `caption` | The text of the post |
+| `author` | Who wrote the post. When X does not send the profile, only `author.id` is set |
+| `comments_count` | Replies |
+| `shares_count` | Reposts |
+| `view_count` | Views |
+| `media_type`, `media_url` | The first photo, GIF, or video of the post. `media_type` is `photo`, `animated_gif`, or `video`. For a video or a GIF, `media_url` is a still image. Absent on a post without media |
+
+Quotes, reposts, search results, bookmarks, liked posts, and the posts of a List have the same fields.
+
+`GET /posts/{post_id}/quotes` lists the posts that quote a post.
+
+**X's price:** $0.005 per post returned. X can also bill $0.010 for each author.
+
+## Reposts
+
+Repost a public post from the connected account:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/reposts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "post_id": "1901234567890123456" }'
+```
+
+Response (HTTP 200):
+
+```json
+{ "success": true }
+```
+
+`DELETE /reposts/{post_id}` undoes the repost, with the ID of the original post. X allows an account 50 reposts and 50 undone reposts per 15 minutes.
+
+To see who reposted a post, call `GET /posts/{post_id}/reposted-by`. It returns users:
+
+```json
+{
+  "data": [
+    {
+      "id": "2244994945",
+      "name": "Jane Smith",
+      "username": "janesmith",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2244994945/jane_normal.jpg"
+    }
+  ],
+  "pagination": { "limit": 10, "has_more": false }
+}
+```
+
+`GET /posts/{post_id}/reposts` returns the reposts themselves, as posts with their author. `GET /posts/{post_id}/liking-users` returns the users who liked a post, at most 100 for each post in total, and needs the `likes` extra permission.
+
+**X's price:** $0.010 per user returned, and $0.005 per repost returned as a post, plus up to $0.010 for each author. For the users who liked a post, X's pricing page also lists $0.001 per like read and does not say which one applies: expect $0.010. X also bills a repost and an undone repost, and its pricing page does not name their price.
+
+## Search
+
+### Search posts
+
+`GET /search/posts` returns the public posts that match a search, each with its author:
+
+```bash
+curl -G https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/search/posts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  --data-urlencode "query=acmecorp launch -is:retweet" \
+  --data-urlencode "limit=25"
+```
+
+| Parameter | Description |
+|---|---|
+| `query` | Required. The search in X's query language, for example `from:janesmith launch -is:retweet`. At most 512 characters, or 1,024 with `archive=true`. At most 4,096 for an app on X's Enterprise plan |
+| `archive` | `true` searches X's full archive, back to March 2006. Without `start_time`, X then searches the last 30 days only. `false`, the default, searches the last 7 days |
+| `start_time`, `end_time` | Only posts from `start_time` on, and before `end_time`. ISO 8601 with a time zone, for example `2026-12-20T00:00:00Z`. With `archive=true`, set `start_time` to reach posts older than 30 days |
+| `limit` | From 10 to 100. The default is 10 |
+| `cursor` | The `next_cursor` of the previous page |
+
+The response has `data`, with the fields of [Look up a post](#look-up-a-post) for each post, and `pagination`.
+
+X allows 1 archive search per second. A faster call returns `429 platform.twitter.rate_limit` with a `Retry-After` header.
+
+**X's price:** $0.005 per post returned. X can also bill $0.010 for each author.
+
+### Count posts
+
+`GET /search/posts/counts` returns how many posts match a search, without the posts. It takes `query`, `archive`, `start_time`, `end_time`, and `cursor` as above, with the same default periods, and `granularity`: `minute`, `hour` (the default), or `day`.
+
+```bash
+curl -G https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/search/posts/counts \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  --data-urlencode "query=acmecorp" \
+  --data-urlencode "granularity=day"
+```
+
+Response (HTTP 200), shortened to 2 days:
+
+```json
+{
+  "data": [
+    { "start": "2026-12-20T00:00:00.000Z", "end": "2026-12-21T00:00:00.000Z", "post_count": 128 },
+    { "start": "2026-12-21T00:00:00.000Z", "end": "2026-12-22T00:00:00.000Z", "post_count": 94 }
+  ],
+  "total_post_count": 222
+}
+```
+
+`total_post_count` is the total of the page. The response has a top-level `next_cursor` when there is a next page: send it as `cursor`. With `archive=true`, each page covers 31 days, and your X app's Bearer Token must be saved. Without the token, a call with `archive=true` returns `400 byok.bearer_token_missing`: see [Save the Bearer Token](/platforms/twitter/own-app#save-the-bearer-token).
+
+**X's price:** $0.005 per request, or $0.010 with `archive=true`.
+
+### Search and look up users
+
+- `GET /search/users` returns the users whose name, username, or bio matches `query`, at most 50 characters.
+- `GET /users` returns the profiles of up to 100 users. Send either `ids` or `usernames`, separated by commas, with usernames written without `@`. A user X does not return is listed in `not_found`:
+
+```json
+{
+  "data": [
+    {
+      "id": "2244994945",
+      "name": "Jane Smith",
+      "username": "janesmith",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2244994945/jane_normal.jpg"
+    }
+  ],
+  "not_found": ["some_old_name"]
+}
+```
+
+**X's price:** $0.010 per user returned.
+
+### Communities
+
+`GET /search/communities` returns the X Communities that match `query`, at most 4,096 characters. `limit` goes from 10 to 100. To publish a post into a Community, send its `id` as `platform_data.twitter.community_id`.
+
+`GET /communities/{community_id}` returns 1 Community, and needs the `lists` extra permission. It returns the Community in `data`, with the same fields as each result of the search:
+
+```json
+{
+  "data": {
+    "id": "1501234567890123456",
+    "name": "Go developers",
+    "description": "Everything about Go",
+    "access": "Public",
+    "join_policy": "Open",
+    "member_count": 321,
+    "created_at": "2026-01-02T03:04:05.000Z"
+  }
+}
+```
+
+**X's price:** $0.005 per Community returned.
+
+### News
+
+`GET /search/news` returns news stories that match `query`, at most 2,048 characters. X writes each story from posts, and `post_ids` lists them. `max_age_hours` sets how far back to look, from 1 to 720 hours, 168 by default. X returns 1 page, of at most `limit` stories.
+
+Each story has an `id`, a `title`, and `post_ids`, and can have a `hook`, a `summary`, a `category`, and an `updated_at`. Show its `disclaimer` with the story when it has one.
+
+**X's price:** X bills the search, and its pricing page does not name the price.
+
+## Trends
+
+`GET /trends?woeid={woeid}` returns what trends in a place, at most 50 trends in 1 page. `woeid` is the place's Where On Earth ID: `1` is the whole world and `23424977` is the United States. A trend has a `name`. `post_count` is the number of posts in the last 24 hours, and X gives it only when there are 1,000 or more.
+
+```json
+{
+  "data": [
+    { "name": "#GoLang", "post_count": 4200 },
+    { "name": "Launch day" }
+  ],
+  "pagination": { "limit": 10, "has_more": false }
+}
+```
+
+**X's price:** $0.010 per request.
+
+## Articles
+
+An Article is a long X post with a title, headings, lists, and quotes. Publishing one takes 2 calls: create a draft, then publish it. The account needs an X subscription that includes Articles, such as Premium+. X decides which subscriptions include them. Without one, the call returns `403 platform.twitter.subscription_required`.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/articles \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "What changed in our December release",
+    "content_state": {
+      "blocks": [
+        { "type": "header-one", "text": "Faster imports" },
+        {
+          "type": "unstyled",
+          "text": "Imports now finish in half the time.",
+          "inline_style_ranges": [{ "offset": 0, "length": 7, "style": "bold" }]
+        }
+      ]
+    }
+  }'
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "data": {
+    "id": "1899900000000000001",
+    "title": "What changed in our December release"
+  }
+}
+```
+
+Publish the draft with its `id`:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/articles/1899900000000000001/publish \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "data": {
+    "post_id": "1899900000000000002",
+    "permalink": "https://x.com/i/status/1899900000000000002"
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `title` | Required. The title of the Article |
+| `content_state.blocks` | Required. At least 1 block, in order. Each has a `text` and a `type`: `unstyled` (a paragraph), `header-one`, `header-two`, `unordered-list-item`, `ordered-list-item`, `blockquote`, or `atomic` (a block that holds an entity, such as an image or a divider) |
+| `inline_style_ranges` | On a block. Parts of the text in `bold`, `italic`, or `strikethrough`, each with an `offset` and a `length` |
+| `content_state.entities`, `entity_ranges` | Links, embedded posts, images, dividers, and code, and the parts of the text that refer to them. The shapes are in [X's Articles documentation](https://docs.x.com/x-api/articles/introduction) |
+| `cover_media` | The cover image: `{"media_id": "1880028106020515840", "media_category": "tweet_image"}`, with the ID of an image you uploaded through X's own API |
+
+An Article X cannot read returns `400 validation.article_invalid`, and `error.meta.field` names the field when it is known. X allows 10 Article requests for each account per 24 hours, and creating and publishing each count as 1.
+
+**X's price:** X bills the calls, and its pricing page does not name the price of an Article.
+
+## Lists
+
+An X List is a group of accounts whose posts you read together. These endpoints need the `lists` extra permission. Create a List:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/lists \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Tech reporters",
+    "description": "Reporters who cover our launches",
+    "private": true
+  }'
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "id": "1845123456789012345",
+  "name": "Tech reporters",
+  "description": "Reporters who cover our launches",
+  "private": true,
+  "member_count": 0,
+  "follower_count": 0,
+  "owner": { "id": "1580123456789012345" }
+}
+```
+
+`name` is required and has 1 to 25 characters. `description` has at most 100 characters. `private` hides the List from everyone except its owner, and is `false` by default.
+
+| Call | What it does | X's price |
+|---|---|---|
+| `GET /lists` | Lists the Lists the account owns, private ones included | $0.005 per List, or $0.001 when the account also owns your X app |
+| `POST /lists` | Creates a List | $0.010 |
+| `GET /lists/{list_id}` | Reads a public List, or a private List the account owns | $0.005, and up to $0.010 for the owner |
+| `PATCH /lists/{list_id}` | Changes `name`, `description`, or `private`. Send at least 1, or the call returns `400 validation.no_fields_to_update` | $0.005 |
+| `DELETE /lists/{list_id}` | Deletes a List the account owns. This cannot be undone | $0.005 |
+| `GET /lists/{list_id}/posts` | Lists the latest posts of the members, at most the 800 most recent | $0.005 per post, and up to $0.010 for each author |
+| `GET /lists/{list_id}/members` | Lists the members | $0.010 per user |
+| `POST /lists/{list_id}/members` | Adds the user in `user_id` to a List the account owns | $0.005 |
+| `DELETE /lists/{list_id}/members/{user_id}` | Removes a user from a List the account owns | $0.005 |
+
+`GET /lists/{list_id}` returns the same object, plus `created_at` and the owner's profile. `PATCH`, `DELETE`, and adding or removing a member return `{ "success": true }`.
+
+## Bookmarks
+
+These endpoints need the `bookmarks` extra permission.
+
+| Call | What it does | X's price |
+|---|---|---|
+| `GET /bookmarks` | Lists the bookmarked posts with their author. X returns at most about the 800 most recent | $0.005 per post, or $0.001 when the account also owns your X app, and up to $0.010 for each author |
+| `POST /bookmarks` | Bookmarks the post in `post_id`. `folder_id` puts it in a bookmark folder | $0.005 |
+| `DELETE /bookmarks/{post_id}` | Removes a bookmark | $0.005 |
+| `GET /bookmark-folders` | Lists the folders, each with its `id` and `name` | Not named on X's pricing page |
+| `GET /bookmark-folders/{folder_id}/posts` | Lists the IDs of the posts in a folder. Read a post with [Look up a post](#look-up-a-post) | Not named on X's pricing page |
+
+Adding and removing a bookmark return `{ "success": true }`. Each page of folders, and of posts in a folder, holds at most 20 entries, and the last page can be empty.
+
+## Mutes
+
+These endpoints need the `mutes` extra permission. `GET /mutes` lists the users the account muted, `POST /mutes` with `{"user_id": "2244994945"}` mutes a user, and `DELETE /mutes/{user_id}` unmutes one. Muting and unmuting return `{ "success": true }`.
+
+**X's price:** for the list, $0.001 per user when the account also owns your X app. Otherwise expect $0.010 per user: X's pricing page lists $0.010 per user read and $0.001 per mute read, and does not say which one applies. $0.005 to unmute a user. X's pricing page does not name the price of muting one.
+
+## Followers and liked posts
+
+- `GET /followers` lists the account's followers, and `GET /following` lists the users it follows. Both need the `followers` extra permission. **X's price:** $0.010 per user, or $0.001 when the account also owns your X app.
+- `GET /liked-posts` lists the posts the account liked, each with its author, and needs the `likes` extra permission. `limit` goes from 5 to 100. **X's price:** $0.005 per post, or $0.001 when the account also owns your X app, and up to $0.010 for each author.
+
+## Spaces
+
+`GET /spaces` finds live and scheduled Spaces, and needs the `spaces` extra permission. Send exactly 1 of these parameters: `ids` (at most 100 Space IDs), `creator_ids` (at most 100 X user IDs), or `query` (words in the title, at most 2,048 characters). `limit` applies to `query` only. Results come in 1 page.
+
+`GET /spaces/{space_id}` returns 1 Space:
+
+```json
+{
+  "id": "1DXxyRYNejbKM",
+  "title": "Launch party",
+  "state": "live",
+  "created_at": "2026-12-20T09:00:00.000Z",
+  "updated_at": "2026-12-24T18:01:00.000Z",
+  "scheduled_start": "2026-12-24T18:00:00.000Z",
+  "started_at": "2026-12-24T18:01:00.000Z",
+  "lang": "en",
+  "is_ticketed": false,
+  "participant_count": 240,
+  "subscriber_count": 35,
+  "creator": {
+    "id": "2244994945",
+    "name": "Jane Smith",
+    "username": "janesmith",
+    "avatar_url": "https://pbs.twimg.com/profile_images/2244994945/jane_normal.jpg"
+  }
+}
+```
+
+`state` is `live` or `scheduled`. X does not return a Space that has ended: the call returns `404 resource.not_found`.
+
+**X's price:** $0.005 per Space, and up to $0.010 for each creator.
+
+## Paging
+
+Every endpoint that lists items returns `data` and `pagination`, except `/users` and `/search/posts/counts`. Follow `next_cursor` until `has_more` is `false`.
+
+- **`limit`** is 10 by default. A value above 100 is treated as 100, and on `/trends` a value above 50 is treated as 50. A value of 0 or less, or one that is not an integer, returns `400 validation.limit_invalid`.
+- **Smallest page.** `/search/posts`, `/search/communities`, and `/posts/{post_id}/quotes` need a `limit` of 10 or more, and `/liked-posts` of 5 or more. A lower value returns `400 validation.limit_invalid`.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Search text | Posts 512 characters, or 1,024 with `archive=true`, or 4,096 for an app on X's Enterprise plan. Users 50. Communities 4,096. News 2,048. Spaces 2,048 |
+| Archive searches | 1 per second |
+| Reposts | 50 per 15 minutes for each account, and 50 undone reposts per 15 minutes |
+| Articles | 10 requests per 24 hours for each account |
+| Users in one lookup | 100 |
+| X's own rate limits | Each X endpoint has its own: see [X's rate limits](https://docs.x.com/x-api/fundamentals/rate-limits). Over a limit, the call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X says when the limit resets |
+
+## Errors and debugging
+
+Check these in order when a call fails:
+
+1. **`401 auth.*`, `403 auth.insufficient_scope`.** The API key is missing or invalid, or a scoped key lacks the scope in [Scopes](#scopes).
+2. **`404 account.not_found`, `400 validation.platform_unsupported`.** The `acc_` ID is not yours, or the account is not on X.
+3. **`403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`, `403 platform.twitter.insufficient_scope`.** The account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect.
+4. **`412 byok.app_access_denied`.** X refused your X app access to its API. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting).
+5. **`403 account.permission_missing`.** The account lacks `posts.read` for a read, or `posts.write` for any other call.
+6. **`403 account.extra_permission_missing`.** The endpoint needs an extra permission, and `error.meta.extra_permission` names it. [Connect the account again](/platforms/twitter#ask-for-extra-permissions) with its `brand_id` and ask for it.
+7. **`400 validation.*`.** A parameter is missing or has a wrong value. `400 validation.x_request_invalid` means X refused the request, for example a search it cannot read.
+8. **`400 byok.bearer_token_missing`, `400 byok.bearer_token_refused`.** [Save your X app's Bearer Token](/platforms/twitter/own-app#save-the-bearer-token) to count posts with `archive=true`.
+9. **`403 platform.twitter.subscription_required`.** An Article needs an X subscription that includes Articles on the account.
+10. **`403 platform.twitter.access_level`, `501 resource.not_supported`, `403 platform.twitter.forbidden`.** X does not allow this for your X app's access level, or for the account. For `forbidden`, `error.message` carries X's reason.
+11. **`404 resource.not_found`.** X has no such post, user, List, folder, Community, Space, Article draft, or trends place, or the account cannot see it.
+12. **`422 platform.twitter.not_applied`.** X accepted the request but did not make the change.
+13. **`402 platform.twitter.usage_capped`.** Your X app is out of credits, or reached its spending limit or its monthly post reads.
+14. **`429 platform.twitter.rate_limit`.** Wait for the `Retry-After` header when it is present.
+15. **`503 platform.twitter.unavailable`, `503 platform.twitter.unreachable`, `platform.twitter.api_error`.** `unavailable`: X is temporarily unavailable, so retry later. `unreachable` and `api_error`: X did not answer, or answered with a server error. A repost, an Article, or a List, bookmark, or mute change can still have gone through. Check on X before you send it again.
+
+The full catalog is in [Errors](/guides/errors#x-linkedin-and-youtube).
+
+## Scopes
+
+A scoped API key needs `posts:read` for the `GET` endpoints and `posts:write` for the others: see [Scoped keys](/guides/scoped-keys). The X scopes behind each extra permission are in [Ask for extra permissions](/platforms/twitter#ask-for-extra-permissions).
+
+## Use from an AI agent
+
+| Tool | What it does |
+|---|---|
+| `social_api_list_x_posts` | Look up a post, search posts, and list quotes, reposts, bookmarks, liked posts, and the posts of a List |
+| `social_api_list_x_users` | Look up and search users, and list followers, followed users, muted users, List members, and the users who reposted or liked a post |
+| `social_api_explore_x` | Count posts, and read trends, news, Communities, and Spaces |
+| `social_api_get_x_library` | Read bookmark folders, the posts in a folder, and Lists |
+| `social_api_repost_x_post` | Repost a post, or undo a repost |
+| `social_api_write_x_article` | Create or publish an Article |
+| `social_api_manage_x_list` | Create, change, or delete a List, and add or remove its members |
+| `social_api_update_x_bookmark` | Add or remove a bookmark |
+| `social_api_mute_x_user` | Mute or unmute a user |
+
+The tool list is in [MCP tools](/integrations/tools#x).
+
+## Related
+
+- [X / Twitter API](/platforms/twitter): capabilities, extra permissions, X's prices, and real-time events
+- [X / Twitter publishing](/platforms/twitter/publishing): publish posts, polls, and threads
+- [X / Twitter comments](/platforms/twitter/comments): read and answer the replies to your posts
+- [Mentions](/guides/mentions): the posts that mention your account
+- [Use your own X app](/platforms/twitter/own-app): the X app that X bills, and its Bearer Token

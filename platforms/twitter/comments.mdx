@@ -1,12 +1,12 @@
 ---
 title: X / Twitter comments
 sidebarTitle: "Comments"
-description: List the replies to your X posts, reply to them, hide and unhide them, and delete your own replies through one API, with X's 7-day window and limits.
+description: List the replies to your X posts, answer them with text or an image, hide them, delete your own, and get new ones as webhooks, through one API.
 ---
 
-SocialAPI.ai reads the replies to the posts of a connected X account and acts on them: it replies to them, hides and unhides them, and deletes the replies the account wrote. X has no separate comment object: a comment is a post that replies to another post, and SocialAPI.ai lists it with the same endpoints and fields as a comment on every other platform. The cross-platform rules are in [Comments](/guides/comments).
+SocialAPI.ai reads the replies to the posts of a connected X account and acts on them: it replies to them with text or an image, sends their author a DM, hides and unhides them, and deletes the replies the account wrote. X has no separate comment object: a comment is a post that replies to another post, and SocialAPI.ai lists it with the same endpoints and fields as a comment on every other platform. The cross-platform rules are in [Comments](/guides/comments).
 
-A public reply costs 1 interaction credit. Reading, hiding, unhiding, and deleting cost no credits. X also bills every read and write to your own X developer app, because X connects through [your own X app](/platforms/twitter/own-app). X sends no comment events, so read new replies with the list endpoints.
+A public reply costs 1 interaction credit. A DM to a commenter, reading, hiding, unhiding, and deleting cost no credits. X also bills every read and write to your own X developer app: see [What X charges](/platforms/twitter#what-x-charges). To get new replies as they arrive, turn on [real-time events](/platforms/twitter#real-time-events).
 
 ## Endpoints
 
@@ -16,6 +16,7 @@ A public reply costs 1 interaction credit. Reading, hiding, unhiding, and deleti
 | `GET` | `/v1/inbox/comments/{post_id}` | List the replies to a post, at every depth of its conversation |
 | `GET` | `/v1/inbox/comments/{post_id}/{comment_id}/replies` | List the direct replies to one reply |
 | `POST` | `/v1/inbox/comments/{post_id}` | Reply to a reply, or reply to the post itself |
+| `POST` | `/v1/inbox/comments/{post_id}/{comment_id}/private-reply` | Send a DM to the person who wrote a reply |
 | `POST` | `/v1/inbox/comments/{post_id}/{comment_id}/hide` | Hide a reply in a conversation that the account's own post started |
 | `DELETE` | `/v1/inbox/comments/{post_id}/{comment_id}/hide` | Unhide that reply |
 | `DELETE` | `/v1/inbox/comments/{post_id}/{comment_id}` | Delete a reply the account wrote |
@@ -58,8 +59,8 @@ Response (HTTP 200):
         "can_delete": false,
         "can_hide": true,
         "can_like": false,
-        "can_private_reply": false,
-        "can_reply_with_media": false
+        "can_private_reply": true,
+        "can_reply_with_media": true
       }
     }
   ],
@@ -67,11 +68,13 @@ Response (HTTP 200):
 }
 ```
 
-The fields are described in [List comments and replies](/guides/comments#list-comments-and-replies). On X, `is_owner`, `parent_id`, `is_hidden`, `liked_by_viewer`, and every `capabilities` key hold the same value on every reply: see [Fields that differ on X](#fields-that-differ-on-x).
+The fields are described in [List comments and replies](/guides/comments#list-comments-and-replies). The fields with an X-specific meaning are in [Fields that differ on X](#fields-that-differ-on-x).
 
 ## List the replies to a post
 
-`GET /v1/inbox/comments/{post_id}` returns the replies in the post's conversation, newest first. The list holds direct replies to the post and replies to those replies, at every depth, in one flat list. Reposts are left out.
+`GET /v1/inbox/comments/{post_id}` returns the replies in the post's conversation, newest first. The list holds direct replies to the post and replies to those replies, at every depth, in one flat list. The later posts of the account's own thread are in it too, with `is_owner: true`. Reposts are left out.
+
+The list works on the post that started the conversation. For a post that is itself a reply, such as a later post of a thread, it is empty: send that post's ID as `{comment_id}` to the `replies` endpoint below, which lists its direct replies.
 
 | Parameter | Description |
 |---|---|
@@ -79,27 +82,31 @@ The fields are described in [List comments and replies](/guides/comments#list-co
 | `limit` | Replies per page. The default is 25. A value above 100 is treated as 100. A value of 0 or less, or one that is not an integer, returns `400 validation.field_invalid` |
 | `cursor` | The `next_cursor` of the previous page |
 
-- **7-day window.** X returns only replies posted in the last 7 days. A reply older than 7 days is not listed, whatever the age of the post. The post's `comment_count` in `GET /v1/inbox/comments` is X's reply count, which has no 7-day window, so it can be higher than the number of replies you can list.
+- **Replies older than 7 days.** On a post older than 7 days, the list comes from X's full archive, which X opens to apps on pay-per-use and Enterprise access. When X refuses your app the archive, the list holds the replies of the last 7 days. The post's `comment_count` in `GET /v1/inbox/comments` counts replies of any age, so it can be higher than the number of replies you can list.
 - **Paging.** Follow `next_cursor` until `has_more` is `false`. With a `limit` below 10, each page holds at most `limit` replies, and `next_cursor` skips the rest of that page's 10. Use a `limit` of 10 or more when you page.
 - **Filters.** `moderation_status`, `order`, and `q` do not filter or sort X replies. An invalid value still returns `400 validation.field_invalid`.
 
-`GET /v1/inbox/comments/{post_id}/{comment_id}/replies` lists the direct replies to one reply, in the same shape, newest first. Its default `limit` is 10, the same 7-day window applies, and a `limit` above 100 is treated as 100. The paging rule above applies. A `limit` of 0 or less, or one that is not an integer, returns `400 validation.field_invalid`.
+`GET /v1/inbox/comments/{post_id}/{comment_id}/replies` lists the direct replies to one reply, in the same shape, newest first. Its default `limit` is 10, the same rule for replies older than 7 days applies, and a `limit` above 100 is treated as 100. The paging rule above applies. A `limit` of 0 or less, or one that is not an integer, returns `400 validation.field_invalid`.
 
 `GET /v1/inbox/comments?account_id={account_id}&platform=twitter` lists the account's posts with their `comment_count`, which is X's reply count. The list includes the replies the account published, because X treats each reply as a post. Reposts are left out. The parameters are in [List posts with comments](/guides/comments#list-posts-with-comments).
+
+**X's price:** when the last such read of the account is at least 1 hour old, this call makes SocialAPI.ai read the account's most recent posts and replies from X. X bills it like a read of post metrics: the number of posts and the maximum price are in [Post metrics](/platforms/twitter#post-metrics). Without `account_id`, the call does this for every X account you have connected, also when `platform` or `brand_id` selects other accounts.
 
 ### Fields that differ on X
 
 | Field | Value on X |
 |---|---|
-| `is_owner` | Always `false`, including on a reply the connected account wrote. To find the account's own replies, compare `author_username` with the connected account's `username` |
+| `is_owner` | `true` on a reply the connected account wrote |
 | `parent_id` | Always `null`, including on a reply to a reply. Use the `replies` endpoint to read one reply's direct replies |
 | `is_hidden` | Always `false`, including on a reply you hid |
-| `liked_by_viewer` | Always `false` |
+| `liked_by_viewer` | `true` only on a reply the account liked through SocialAPI.ai, which needs an X app on the Enterprise plan |
 | `reply_count`, `has_replies` | X's reply count for the reply. `has_replies` is `true` when the count is above 0 |
-| `capabilities.can_reply` | `true` |
+| `capabilities.can_reply` | `true` when the reply answers, mentions, or quotes the connected account, or when the account wrote it. `false` when X would refuse the answer. When X's data does not settle it, the value is `true` and the call can still return `403 platform.twitter.reply_restricted` |
+| `capabilities.can_reply_with_media` | `true`: see [Reply with an image](#reply-with-an-image) |
 | `capabilities.can_hide` | `true` on every reply. Hiding works only on a reply in a conversation the account started: see [Hide and unhide a reply](#hide-and-unhide-a-reply) |
-| `capabilities.can_delete` | `false` on every reply, including the account's own. Deleting a reply the account wrote still works: see [Delete a reply](#delete-a-reply) |
-| `capabilities.can_like`, `capabilities.can_private_reply` | `false` |
+| `capabilities.can_delete` | `true` on a reply the connected account wrote, `false` on every other reply |
+| `capabilities.can_private_reply` | `true` on another person's reply when the account has the `messages.write` permission. `false` on the account's own replies, and when X does not name the author: see [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) |
+| `capabilities.can_like` | `false` |
 | `moderation_status`, `author_headline`, `author_profile_url` | Absent |
 
 ## Reply to a post or a reply
@@ -129,14 +136,41 @@ Response (HTTP 200):
 | Field | Description |
 |---|---|
 | `account_id` | Required. The connected account that replies |
-| `text` | Required. The reply text. A missing value returns `400 validation.field_required` |
+| `text` | The reply text. Required unless you send `attachment`. A reply with neither returns `400 validation.field_required` |
+| `attachment` | One image sent with the reply: see [Reply with an image](#reply-with-an-image) |
 | `comment_id` | The reply to answer. Omit it to reply to the post itself |
 
 `comment_id` in the response is the new reply's `sapi_cmt_` ID. The reply is a public X post, live when the call returns.
 
-- **Cost.** A reply costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with a `validation.*` error or with `429 platform.twitter.throttled`: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every other `platform.twitter.*` code and `501 resource.not_supported` keep the credit, including `403 platform.twitter.forbidden`, `403 platform.twitter.duplicate_content`, and `429 platform.twitter.rate_limit`.
-- **Who you can reply to.** A reply to another account's post goes through only when that post's author mentioned the connected account or quoted one of its posts. X refuses other replies with `403 platform.twitter.forbidden`.
-- **Text X refuses.** A reply X refuses as a post, for example one longer than X allows for the account (280 characters without X Premium), returns `400 validation.field_required` with `error.meta.field` set to `request_body`, and the credit is returned. A reply whose text repeats a recent post of the account returns `403 platform.twitter.duplicate_content`.
+- **Cost.** A reply costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with a `validation.*` error: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every `platform.twitter.*` code and `501 resource.not_supported` keep the credit, including `403 platform.twitter.reply_restricted`, `403 platform.twitter.duplicate_content`, and `429 platform.twitter.rate_limit`.
+- **Who you can reply to.** A reply to another account's post goes through only when that post mentions the connected account or quotes one of its posts. X refuses other replies with `403 platform.twitter.reply_restricted`. Check `can_reply` first.
+- **Text X refuses.** A reply longer than X allows for the account (280 characters, or 25,000 with a paid X subscription) returns `422 platform.twitter.text_too_long`. A reply whose text repeats a recent post of the account returns `403 platform.twitter.duplicate_content`.
+
+### Reply with an image
+
+Send `attachment` to put one image on the reply, with or without `text`:
+
+```bash
+curl -X POST "https://api.social-api.ai/v1/inbox/comments/1846123456789012345" \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "comment_id": "sapi_cmt_GXRM4BNTW7KFYSD3HAEV6QJZ2CLP9U1I",
+    "text": "Here is the size chart.",
+    "attachment": {
+      "source_type": "url",
+      "source": "https://cdn.example.com/size-chart.png",
+      "type": "image"
+    }
+  }'
+```
+
+The response has the same shape as for a text reply.
+
+- **File.** One JPEG, PNG, GIF, or WebP image of at most 5 MB. `source_type` is `url` for a public `http` or `https` URL, or `media_id` for a file you uploaded through [Media](/guides/media).
+- **Refused files.** A larger file returns `400 validation.attachment_too_large`, a URL that cannot be downloaded returns `400 validation.attachment_unreachable`, and a file of another type returns `400 validation.attachment_invalid`. The reply is not published and the credit comes back.
+- **Missing media scope.** An account connected without the `media.write` scope returns `403 platform.twitter.media_permission_missing`. Reconnect the account with the `posts.write` [permission](/guides/permissions) to send images. Text replies keep working.
 
 ## Hide and unhide a reply
 
@@ -161,18 +195,17 @@ X lets the connected account hide only a reply in a conversation that the accoun
 
 `DELETE /v1/inbox/comments/{post_id}/{comment_id}?account_id={account_id}` deletes a reply the connected account wrote. It returns `{ "success": true }`, costs no credit, and cannot be undone.
 
-X lets an account delete only its own posts. Deleting another person's reply fails with `501 resource.not_supported` or `403 platform.twitter.forbidden`: hide it instead. `can_delete` is `false` on every X reply, so decide from `author_username`, not from `can_delete`.
+X lets an account delete only its own posts, so `can_delete` is `true` only on those. Deleting another person's reply returns `501 resource.not_supported` or `403 platform.twitter.forbidden`: hide it instead.
 
 ## What X does not allow
 
 | Action | Result |
 |---|---|
-| Like or unlike a reply | `501 resource.not_supported`. X refuses like writes from apps on pay-per-use access |
-| Private reply to the author | `501 resource.not_supported`. X has no private reply. Sending `attachment` returns `400 validation.field_not_supported` |
-| List replies older than 7 days | Not returned. X returns replies from the last 7 days only |
-| Delete another person's reply | Deleting another person's reply fails with `501 resource.not_supported` or `403 platform.twitter.forbidden`: hide it instead. |
+| Like or unlike a reply | `403 platform.twitter.access_level` or `501 resource.not_supported`. X accepts likes only from apps on its Enterprise plan |
+| Reply to another person's post that neither mentions nor quotes the account | `403 platform.twitter.reply_restricted` |
+| Reply with a video, or with more than 1 image | `400 validation.attachment_invalid` for a video. `attachment` holds 1 file |
+| Delete another person's reply | `501 resource.not_supported` or `403 platform.twitter.forbidden` |
 | Hide a reply in another person's conversation | `501 resource.not_supported` |
-| Reply to a mention | `501 resource.not_supported`. List mentions with [Mentions](/guides/mentions) |
 | Answer replies automatically | [Automations](/guides/automations) do not run on X: creating one returns `422 automation.platform_unsupported` |
 
 ## Limits
@@ -181,52 +214,56 @@ X lets an account delete only its own posts. Deleting another person's reply fai
 |---|---|
 | Replies per page | Default 25, up to 100. Use 10 or more when you page: see [List the replies to a post](#list-the-replies-to-a-post) |
 | Replies to a reply per page | Default 10, up to 100 |
-| Reply age | 7 days |
+| Reply age | Any age. When X refuses your app its full archive, the last 7 days: see [List the replies to a post](#list-the-replies-to-a-post) |
+| Image on a reply | 1 image of at most 5 MB |
 | Reply text through the MCP tool `social_api_reply_to_comment` | 2,200 bytes |
-| X's own rate limits | Per 15 minutes for each connected account: 300 requests to list replies, 100 posts and replies, 50 hides and unhides, and 50 deletes. X also lists a per-app limit of 10,000 posts and replies per 24 hours |
+| X's own rate limits | Per 15 minutes for each connected account: 300 requests to list replies, 100 posts and replies, 50 hides and unhides, and 50 deletes. On a post or reply older than 7 days, X instead allows 1 list request per second. X also lists a per-app limit of 10,000 posts and replies per 24 hours |
 | X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped`. Add credits in the X Developer Console |
 
-Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. The same code is returned when X is temporarily unavailable. See [Rate limits](/guides/rate-limits).
+Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. When X is temporarily unavailable, the call returns `503 platform.twitter.unavailable`: retry later. See [Rate limits](/guides/rate-limits).
 
 ## Errors and debugging
 
 Check these in order when an X comment call fails or returns nothing:
 
 1. **`401`, `403 auth.insufficient_scope`.** The API key is invalid, or a scoped key lacks the scope in [Scopes](#scopes).
-2. **`404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The `acc_` ID is not yours, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect.
-3. **`412 byok.app_access_denied`, `401 byok.credentials_invalid`.** X refused your X app access to its API, or rejected the app credentials saved in SocialAPI.ai. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting), then reconnect the account.
-4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `comments.read` to list replies, `comments.write` to reply, hide, unhide, or delete. `error.meta.permission` names it.
+2. **`404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The `acc_` ID is not yours, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect. Both 401 codes can also mean that X no longer accepts the Client Secret saved in SocialAPI.ai: see [Replace the client secret](/platforms/twitter/own-app#replace-the-client-secret).
+3. **`412 byok.app_access_denied`.** X refused your X app access to its API. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting).
+4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `comments.read` to list replies, `comments.write` to reply, hide, unhide, or delete, `messages.write` to send a DM to a commenter. `error.meta.permission` names it.
 5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks a scope the call needs, for example `tweet.moderate.write` to hide. Reconnect the account.
-6. **`400 validation.field_required`, `400 validation.field_invalid`.** A required field is missing, or a parameter has a wrong value. `error.meta.field` names it. `request_body` means X refused the reply text.
-7. **`400 validation.id_invalid`, `400 validation.id_platform_mismatch`.** The comment ID is the wrong type or belongs to another platform: see [IDs](/guides/ids#what-each-endpoint-accepts).
-8. **`403 platform.twitter.forbidden`, `403 platform.twitter.duplicate_content`.** X refused the reply or the delete: the account was not mentioned or quoted by the author it replies to, or the text repeats a recent post of the account. Deleting another person's reply fails with `501 resource.not_supported` or `403 platform.twitter.forbidden`: hide it instead.
-9. **`501 resource.not_supported`.** X lacks the action (like, private reply, reply to a mention), the reply to hide is in another person's conversation, or the reply to delete is another person's.
-10. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
-11. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`, `429 platform.twitter.throttled`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to reply now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present. `platform.twitter.throttled`: X refused this account with its own rate limit, and SocialAPI.ai refuses its calls until the wait ends. Wait for the `Retry-After` header.
+6. **`400 validation.field_required`, `400 validation.field_invalid`.** A required field is missing, or a parameter has a wrong value. `error.meta.field` names it. The value `request_body` means that X rejected the reply itself: change its text or its image.
+7. **`400 validation.id_invalid`, `400 validation.id_platform_mismatch`, `404 resource.not_found`.** The comment ID is the wrong type or belongs to another platform: see [IDs](/guides/ids#what-each-endpoint-accepts). `resource.not_found`: X has no post or reply with the ID you sent.
+8. **`400 validation.attachment_too_large`, `400 validation.attachment_unreachable`, `400 validation.attachment_invalid`, `403 platform.twitter.media_permission_missing`, `503 platform.twitter.media_init`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`.** The image cannot be sent, or X did not accept it, took too long to process it, or could not process it: see [Reply with an image](#reply-with-an-image).
+9. **`403 platform.twitter.reply_restricted`, `403 platform.twitter.duplicate_content`, `422 platform.twitter.text_too_long`, `403 platform.twitter.forbidden`.** X refused the reply or the delete. `reply_restricted`: another person wrote the post, and it neither mentions nor quotes the account. `duplicate_content`: the text repeats a recent post of the account. `text_too_long`: shorten the text. `forbidden`: `error.message` carries X's reason.
+10. **`501 resource.not_supported`, `403 platform.twitter.access_level`.** X does not allow the action for this account or app: a like, a reply to hide in another person's conversation, or a reply to delete that another person wrote.
+11. **`503 platform.twitter.unavailable`, `platform.twitter.api_error`, `500 system.internal`.** `unavailable`: X is temporarily unavailable, so retry later. `api_error` or `system.internal` on a reply: X answered with a server error or did not answer, and can have published it. Check on X whether the reply is live before you send it again.
+12. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
+13. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to reply now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 
-When the list is empty, check that the post has replies from the last 7 days and that `account_id` is the account that published the post. The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
+When the list is empty, check that the post has replies, that it started its conversation and is not itself a reply, that your X app is on pay-per-use or Enterprise access when they are older than 7 days, and that `account_id` is the account that published the post. The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
 ## Scopes
 
 | Scope | Operations |
 |---|---|
 | `inbox:read` | List posts with replies, list replies, list the replies to a reply |
-| `inbox:write` | Reply, hide, unhide, delete |
+| `inbox:write` | Reply, send a DM to a commenter, hide, unhide, delete |
 
-The X connection needs `tweet.read` and `users.read` to read replies, `tweet.write` to reply and delete, and `tweet.moderate.write` to hide and unhide. The full list is in [X scopes](/platforms/twitter#scopes).
+The X connection needs `tweet.read` and `users.read` to read replies, `tweet.write` to reply and delete, `media.write` to reply with an image, `tweet.moderate.write` to hide and unhide, and `dm.write` to send a DM to a commenter. The full list is in [X scopes](/platforms/twitter#scopes).
 
 ## Events
 
-X sends no comment events, so SocialAPI.ai emits no `comment.received` for X. Read new replies with `GET /v1/inbox/comments/{post_id}`. The events an X account does emit are in the Webhook events row of [X capabilities](/platforms/twitter#capabilities).
+With `realtime_events_enabled` on, an X account sends `comment.received` when a person replies to it. The switch is off by default, and X bills $0.005 per reply: see [Real-time events](/platforms/twitter#real-time-events). The payload is in [Webhook events](/guides/webhook-events#comment-received). The account's own replies send no event.
 
 ## Use from an AI agent
 
 | Tool | What it does |
 |---|---|
 | `social_api_list_inbox_posts` | List the account's posts with their reply counts |
-| `social_api_list_post_comments` | List the replies to a post |
-| `social_api_get_comment_replies` | List the direct replies to one reply |
-| `social_api_reply_to_comment` | Reply to a reply, or to the post when `comment_id` is omitted. The text is 2,200 bytes at most |
+| `social_api_list_post_comments` | List the replies to a post, each with `can_reply` |
+| `social_api_get_comment_replies` | List the direct replies to one reply, each with `can_reply` |
+| `social_api_reply_to_comment` | Reply to a reply, or to the post when `comment_id` is omitted. The text is 2,200 bytes at most. `attachment` adds one image |
+| `social_api_private_reply_to_comment` | Send a DM to the person who wrote a reply. The text is 1,000 bytes at most |
 | `social_api_hide_comment`, `social_api_unhide_comment` | Hide or unhide a reply in a conversation that the account's own post started |
 | `social_api_delete_comment` | Delete a reply the account wrote |
 | `social_api_moderate_comment` | Hide, unhide, or delete a reply by its `sapi_cmt_` ID, with `action` set to `hide`, `unhide`, or `delete` |
@@ -236,7 +273,7 @@ The tool list is in [MCP tools](/integrations/tools#comments).
 ## Related
 
 - [X / Twitter API](/platforms/twitter): capabilities, connect rules, limits, and scopes for X
-- [X / Twitter direct messages](/platforms/twitter/messages): list and send X DMs
+- [X / Twitter direct messages](/platforms/twitter/messages): list and send X DMs, and message a commenter
 - [X / Twitter publishing](/platforms/twitter/publishing): publish posts, threads, and replies with `in_reply_to_tweet_id`
 - [Comments](/guides/comments): the cross-platform comment endpoints and fields
 - [Use your own X app](/platforms/twitter/own-app): the X app that X bills for every call

@@ -353,7 +353,7 @@ A post with 2 or more targets returns one series per metric, summed across its t
 | `replies_failed` | `flow` | Account, brand | Replies, private replies, DMs, review replies, and mention replies that failed |
 | `comments_moderated` | `flow` | Account, brand | Comments you hid, showed again, deleted, liked, or unliked |
 
-Days are UTC. Today's figures can be up to 24 hours behind. The counts of what you send cover the API, the MCP tools, and Automations. The inbound counts are complete on platforms that send comment and DM events: see [Webhook events](/guides/webhook-events). On the other platforms, such as YouTube and X, they cover the comments and DMs that your [inbox](/guides/inbox) calls return. A median cannot be added up, so a brand with 2 or more accounts that have `first_response_median_seconds` leaves it out: read it per account.
+Days are UTC. Today's figures can be up to 24 hours behind. The counts of what you send cover the API, the MCP tools, and Automations. The inbound counts are complete on platforms that send comment and DM events: see [Webhook events](/guides/webhook-events). On the other platforms, such as YouTube, and on X while [real-time events](/platforms/twitter#real-time-events) are off, they cover the comments and DMs that your [inbox](/guides/inbox) calls return. On X with real-time events on, the counts leave out messages in chats that X encrypts, and replies to another person in a conversation whose first post was not published through SocialAPI.ai and is not in `GET /v1/inbox/comments`. They include a group DM only after an inbox call returns it. A median cannot be added up, so a brand with 2 or more accounts that have `first_response_median_seconds` leaves it out: read it per account.
 
 ### Insights that need a permission
 
@@ -391,7 +391,7 @@ The field is described in [What an account can do right now](/guides/permissions
 
 ## Read live post metrics
 
-`GET /v1/posts/{post_id}/metrics` asks each platform for the post's current figures. It accepts the SocialAPI.ai post ID or a platform post ID. A platform post ID that matches more than one post returns `409 ambiguous_post_id`: use the SocialAPI.ai post ID.
+`GET /v1/posts/{post_id}/metrics` returns the post's figures from each platform. SocialAPI.ai reuses the counts it read for 10 minutes, so they can be up to 10 minutes old. The call accepts the SocialAPI.ai post ID or a platform post ID. A platform post ID that matches more than one post returns `409 ambiguous_post_id`: use the SocialAPI.ai post ID.
 
 ```bash
 curl https://api.social-api.ai/v1/posts/7c9e6679-7425-40de-944b-e07fc1f90ae7/metrics \
@@ -434,7 +434,7 @@ Response (HTTP 200):
 }
 ```
 
-Each published target has `metrics` or, when its platform cannot report them, an `error`. The HTTP status stays 200 whatever the targets return. A target whose `status` is not `published` does not appear. `GET /v1/posts/{post_id}` then returns the same values, with their `metrics_synced_at`.
+Each published target has `metrics` or, when its platform cannot report them, an `error`. With `private_metrics=true` on X, a target can have both: `metrics`, and an `error` for the private metrics X refused. The HTTP status stays 200 whatever the targets return. A target whose `status` is not `published` does not appear. `GET /v1/posts/{post_id}` then returns the same `likes` and `comments`, and the same `shares` except on Instagram, with their `metrics_synced_at`. Read the other figures, and `shares` on Instagram, from this endpoint.
 
 | Platform | Figures |
 |---|---|
@@ -443,14 +443,14 @@ Each published target has `metrics` or, when its platform cannot report them, an
 | Threads | `likes`, `comments` (replies). Both stay `0` for an account connected before 2026-10-17 until it is reconnected |
 | TikTok | `likes`, `comments`, `shares`, `saves` (always `0`), `views`, `extra.views` |
 | YouTube | `likes`, `comments`, `views`, `extra.views` |
-| X / Twitter | `likes`, `comments` (replies), `views` (the post's impressions, as X shows them), `extra.views` |
+| X / Twitter | `likes`, `comments` (replies), `shares` and `reposts` (both the reposts), `saves` (bookmarks), `views` (the post's impressions, as X shows them), `extra.views`, and `video_views` for a post with a video. X bills each read to your own X app, and only the account's most recent posts and replies have metrics: the number of posts and the maximum price are in [X post metrics](/platforms/twitter#post-metrics). `private_metrics=true` adds the figures X shows only to the author |
 | Bluesky | `likes`, `comments` (replies), `shares` (reposts) |
 | Zalo | `shares`, `views`, `extra.views` |
 | LinkedIn | Not available: the target returns `501 resource.not_supported`. Read impressions, clicks, and reactions from [post history](#post-history), and current per-post counts from [LinkedIn insights](/platforms/linkedin#insights) |
 | Pinterest | Not available: the target returns `501 resource.not_supported` |
 | Google Business Profile | Local posts report no engagement counts, so every count is `0`. Use [performance metrics](/platforms/google#performance-metrics) |
 
-A figure a platform does not report is `0`, except Instagram insights, which are absent when Instagram does not report them. A target that cannot be read returns the platform's error, for example `404 resource.not_found` when the platform no longer returns the post. A target whose account lacks `analytics.read` returns `resource.not_found` in its `error`, with a message that says the account could not be loaded.
+`likes`, `comments`, `shares`, and `saves` are `0` when a platform does not report them. Every other figure is absent then. A target that cannot be read returns the platform's error, for example `404 resource.not_found` when the platform no longer returns the post, or, on X, when the post is not among the account's [most recent posts](/platforms/twitter#post-metrics). A target whose account lacks `analytics.read` returns `resource.not_found` in its `error`, with a message that says the account could not be loaded.
 
 ### Several posts at once
 
@@ -496,7 +496,7 @@ Items come back in the order of `post_ids`, each with the same `targets` as `GET
 
 ## Refresh an account's posts
 
-`POST /v1/accounts/{account_id}/sync` starts pulling the account's posts from the platform, so new posts and fresh counts appear without waiting for the background sync. It returns at once with HTTP 202 while the sync runs.
+`POST /v1/accounts/{account_id}/sync` starts pulling the account's posts from the platform, so new posts and fresh counts appear without waiting for the background sync. It returns at once with HTTP 202 while the sync runs. X has no background sync, because X bills each read to your own X app: new X posts appear only after this call, or once a day with [post history](/platforms/twitter#turn-on-post-history) on. Reading an X post's metrics with `GET /v1/posts/{post_id}/metrics` also refreshes its counts.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/sync \
@@ -527,7 +527,7 @@ curl https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/sync \
 - **Depth:** Instagram covers up to the 500 most recent posts, Facebook up to the 500 most recent per Page, TikTok and Zalo the 20 most recent, and other platforms the 25 most recent. The TikTok platform route `POST /v1/platforms/tiktok/accounts/{account_id}/sync` has no cooldown: see [TikTok](/platforms/tiktok#sync-videos).
 - **Already running:** a `POST` for an account that is already syncing returns that sync and starts no second one. Connecting an account starts a sync too.
 - **Cooldown:** SocialAPI.ai allows 1 sync per account every 15 minutes. The window starts when you connect the account and when a sync starts. A request inside the window returns `429 accounts.sync_rate_limited`, with `Retry-After` and `error.meta.retry_after_seconds` set to the seconds left.
-- **Daily limit:** each day, your plan allows 10 syncs for every brand it includes, so Side Hustle allows 100, Full Send 500 (500 more per Profile pack), and Enterprise has no limit. The count resets at midnight UTC. A request past it returns `429 accounts.sync_daily_limit`, with `Retry-After` and `error.meta.retry_after_seconds` set to the seconds until midnight UTC, and `error.meta.limit` set to your plan's daily limit. SocialAPI.ai already refreshes every account's recent posts in the background, so most integrations never need the limit.
+- **Daily limit:** each day, your plan allows 10 syncs for every brand it includes, so Side Hustle allows 100, Full Send 500 (500 more per Profile pack), and Enterprise has no limit. The count resets at midnight UTC. A request past it returns `429 accounts.sync_daily_limit`, with `Retry-After` and `error.meta.retry_after_seconds` set to the seconds until midnight UTC, and `error.meta.limit` set to your plan's daily limit. SocialAPI.ai already refreshes recent posts in the background, except on X, Pinterest, Telegram, WhatsApp, and LinkedIn member profiles, so most integrations never need the limit.
 - **Unsupported platforms:** a platform that cannot list posts, such as a LinkedIn member profile or WhatsApp, returns `501 resource.not_supported`.
 - **Pinterest:** a sync starts and refreshes nothing: Pins are read live.
 - **Other errors:** `404 account.not_found` for an account your key cannot reach, and `403 account.permission_missing` for an account without `posts.read`. A platform failure during the sync leaves `state` at `failed` with the reason in `error`.

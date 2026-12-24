@@ -1,12 +1,12 @@
 ---
 title: X / Twitter direct messages
 sidebarTitle: "Messages"
-description: List X direct message conversations, read their messages, and send text DMs through one API, with X's 30-day history, recipient rules, and rate limits.
+description: Read and send X direct messages through one API, with photos, GIFs, videos, group chats, DMs to commenters, encrypted chats, and X's limits.
 ---
 
-SocialAPI.ai lists the direct message (DM) conversations of a connected X account, reads their messages, and sends text replies. X DMs use the same endpoints as every other platform with DMs, and a send is text only. The cross-platform rules are in [Direct messages](/guides/direct-messages).
+SocialAPI.ai lists the direct message (DM) conversations of a connected X account, reads their messages, and sends text, photos, GIFs, and videos to a person or a group. X DMs use the same endpoints as every other platform with DMs. The cross-platform rules are in [Direct messages](/guides/direct-messages).
 
-A send costs 1 interaction credit. Reading costs no credits. X also bills every read and write to your own X developer app, because X connects through [your own X app](/platforms/twitter/own-app). X has no messaging window, but it delivers a DM only to a person who accepts DMs from the connected account. X sends no DM events, so new messages appear after a refresh: see [New messages](#new-messages).
+A send costs 1 interaction credit. Reading, and [a DM to a commenter](#send-a-dm-to-a-commenter), cost no credits. X also bills your own X developer app $0.015 per message sent and $0.010 per message read: see [What X charges](/platforms/twitter#what-x-charges). X has no messaging window, but it delivers a DM only to a person who accepts DMs from the connected account. To get new messages as they arrive, turn on [real-time events](/platforms/twitter#real-time-events). Without them, new messages appear after a refresh: see [New messages](#new-messages).
 
 ## Endpoints
 
@@ -17,7 +17,8 @@ A send costs 1 interaction credit. Reading costs no credits. X also bills every 
 | `PATCH` | `/v1/inbox/conversations/{conversation_id}` | Archive a conversation, or set it back to `active` |
 | `POST` | `/v1/inbox/conversations/{conversation_id}/read` | Mark a conversation as read in SocialAPI.ai |
 | `GET` | `/v1/inbox/conversations/{conversation_id}/messages` | List the messages of a conversation |
-| `POST` | `/v1/inbox/conversations/{conversation_id}/messages` | Send a text message |
+| `POST` | `/v1/inbox/conversations/{conversation_id}/messages` | Send text, a photo, a GIF, or a video |
+| `POST` | `/v1/inbox/comments/{post_id}/{comment_id}/private-reply` | Send a DM to the person who wrote a reply |
 | `POST` | `/v1/inbox/sync` | Refresh the account's conversations, or one conversation's messages |
 | `GET` | `/v1/inbox/sync` | Read a sync's state |
 
@@ -50,12 +51,17 @@ Response (HTTP 200):
       "last_message_at": "2026-10-13T14:30:00Z",
       "status": "active",
       "unread_count": 0,
+      "encrypted": false,
       "created_at": "2026-10-13T14:31:00Z",
       "updated_at": "2026-10-13T14:31:00Z",
       "last_message_attachment": null,
       "capabilities": {
-        "attachments": [],
-        "max_attachments": 0,
+        "attachments": [
+          { "type": "image", "mime_types": ["image/jpeg", "image/png", "image/webp"], "max_bytes": 5242880 },
+          { "type": "image", "mime_types": ["image/gif"], "max_bytes": 15728640 },
+          { "type": "video", "mime_types": ["video/mp4"], "max_bytes": 536870912 }
+        ],
+        "max_attachments": 10,
         "voice": false,
         "max_text_length": 10000,
         "text_formats": ["plain"],
@@ -98,15 +104,16 @@ Response (HTTP 200):
 }
 ```
 
-`message_ids` holds the SocialAPI.ai ID of the message sent. X delivers the DM to the person in `participant_id`. The fields of both responses are described in [Direct messages](/guides/direct-messages#conversations).
+`message_ids` holds the SocialAPI.ai ID of each message sent. X delivers the DM to the person in `participant_id`, or to the whole group in a [group conversation](#group-conversations). The fields of both responses are described in [Direct messages](/guides/direct-messages#conversations).
 
 ## Conversations
 
 `GET /v1/inbox/conversations` lists conversations, most recent activity first. Add `platform=twitter` to list only X conversations. The parameters and fields are in [Conversations](/guides/direct-messages#conversations). On X:
 
 - **`platform_id`** is X's conversation ID. A conversation between 2 people has the form `{smaller_user_id}-{larger_user_id}`. A group conversation has a numeric ID.
-- **`participant_id`** is the X user ID of the member who sent the most recent message by anyone other than the connected account, as of when the conversation first appeared, and `participant_name` and `participant_picture` are that person's X name and profile picture. In a 1:1 conversation where only the connected account has written, `participant_id` is the other person's ID, and `participant_name` and `participant_picture` are empty. In a group conversation where no other member had written when it first appeared, `participant_id` is empty. It stays empty, and a send to that conversation returns `400 validation.participant_required`.
-- **`unread_count`** is always `0` on X, and `POST /v1/inbox/conversations/{conversation_id}/read` has no visible effect.
+- **`participant_id`** is the X user ID of the member who sent the most recent message by anyone other than the connected account, as of when the conversation first appeared, and `participant_name` and `participant_picture` are that person's X name and profile picture. In a 1:1 conversation where only the connected account has written, `participant_id` is the other person's ID. `participant_name` and `participant_picture` are empty until that person writes, or until a message the account sends in X arrives as a [real-time event](/platforms/twitter#real-time-events). In a group conversation where no other member had written when it first appeared, `participant_id` is empty. In a group, `participant_name` and `participant_picture` later change to those of the member, other than the connected account, who wrote last, and `participant_id` stays the same. To know who wrote a message, read its `direction` and `sender_id`: see [Read messages](#read-messages).
+- **`unread_count`** goes up by 1 for each message received in a 1:1 conversation as a [real-time event](/platforms/twitter#real-time-events). It does not count group messages. `POST /v1/inbox/conversations/{conversation_id}/read` sets it back to `0`. Without real-time events it stays `0`.
+- **`encrypted`** is `true` once X has refused a message because it encrypts the chat: see [Encrypted chats](#encrypted-chats).
 - **30-day history.** X returns only the last 30 days of DMs. A conversation or message that is already more than 30 days old when SocialAPI.ai first reads the account never appears.
 - **First list after connecting.** The list starts with the conversations in the account's 100 most recent DMs. An older conversation appears when someone sends a new message in it.
 
@@ -148,14 +155,20 @@ Response (HTTP 200):
 
 The fields are described in [Read messages](/guides/direct-messages#read-messages). On X:
 
-- **Text only.** `attachment_type` and `attachment_url` are `null` and `attachments` is `[]`, including on a message that carried an image or a video in X. `reply_to` is `null`.
-- **`sender_name`** is the sender's X name, not the `@` username.
-- **No delivery status.** X reports no delivery or read receipts, so `status` on a message sent through SocialAPI.ai stays `pending`. A message the account sent in X has no `status`.
+- **Media.** `attachments` holds the photos, GIFs, and videos of a message. `type` is `image` for a photo and `video` for a video or a GIF, which X returns as MP4. An X post shared in a message is an attachment of `type` `file`, with the post's link in `url`. Its `attachment_type` is `share`.
+- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file.
+- **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns.
+- **`reply_to`** is `null`.
+- **`sender_id`** is the sender's X user ID, except on a message sent through SocialAPI.ai, where it is not an X user ID. `direction` is `outgoing` on every message the connected account wrote.
+- **`sender_name`** is the sender's X name, not the `@` username. It is empty on a message sent through SocialAPI.ai, and on one that arrived as `dm.sent`: `direction` says who wrote it.
+- **Delivery status.** On X, SocialAPI.ai does not report whether a message was delivered or read. A message sent through SocialAPI.ai has the `status` `pending`. In a 1:1 conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a 1:1 conversation, and no `status` otherwise.
 - **History.** When SocialAPI.ai first reads a conversation, its history starts with its 100 most recent messages from the last 30 days.
 
 ## New messages
 
-X sends no DM events to SocialAPI.ai, so a new conversation or message appears only after SocialAPI.ai refreshes the inbox from X. Listing conversations can start a refresh, and `sync_state` shows it. To read new X messages right away, call [`POST /v1/inbox/sync`](/guides/inbox#refresh-the-inbox-manually):
+With [real-time events](/platforms/twitter#real-time-events) on, each new message in a 1:1 conversation is added to the inbox and sent to your webhooks as it arrives. A message in a group conversation is sent to your webhooks without a `conversation_id`, and appears in the inbox after a refresh.
+
+Without real-time events, a new conversation or message appears only after SocialAPI.ai refreshes the inbox from X. Listing conversations can start a refresh, and `sync_state` shows it. To read new X messages right away, call [`POST /v1/inbox/sync`](/guides/inbox#refresh-the-inbox-manually):
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/inbox/sync \
@@ -167,48 +180,133 @@ curl -X POST https://api.social-api.ai/v1/inbox/sync \
   }'
 ```
 
-- **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`.
-- **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation.
+- **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`. It then loads up to 100 messages for each of up to 20 of the most recent conversations whose messages were never loaded. X bills $0.010 for each message read.
+- **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation. Each such sync reads up to 100 of its most recent messages from the last 30 days, also the ones you already have, so 1 sync can cost up to $1.00 at X.
 
-The first `GET /v1/inbox/conversations` after you connect the account waits for X and returns the account's conversations. The first `GET /v1/inbox/conversations/{conversation_id}/messages` on a conversation waits for X and returns up to `limit` of its most recent messages. Its older messages appear in later calls.
+`GET /v1/inbox/conversations?account_id={account_id}` waits for X when SocialAPI.ai holds no conversation of the account and has not read them from X in the last hour, then returns the account's conversations. Without `account_id`, the list returns at once and can be empty: call it again. The first `GET /v1/inbox/conversations/{conversation_id}/messages` on a conversation waits for X and returns up to `limit` of its most recent messages. Its older messages appear in later calls.
 
 Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A start while a sync of the same target is still running returns `202` with that sync, `state` `syncing`, and starts nothing new. Each target accepts 1 new sync you start every 5 minutes: another start within that time, once the running one has finished, returns `429 inbox.sync_rate_limited` with a `Retry-After` header. X bills your X app for the DMs each refresh reads.
 
 ## Send a message
 
-`POST /v1/inbox/conversations/{conversation_id}/messages` sends a text DM to the person in the conversation's `participant_id`.
+`POST /v1/inbox/conversations/{conversation_id}/messages` sends a DM to the person in the conversation's `participant_id`, or to the whole group in a group conversation.
 
 | Field | On X |
 |---|---|
 | `account_id` | Required. The connected account that sends the message |
-| `text` | Required. The message text. A request with no `text`, no attachments, and no interactive content returns `400 validation.field_required`. Text made only of spaces returns `400 validation.text_required` |
-| `attachments`, `attachment_url` | Not supported: see [Attachments are refused](#attachments-are-refused) |
+| `text` | The message text, up to 10,000 characters. Required unless you send an attachment. A request with no `text`, no attachments, and no interactive content returns `400 validation.field_required`. Text made only of spaces returns `400 validation.text_required` |
+| `attachments` | Photos, GIFs, and videos: see [Send photos, GIFs, and videos](#send-photos-gifs-and-videos) |
 | `quick_replies`, `buttons`, `cards`, `list_sections` | Ignored. X sends the `text` alone. Without `text`, the call returns `400 validation.text_required` |
 | `message_tag` | Not supported. Any value returns `422 messaging.tag_not_supported`, and nothing is sent |
 | `reply_to_message_id` | Ignored. The message is sent as an ordinary message |
 
-- **Cost.** A send costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with `429 platform.twitter.throttled`, or with a `validation.*` error before any message is sent: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Text X refuses as malformed returns `400 validation.field_required` with `error.meta.field` set to `request_body`, and the credit comes back. Every other `platform.twitter.*` code, `501 resource.not_supported`, and `404 resource.not_found` keep the credit. `422 messaging.tag_not_supported` is refused before any credit is charged.
-- **Who receives it.** X delivers a DM only to a person whose X message settings accept DMs from the connected account. When the person does not accept DMs from the account, X refuses the send and the call returns `501 resource.not_supported`. When the person's X account no longer exists, the call returns `404 resource.not_found`.
-- **Group conversations.** A send on a group conversation goes as a 1-to-1 DM to the member in `participant_id`, not to the group. When `participant_id` is empty, the call returns `400 validation.participant_required` and the credit comes back.
-- **No new conversations.** You send only into a conversation that `GET /v1/inbox/conversations` lists. SocialAPI.ai has no endpoint to start an X conversation.
+- **Cost.** A send costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with a `validation.*` error before any message is sent: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every `platform.twitter.*` code, `501 resource.not_supported`, and `404 resource.not_found` keep the credit. `422 messaging.tag_not_supported` is refused before any credit is charged.
+- **Who receives it.** X delivers a DM only to a person whose X message settings accept DMs from the connected account. When X refuses a send, the error code says why: see [When X refuses a message](#when-x-refuses-a-message).
+- **Where you can write.** You send into a conversation that `GET /v1/inbox/conversations` lists. To write to a person who replied to a post, [send a DM to a commenter](#send-a-dm-to-a-commenter).
 
-### Attachments are refused
+### Send photos, GIFs, and videos
 
-X DMs sent through SocialAPI.ai carry text only. A request with an attachment returns `400 validation.attachment_unsupported`, even when it also has `text`. SocialAPI.ai sends none of it and uses no credit.
+Add `attachments` to send a photo, a GIF, or a video. `caption` puts text in the same message as the file:
 
-To share a file, send its URL in `text`.
+```bash
+curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a8-85d7-27b0f37ac067/messages" \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "attachments": [
+      {
+        "type": "image",
+        "source_type": "url",
+        "source": "https://cdn.example.com/blue-jacket.jpg",
+        "caption": "This is the blue one."
+      }
+    ]
+  }'
+```
+
+The response has the same shape as for a text message.
+
+| File | Formats | Maximum size |
+|---|---|---|
+| Photo | JPEG, PNG, WebP | 5 MB |
+| GIF | GIF | 15 MB |
+| Video | MP4, at most 140 seconds, or 10 minutes on an account with X Premium or Premium+ | 512 MB |
+
+- **Text and files together.** `text` goes out first, as its own message. To put text in the same message as the file, use `caption`.
+- **One file per message.** X takes 1 file in each message. Send at most 10 entries in `attachments`: they go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent. `error.meta.failed_index` is the message that failed, counted from 0, and `text` is message 0 when you send it.
+- **Files X does not take.** Audio, documents, other formats, and larger files return `400 validation.attachment_unsupported`.
+- **A file that cannot be downloaded** returns `422 platform.twitter.attachment_failed`. Check that the URL is public and that its server sends a `Content-Length` header. Without that header the file always fails: [upload it](/guides/media) and send it as `media_id`.
+- **Slow files.** When sending a file takes more than 80 seconds, X's processing included, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file. When X cannot process the file, the call returns `503 platform.twitter.media_processing_failed`: use another file.
+- **Missing media scope.** An account connected without the `media.write` scope returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with the `posts.write` [permission](/guides/permissions) to send files. Text messages keep working.
+
+### Group conversations
+
+A group conversation has a numeric `platform_id`. A send into it goes to the whole group, with the same request and the same limits. SocialAPI.ai has no endpoint to create a group, or to add or remove its members.
+
+### Send a DM to a commenter
+
+`POST /v1/inbox/comments/{post_id}/{comment_id}/private-reply` sends a DM to the person who wrote a reply:
+
+```bash
+curl -X POST "https://api.social-api.ai/v1/inbox/comments/1846123456789012345/1846198765432109876/private-reply" \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "text": "Hi Jane, here is the link to the size chart: https://example.com/sizes"
+  }'
+```
+
+Response (HTTP 200):
+
+```json
+{ "success": true }
+```
+
+- **Text only.** `buttons`, or an `attachment` without `text`, return `400 validation.field_not_supported`. An `attachment` sent with `text` or `buttons` returns `400 validation.attachment_conflict`. A missing `text` returns `400 validation.field_required`, and a `text` made only of spaces returns `400 validation.text_required`.
+- **Who receives it.** The author of the reply, when X lets the account message them. A reply the account wrote itself returns `400 validation.recipient_invalid`. `can_private_reply` is `true` on another person's reply when the account has `messages.write` and X names the author.
+- **Permission.** The account needs `messages.write`, and the API key needs the scope `inbox:write`.
+- **Cost.** No interaction credit. X bills your X app $0.005 for reading the reply, on top of $0.015 for the DM.
+
+### When X refuses a message
+
+X refuses a DM for reasons of its own, for example the person's message settings. The call returns a `platform.twitter.dm_*` code that names the reason, with an explanation in `error.message`. When X gives no reason, the code is `403 platform.twitter.forbidden`. The status of a `dm_*` code is `403`, or `400`, `404`, or `422` when X answers with that status:
+
+- **`platform.twitter.dm_recipient_not_accepting`.** The person does not accept DMs from the account.
+- **`platform.twitter.dm_recipient_blocks_sender`.** The person blocked the account.
+- **`platform.twitter.dm_recipient_not_found`.** The person's X account does not exist any more.
+- **`platform.twitter.dm_sender_dms_closed`, `platform.twitter.dm_sender_phone_required`.** The connected account has to open its own DMs, or add a phone number, in X.
+- **`platform.twitter.dm_duplicate`, `platform.twitter.dm_text_too_long`, `platform.twitter.dm_bad_url`.** Change the text: X has just received the same message, or the text is too long, or X does not accept a link in it.
+- **`429 platform.twitter.dm_safety_limited`.** X limits how many messages the account sends. Wait before you send again.
+- **`platform.twitter.dm_refused`.** X named a reason that is not in this list. Read `error.message`.
+
+The full list is in [Errors](/guides/errors#x-direct-messages).
+
+## Encrypted chats
+
+X encrypts 1:1 chats between accounts that have both set up X Chat, and more chats change over from 1 January 2027. New messages in an encrypted chat are not available through SocialAPI.ai: read and answer them in X. Other X DMs keep working.
+
+- **Sending to an encrypted chat.** The call returns `403 platform.twitter.chat_encrypted`, and the conversation's `encrypted` field becomes `true`.
+- **An encrypted conversation in the API.** Its earlier messages stay in `GET /v1/inbox/conversations/{conversation_id}/messages`. Its `capabilities` list no attachments and a `max_text_length` of `0`.
+- **When the chat works again.** `encrypted` goes back to `false` when a send succeeds or a newer message can be read.
+
+`encrypted` is on the conversations of every platform, and is `true` only on X.
 
 ## What X does not allow
 
 | Action | Result |
 |---|---|
-| Send an image, video, GIF, or file | `400 validation.attachment_unsupported`. Send a link in `text` |
+| Send an audio file or a document | `400 validation.attachment_unsupported`. Send a link in `text` |
+| Read or answer an encrypted chat | `403 platform.twitter.chat_encrypted` on a send: see [Encrypted chats](#encrypted-chats) |
 | Quick replies, buttons, cards, or list menus | Ignored. The text is sent alone |
 | React to a message | `501 resource.not_supported` |
-| Typing indicator or seen receipt | `POST /v1/inbox/conversations/{conversation_id}/sender-action` returns `400 validation.sender_action_unsupported`. `POST /v1/inbox/conversations/{conversation_id}/read` has no visible effect on X |
+| Unsend a message | `400 validation.unsend_unsupported` |
+| Format text with `text_format: "markers"` | `400 validation.text_format_unsupported` |
+| Typing indicator or seen receipt | `POST /v1/inbox/conversations/{conversation_id}/sender-action` returns `400 validation.sender_action_unsupported`. Marking a conversation as read changes it in SocialAPI.ai only |
 | Send with `message_tag` | `422 messaging.tag_not_supported` |
-| Message the whole group | A send goes to 1 member, as described in [Send a message](#send-a-message) |
-| Start a conversation with a new person | No endpoint |
+| Start a conversation with a person who has not replied to a post | No endpoint |
+| Create a group, or change its members | No endpoint |
 | Read DMs that are more than 30 days old when SocialAPI.ai first reads the account | Never returned |
 | Answer DMs automatically | [Automations](/guides/automations) do not run on X: creating one returns `422 automation.platform_unsupported` |
 
@@ -220,42 +318,49 @@ To share a file, send its URL in `text`.
 | Messages per page | Default 25, up to 200 |
 | DM history | DMs already more than 30 days old when SocialAPI.ai first reads the account never appear |
 | Messages per conversation | History starts with the 100 most recent, from the last 30 days |
-| Text through the MCP tool `social_api_send_dm` | 1,000 bytes |
+| Message text | 10,000 characters |
+| Text through the MCP tools `social_api_send_dm` and `social_api_private_reply_to_comment` | 1,000 bytes |
+| Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB and 140 seconds (10 minutes with X Premium or Premium+) |
 | X's DM read limit | 15 requests per 15 minutes for each connected account |
-| X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours |
-| X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped`. Add credits in the X Developer Console |
+| X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours, and limits an X account to 500 sent DMs per day across every app |
+| X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped` on a send. Add credits in the X Developer Console |
 
-Past one of X's rate limits, the call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. The same code is returned when X is temporarily unavailable. See [Rate limits](/guides/rate-limits).
+Past one of X's rate limits, a send returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. When X is temporarily unavailable, a send returns `503 platform.twitter.unavailable`: retry later. See [Rate limits](/guides/rate-limits).
+
+When X refuses a read for one of these reasons, listing conversations or messages still returns `200`, with what SocialAPI.ai has stored, which can be an empty list. To see whether X refuses the read, [start a sync](#new-messages) and read `state` and `error` in `GET /v1/inbox/sync`: a refused read ends as `failed`. For 1 hour after a refused read, a new sync of the same account or conversation can end as `failed` without reading X, and its `error` then does not give X's reason. To check your X credits, read `credit_balance_usd_cents` in [`GET /v1/accounts/{account_id}/limits`](/platforms/twitter#what-x-charges).
 
 ## Errors and debugging
 
 Check these in order when an X DM call fails:
 
-1. **`401`, `403 auth.insufficient_scope`.** The API key is invalid, or a scoped key lacks `dms:send`.
-2. **`404 conversation.not_found`, `404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The conversation is not yours or belongs to another connected account than `account_id`, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect.
-3. **`412 byok.app_access_denied`, `401 byok.credentials_invalid`.** X refused your X app access to its API, or rejected the app credentials saved in SocialAPI.ai. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting), then reconnect the account.
+1. **`401`, `403 auth.insufficient_scope`.** The API key is invalid, or a scoped key lacks the scope the call needs: see [Scopes](#scopes).
+2. **`404 conversation.not_found`, `404 account.not_found`, `403 account.reconnection_required`, `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`.** The conversation is not yours or belongs to another connected account than `account_id`, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account). `401 platform.twitter.unauthorized` leaves the account working: if it persists, reconnect. Both 401 codes can also mean that X no longer accepts the Client Secret saved in SocialAPI.ai: see [Replace the client secret](/platforms/twitter/own-app#replace-the-client-secret).
+3. **`412 byok.app_access_denied`.** X refused your X app access to its API. Fix the app as in [Use your own X app](/platforms/twitter/own-app#troubleshooting).
 4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `messages.write` to send, `messages.read` to start or read a sync. `error.meta.permission` names it.
-5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks `dm.read` or `dm.write`. Check the app permissions in [Use your own X app](/platforms/twitter/own-app), then reconnect the account.
-6. **`400 validation.field_required`, `400 validation.text_required`, `400 validation.attachment_unsupported`, `400 validation.participant_required`, `422 messaging.tag_not_supported`.** The request holds something X DMs cannot send: see [Send a message](#send-a-message).
-7. **`501 resource.not_supported`, `400 validation.sender_action_unsupported`.** `501`: the person does not accept DMs from the account, or the call is a reaction. `400 validation.sender_action_unsupported`: the call is a sender action.
-8. **`404 resource.not_found`.** The person's X account no longer exists.
-9. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
-10. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`, `429 platform.twitter.throttled`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present. `platform.twitter.throttled`: X refused this account with its own rate limit, and SocialAPI.ai refuses its calls until the wait ends. Wait for the `Retry-After` header.
+5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks `dm.read`, `dm.write`, or, for a file, `media.write`. Reconnect the account and approve every scope on X's consent screen.
+6. **`400 validation.field_required`, `400 validation.text_required`, `400 validation.attachment_unsupported`, `400 validation.participant_required`, `422 messaging.tag_not_supported`, `422 platform.twitter.attachment_failed`.** The request holds something X DMs cannot send: see [Send a message](#send-a-message). `validation.participant_required`: the conversation has no known recipient.
+7. **`403 platform.twitter.chat_encrypted`.** X encrypts this chat: read and answer it in X. See [Encrypted chats](#encrypted-chats).
+8. **`platform.twitter.dm_*`, `403 platform.twitter.forbidden`.** X refused the message. A `dm_*` code says why, and `forbidden` means that X gave no reason: see [When X refuses a message](#when-x-refuses-a-message).
+9. **`501 resource.not_supported`, `400 validation.sender_action_unsupported`.** X DMs have no reactions, typing indicator, or seen receipt through the API.
+10. **`503 platform.twitter.unavailable`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`, `platform.twitter.api_error`, `500 system.internal`.** X is temporarily unavailable, or took too long to process a file: send again later. After `media_processing_failed`, use another file. After `api_error` or `system.internal` on a send, X answered with a server error or did not answer, and can have delivered the message: check in X whether it is there before you send it again.
+11. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
+12. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 
-When a conversation or a message is missing, check that it was less than 30 days old when SocialAPI.ai first read the account, then start a sync as in [New messages](#new-messages). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
+When a conversation or a message is missing, check that it was less than 30 days old when SocialAPI.ai first read the account, then start a sync as in [New messages](#new-messages). When the sync ends as `failed`, read its `error`, and wait 1 hour before you start it again: see [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
 ## Scopes
 
 | Scope | Operations |
 |---|---|
-| `dms:read` | List and get conversations, list messages, start or read an inbox sync |
+| `dms:read` | List and get conversations, list messages, archive a conversation or make it active again, mark a conversation as read, start or read an inbox sync |
 | `dms:send` | Send a message |
+| `inbox:write` | Send a DM to a commenter |
 
-The X connection needs `dm.read` to read DMs and `dm.write` to send them, on top of `tweet.read` and `users.read`. Your X app needs the **Direct message** app permission for X to grant them. The full list is in [X scopes](/platforms/twitter#scopes).
+The X connection needs `dm.read` to read DMs and `dm.write` to send them, and `media.write` to send files, on top of `tweet.read` and `users.read`. The full list is in [X scopes](/platforms/twitter#scopes).
 
 ## Events
 
-X sends no DM events, so SocialAPI.ai emits no `dm.received`, `dm.sent`, or `dm.status.*` events for X. Read new messages as described in [New messages](#new-messages).
+With `realtime_events_enabled` on, an X account sends `dm.received` for each message it receives and `dm.sent` for each message it sends, from SocialAPI.ai or from X. The switch is off by default. X bills $0.010 per `dm.received` and does not bill `dm.sent`: see [Real-time events](/platforms/twitter#real-time-events). On X, SocialAPI.ai does not report whether a message was delivered or read, so there are no `dm.status.*` events, and encrypted chats send no event. The payloads are in [Webhook events](/guides/webhook-events#dm-received).
 
 ## Use from an AI agent
 
@@ -264,7 +369,8 @@ X sends no DM events, so SocialAPI.ai emits no `dm.received`, `dm.sent`, or `dm.
 | `social_api_list_conversations` | List conversations, most recent activity first |
 | `social_api_get_conversation` | Get one conversation |
 | `social_api_list_messages` | List the messages of a conversation, newest first |
-| `social_api_send_dm` | Send a text message. The text is 1,000 bytes at most. Quick replies and buttons are ignored on X |
+| `social_api_send_dm` | Send a text message to a person or a group. The text is 1,000 bytes at most. Quick replies and buttons are ignored on X |
+| `social_api_private_reply_to_comment` | Send a text DM to the person who wrote a reply to a post |
 | `social_api_update_conversation` | Archive a conversation, or set it back to `active` |
 | `social_api_mark_conversation_read` | Mark a conversation as read in SocialAPI.ai |
 
@@ -276,5 +382,5 @@ No MCP tool starts an inbox sync. The tool list is in [MCP tools](/integrations/
 - [X / Twitter comments](/platforms/twitter/comments): list and answer the replies to your X posts
 - [Direct messages](/guides/direct-messages): the cross-platform DM endpoints and fields
 - [Unified inbox](/guides/inbox#refresh-the-inbox-manually): start and poll an inbox sync
-- [Use your own X app](/platforms/twitter/own-app): the X app and its Direct message permission
+- [Use your own X app](/platforms/twitter/own-app): create the X app and save its credentials
 - [Plans and usage](/guides/plans#what-counts-as-a-post-or-interaction): what costs an interaction credit

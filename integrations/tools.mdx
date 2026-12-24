@@ -52,10 +52,10 @@ Every tool except `social_api_report_missing_capability` also accepts an optiona
 | Tool | What it does | REST equivalent |
 |---|---|---|
 | `social_api_list_accounts` | List your connected accounts, optionally for one brand. Returns the `id` that every other tool takes as `account_id` | `GET /v1/accounts` |
-| `social_api_connect_account` | Start connecting an account. On OAuth platforms it returns the `auth_url` the person opens to authorize access. On Telegram, Bluesky, and App Store Connect it connects the account at once and returns its `account_id`. Accepts `permissions`: see [Account permissions](/guides/permissions). Accepts `select_account`: set it to `true` to have the platform ask the person which account to connect, instead of continuing with the account already signed in on their browser. Applied on platforms that offer an account choice at login. The other platforms accept the field and show their usual login screen. See [Let the person choose the account](/guides/connect-accounts#let-the-person-choose-the-account). Accepts `manager_email` for Google Business Profile: the email address of a person to invite as a manager once the profile is connected. See [Add a manager while connecting](/guides/connect-accounts#add-a-manager-while-connecting) | `POST /v1/accounts/connect` |
+| `social_api_connect_account` | Start connecting an account. On OAuth platforms it returns the `auth_url` the person opens to authorize access. On Telegram, Bluesky, and App Store Connect it connects the account at once and returns its `account_id`. Accepts `permissions`: see [Account permissions](/guides/permissions). Accepts `extra_permissions` for X: see [Ask for extra permissions](/platforms/twitter#ask-for-extra-permissions). Accepts `select_account`: set it to `true` to have the platform ask the person which account to connect, instead of continuing with the account already signed in on their browser. Applied on platforms that offer an account choice at login. The other platforms accept the field and show their usual login screen. See [Let the person choose the account](/guides/connect-accounts#let-the-person-choose-the-account). Accepts `manager_email` for Google Business Profile: the email address of a person to invite as a manager once the profile is connected. See [Add a manager while connecting](/guides/connect-accounts#add-a-manager-while-connecting) | `POST /v1/accounts/connect` |
 | `social_api_list_pending_profiles` | List the Google Business Profiles, LinkedIn member profiles, LinkedIn company Pages, or ad accounts a pending connection can connect | `GET /v1/accounts/pending/{connection_id}` |
 | `social_api_select_pending_profile` | Connect the chosen Google Business Profile, LinkedIn member profile, LinkedIn company Page, or ad account from a pending connection | `POST /v1/accounts/pending/{connection_id}/select` |
-| `social_api_update_account_permissions` | Replace a connected account's permissions, or send `unrestricted: true` to give it every permission. Removing a permission deletes the data it covered: see [Account permissions](/guides/permissions#removing-a-permission-deletes-data) | `PATCH /v1/accounts/{account_id}` |
+| `social_api_update_account_permissions` | Replace a connected account's permissions, or send `unrestricted: true` to give it every permission. On X, `post_series_enabled` turns [post history](/platforms/twitter#turn-on-post-history) on or off, and `realtime_events_enabled` turns [real-time events](/platforms/twitter#real-time-events) on or off. Removing a permission deletes the data it covered: see [Account permissions](/guides/permissions#removing-a-permission-deletes-data) | `PATCH /v1/accounts/{account_id}` |
 | `social_api_disconnect_account` | Disconnect a connected account | `DELETE /v1/accounts/{account_id}` |
 | `social_api_get_creator_info` | Get a TikTok account's posting options: whether it can post, the allowed privacy level, maximum video duration, and comment, duet, and stitch settings | `GET /v1/accounts/{account_id}/creator-info` |
 | `social_api_list_account_pages` | List the pages of a connected account, such as Facebook Pages | `GET /v1/accounts/{account_id}/pages` |
@@ -79,10 +79,10 @@ The rules for the three Google manager tools are in [Managers](/platforms/google
 | Tool | What it does | REST equivalent |
 |---|---|---|
 | `social_api_list_inbox_posts` | List your posts with their comment counts | `GET /v1/inbox/comments` |
-| `social_api_list_post_comments` | List the comments on one post | `GET /v1/inbox/comments/{post_id}` |
-| `social_api_get_comment_replies` | List the replies to one comment | `GET /v1/inbox/comments/{post_id}/{comment_id}/replies` |
-| `social_api_reply_to_comment` | Reply publicly to a post or a comment. The text is 2,200 bytes at most. On Facebook, `attachment` adds a photo | `POST /v1/inbox/comments/{post_id}` |
-| `social_api_private_reply_to_comment` | Send a private reply to the person who wrote a comment. The text is 1,000 bytes at most | `POST /v1/inbox/comments/{post_id}/{comment_id}/private-reply` |
+| `social_api_list_post_comments` | List the comments on one post, each with `can_reply` | `GET /v1/inbox/comments/{post_id}` |
+| `social_api_get_comment_replies` | List the replies to one comment, each with `can_reply` | `GET /v1/inbox/comments/{post_id}/{comment_id}/replies` |
+| `social_api_reply_to_comment` | Reply publicly to a post or a comment. The text is 2,200 bytes at most. On Facebook and X, `attachment` adds a photo | `POST /v1/inbox/comments/{post_id}` |
+| `social_api_private_reply_to_comment` | Send a private reply to the person who wrote a comment, on Instagram, Facebook, or X. The text is 1,000 bytes at most | `POST /v1/inbox/comments/{post_id}/{comment_id}/private-reply` |
 | `social_api_hide_comment` | Hide a comment from public view | `POST /v1/inbox/comments/{post_id}/{comment_id}/hide` |
 | `social_api_unhide_comment` | Show a hidden comment again | `DELETE /v1/inbox/comments/{post_id}/{comment_id}/hide` |
 | `social_api_like_comment` | Like a comment as the connected account | `POST /v1/inbox/comments/{post_id}/{comment_id}/like` |
@@ -132,7 +132,7 @@ See [Reviews](/guides/reviews).
 
 | Tool | What it does | REST equivalent |
 |---|---|---|
-| `social_api_get_mentions` | List the posts and comments that mention or tag a connected account | `GET /v1/accounts/{account_id}/mentions` |
+| `social_api_get_mentions` | List the posts and comments that mention or tag a connected account. On X, `since_id` returns only newer mentions | `GET /v1/accounts/{account_id}/mentions` |
 | `social_api_reply_to_mention` | Reply publicly to a mention, including on a post the account does not own | `POST /v1/accounts/{account_id}/mentions/reply` |
 
 See [Mentions](/guides/mentions).
@@ -157,20 +157,38 @@ See [Automations](/guides/automations).
 | `social_api_list_posts` | List your posts (drafts, scheduled, published, and failed), with filters | `GET /v1/posts` |
 | `social_api_get_post` | Get one post with its per-platform delivery details | `GET /v1/posts/{post_id}` |
 | `social_api_create_post` | Create a draft, schedule a post with `scheduled_at`, publish it with `publish_now`, or spread the targets over time with `stagger` | `POST /v1/posts` |
-| `social_api_update_post` | Update a draft, scheduled, or failed post | `PATCH /v1/posts/{post_id}` |
+| `social_api_update_post` | Update a draft, scheduled, or failed post, or the text of a published post on Google Business Profile, a Facebook Page, or X | `PATCH /v1/posts/{post_id}` |
 | `social_api_publish_post` | Publish a draft or scheduled post immediately | `POST /v1/posts/{post_id}/publish` |
 | `social_api_retry_post` | Retry the failed platform deliveries of a `failed` or `partial` post | `POST /v1/posts/{post_id}/retry` |
 | `social_api_unpublish_post` | Remove a published post from one platform or from all, and keep the post in SocialAPI.ai. Posts on TikTok, and on Instagram accounts connected through Instagram Login, stay on the platform | `POST /v1/posts/{post_id}/unpublish` |
 | `social_api_delete_post` | Delete a post. A published post is also removed from each platform, except TikTok posts and posts on Instagram accounts connected through Instagram Login | `DELETE /v1/posts/{post_id}` |
 | `social_api_validate_post` | Check a post against each platform's rules before you create it | `POST /v1/posts/validate` |
 | `social_api_get_constraints` | Get each platform's content rules: text length, media count, media types, file sizes | `GET /v1/posts/validate` |
-| `social_api_get_post_metrics` | Fetch a published post's current engagement from each platform | `GET /v1/posts/{post_id}/metrics` |
+| `social_api_get_post_metrics` | Fetch a published post's current engagement from each platform. On X, `private_metrics` adds the figures only the author sees | `GET /v1/posts/{post_id}/metrics` |
 | `social_api_get_posts_metrics` | Fetch the current engagement of up to 20 published posts in one call | `GET /v1/posts/metrics` |
 | `social_api_list_instagram_stories` | List the active Stories of an Instagram account | `GET /v1/platforms/instagram/accounts/{account_id}/stories` |
 | `social_api_list_tiktok_sounds` | List up to 100 popular tracks from TikTok's Commercial Music Library that a post from a TikTok account can use, ordered by rank. Each track has a `full_clip` and a `trending_clip`, and either can be `null`. To add a track to a post, send the clip's `sound_id` as `platform_data.tiktok.music_sound_id` in `social_api_create_post`. Works for accounts connected through TikTok Business. A TikTok account with any other connection gets `platform.tiktok.sounds_unavailable` until you reconnect it through TikTok Business (`metadata.connection_type` set to `"business"` or omitted). Costs no credit. See [Choose a sound](/platforms/tiktok/publishing#choose-a-sound) | `GET /v1/platforms/tiktok/accounts/{account_id}/sounds` |
 | `social_api_list_tiktok_sound_genres` | List the genres `social_api_list_tiktok_sounds` can filter by, `ALL` first, each with a `value` to send as `genre` and an English label. Costs no credit | `GET /v1/platforms/tiktok/sound-genres` |
 
 See [Publishing](/guides/publishing).
+
+## X
+
+These tools work on a connected X account. They cost no credit, and X bills each call to your own X app. Bookmarks, Lists, mutes, followers, likes, and Spaces need an [extra permission](/platforms/twitter#ask-for-extra-permissions).
+
+| Tool | What it does | REST equivalent |
+|---|---|---|
+| `social_api_list_x_posts` | With `action`, look up a post (`get`), search posts (`search`), or list `quotes`, `reposts`, `bookmarks`, `liked` posts, or the posts of a `list` | `GET /v1/platforms/twitter/accounts/{account_id}/posts/{post_id}`, `/search/posts`, `/bookmarks`, and the other post lists |
+| `social_api_list_x_users` | With `action`, look up (`lookup`) or `search` users, or list `followers`, `following`, `muted` users, `list_members`, or the users who reposted (`reposted_by`) or liked (`liked_by`) a post | `GET /v1/platforms/twitter/accounts/{account_id}/users`, `/search/users`, `/followers`, and the other user lists |
+| `social_api_explore_x` | With `action`, read `post_counts`, `trends`, `news`, `communities`, one `community`, `spaces`, or one `space`. Reading one Community needs the `lists` extra permission, and `post_counts` over the full archive needs the saved [Bearer Token](/platforms/twitter/own-app#save-the-bearer-token) | `GET /v1/platforms/twitter/accounts/{account_id}/search/posts/counts`, `/trends`, `/search/news`, `/search/communities`, `/communities/{community_id}`, `/spaces`, and `/spaces/{space_id}` |
+| `social_api_get_x_library` | With `action`, read `bookmark_folders`, `bookmark_folder_posts`, `lists`, or one `list` | `GET /v1/platforms/twitter/accounts/{account_id}/bookmark-folders`, `/bookmark-folders/{folder_id}/posts`, `/lists`, and `/lists/{list_id}` |
+| `social_api_repost_x_post` | Repost a post (`repost`) or undo a repost (`undo`) | `POST /v1/platforms/twitter/accounts/{account_id}/reposts` and `DELETE /reposts/{post_id}` |
+| `social_api_write_x_article` | `create` an Article draft, or `publish` one | `POST /v1/platforms/twitter/accounts/{account_id}/articles` and `/articles/{article_id}/publish` |
+| `social_api_manage_x_list` | `create`, `update`, or `delete` a List, or change its members with `add_member` and `remove_member` | `POST /v1/platforms/twitter/accounts/{account_id}/lists`, `PATCH` and `DELETE /lists/{list_id}`, `POST /lists/{list_id}/members`, and `DELETE /lists/{list_id}/members/{user_id}` |
+| `social_api_update_x_bookmark` | `add` or `remove` a bookmark | `POST /v1/platforms/twitter/accounts/{account_id}/bookmarks` and `DELETE /bookmarks/{post_id}` |
+| `social_api_mute_x_user` | `mute` or `unmute` a user | `POST /v1/platforms/twitter/accounts/{account_id}/mutes` and `DELETE /mutes/{user_id}` |
+
+See [X search, Articles, and Lists](/platforms/twitter/search-and-lists).
 
 ## Media
 
@@ -294,7 +312,7 @@ Among the operations available only through the REST API are:
 - Creating, editing, and deleting Pinterest boards.
 - The webhook event catalog (`GET /v1/webhooks/events`). The `social_api_create_webhook` description lists the event names.
 - Importing posts (`POST /v1/posts/import`), refreshing an account's posts (`POST /v1/accounts/{account_id}/sync`), announcements (`GET /v1/announcements`), and the plan catalog (`GET /v1/billing/plans`).
-- Every endpoint under `/v1/platforms/` except Instagram Stories: WhatsApp templates and phone numbers, Google Business Profile locations, platform summaries and insights.
+- The endpoints under `/v1/platforms/` that have no tool above: WhatsApp templates and phone numbers, Google Business Profile locations, platform summaries and insights.
 
 ## Errors and limits
 

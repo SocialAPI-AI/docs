@@ -5,7 +5,7 @@ description: List the posts and comments that mention or tag a connected account
 
 A mention is a post or comment on a platform that tags or @mentions your connected account. SocialAPI.ai's mentions API lists them for 1 account and replies to a mention as a public comment, including on a post that someone else owns, where the normal comment reply is not allowed.
 
-A reply costs 1 interaction credit, and listing costs nothing. What a platform counts as a mention differs: see [What the list returns](#what-the-list-returns).
+A reply costs 1 interaction credit, and listing costs no credit. X bills your own X app for each mention it returns: see [What X charges](/platforms/twitter#what-x-charges). What a platform counts as a mention differs: see [What the list returns](#what-the-list-returns).
 
 ## Endpoints
 
@@ -81,10 +81,11 @@ Each item is an `Interaction`: see [The Interaction shape](/guides/inbox#the-int
 | Parameter | Description |
 |---|---|
 | `since` | Only mentions created after this time, in RFC 3339 format |
+| `since_id` | X only. Only mentions newer than this one: the `id` of a mention (`sapi_mnt_...`) or an X post ID. It overrides `since` |
 | `limit` | Mentions per page. The default is 20. A value above 100 is treated as 100. A value below 1 or one that is not an integer returns `400 validation.field_invalid` |
 | `cursor` | The `next_cursor` of the previous page |
 
-A malformed `since`, `limit`, or `cursor` returns `400 validation.field_invalid`. The response holds `data`, `count` (the number of items in `data`), and `next_cursor` when more mentions exist. Paging is in [Pagination](/guides/pagination#paginated-endpoints). Each call that returns at least one item also sends a `mention.received` event: see [Events](#events).
+A malformed `since`, `since_id`, `limit`, or `cursor` returns `400 validation.field_invalid`. The response holds `data`, `count` (the number of items in `data`), and `next_cursor` when more mentions exist. Paging is in [Pagination](/guides/pagination#paginated-endpoints). Each call that returns at least one item also sends a `mention.received` event: see [Events](#events).
 
 ## What the list returns
 
@@ -94,10 +95,11 @@ Each platform exposes a different slice of what people write about your account,
 - **Facebook:** the posts that tag the Page. A mention inside a comment arrives as a `mention.received` event.
 - **Threads:** public posts that tag the account.
 - **TikTok:** public posts that mention the account in the caption, and comments that mention it. TikTok Business Accounts only, and each mention appears 24 to 48 hours after it is made.
-- **X and Bluesky:** posts that mention the account.
+- **X:** posts that mention the account, the 800 most recent. See [X mentions](/platforms/twitter#mentions).
+- **Bluesky:** posts that mention the account.
 - **LinkedIn:** posts and comments that mention the company Page, from the last 60 days. Company Pages (`connection_type: "organization"`) only: a member profile returns `501 resource.not_supported`.
 
-Other platforms return `501 resource.not_supported`. Each platform's page has the rules and limits: [Instagram](/platforms/instagram#mentions), [Facebook](/platforms/facebook#mentions), [Threads](/platforms/threads#mentions), [TikTok](/platforms/tiktok#mentions), [X](/platforms/twitter), [Bluesky](/platforms/bluesky), and [LinkedIn](/platforms/linkedin). The [capability matrix](/platforms/overview) compares them.
+Other platforms return `501 resource.not_supported`. Each platform's page has the rules and limits: [Instagram](/platforms/instagram#mentions), [Facebook](/platforms/facebook#mentions), [Threads](/platforms/threads#mentions), [TikTok](/platforms/tiktok#mentions), [X](/platforms/twitter#mentions), [Bluesky](/platforms/bluesky), and [LinkedIn](/platforms/linkedin). The [capability matrix](/platforms/overview) compares them.
 
 ## Reply to a mention
 
@@ -109,7 +111,7 @@ Other platforms return `501 resource.not_supported`. Each platform's page has th
 | `text` | Required. The reply text |
 | `comment_id` | Set only when the mention is inside a comment. Omit it to reply to a mention in the post's caption |
 
-A missing `media_id` or `text` returns `400 validation.field_required`. A reply costs 1 interaction credit. Replying works on Instagram, Facebook, Threads, Bluesky, LinkedIn Pages, and TikTok (mentions made in a comment only: a caption mention returns `400 validation.mention_reply_unsupported`). X lists mentions but cannot reply to them: the call returns `501 resource.not_supported`. Reply to a comment on your own post with [Comments](/guides/comments) instead.
+A missing `media_id` or `text` returns `400 validation.field_required`. A reply costs 1 interaction credit. Replying works on Instagram, Facebook, Threads, X, Bluesky, LinkedIn Pages, and TikTok (mentions made in a comment only: a caption mention returns `400 validation.mention_reply_unsupported`). Reply to a comment on your own post with [Comments](/guides/comments) instead.
 
 ## Limits
 
@@ -117,7 +119,7 @@ A missing `media_id` or `text` returns `400 validation.field_required`. A reply 
 |---|---|
 | Mentions per page | Default 20, up to 100 |
 | Cost of a reply | 1 interaction credit |
-| Cost of a list | None |
+| Cost of a list | No credit. On X, X bills your X app for each mention: see [What X charges](/platforms/twitter#what-x-charges) |
 
 ## Errors and debugging
 
@@ -142,7 +144,7 @@ The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-revie
 
 ## Events
 
-SocialAPI.ai sends [`mention.received`](/guides/webhook-events#mention-received) when Instagram, Facebook, or Threads reports that your account was mentioned. The event and the list share the same `id` on Threads, so you can match them. An account without the `comments.read` [permission](/guides/permissions) receives no `mention.received` events from the platform.
+SocialAPI.ai sends [`mention.received`](/guides/webhook-events#mention-received) when Instagram, Facebook, or Threads reports that your account was mentioned, and so does X with [real-time events](/platforms/twitter#real-time-events) on. The event and the list share the same `id` on Threads and X, so you can match them. On X, some posts are in only one of the two: see [Mentions](/guides/webhook-events#mentions). An account without the `comments.read` [permission](/guides/permissions) receives no `mention.received` events from the platform.
 
 `GET /v1/accounts/{account_id}/mentions` also sends a `mention.received` event on every call that returns at least one item, on every platform that lists mentions. Its `data` is an array of the listed items and it has no `raw_payload`. A call that returns no items sends no event. See [Mentions you list](/guides/webhook-events#mentions-you-list).
 
