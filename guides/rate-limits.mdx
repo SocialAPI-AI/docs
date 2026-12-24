@@ -32,8 +32,8 @@ A 429 from SocialAPI.ai's own limits on `/v1` uses the standard error envelope. 
 | `ratelimit.exceeded` | [Requests per minute](#request-rate-limit) for your SocialAPI.ai account | Yes |
 | `publishing.velocity_limit` | [Posts per hour and per 24 hours](#posting-velocity-caps) for one publish target | Yes |
 | `platform.{platform}.rate_limit` | The [platform's own limit](#platform-limits) | When the platform reports a wait |
-| `platform.{platform}.throttled` | Calls for an account or Page paused after the platform refused it with its own limit | Yes |
-| `messaging.velocity_limit` | How fast one sending Instagram account, Facebook Page, or WhatsApp number sends DMs, WhatsApp template messages, comment and mention replies, and private replies. It also limits public replies on Instagram and Facebook for [7 days after a Meta block](#public-replies-after-a-meta-block) | Yes |
+| `platform.{platform}.throttled` | Calls for an account or Page paused after the platform refused it with its own limit, or after [Meta blocked the account](#public-replies-after-a-meta-block) | Yes |
+| `messaging.velocity_limit` | How fast one sending Instagram account, Facebook Page, or WhatsApp number sends DMs, WhatsApp template messages, comment and mention replies, and private replies. It also paces public replies on Instagram and Facebook [after a Meta block](#public-replies-after-a-meta-block) | Yes |
 | `messaging.recipient_limit` | How many different people are messaged per calendar day (UTC). It never refuses the DMs an [Automation](/guides/automations) sends, which still count toward it. See [Errors](/guides/errors#inbox-comments-messages-and-reviews) | Yes |
 | `whatsapp.frequency_cap`, `whatsapp.pair_rate_limit`, `whatsapp.throughput_exceeded` | WhatsApp's own limits on one person or one number. See [WhatsApp messages](/platforms/whatsapp/messages#errors-and-debugging) | No |
 | `inbox.sync_rate_limited` | Repeated `POST /v1/inbox/sync` for the same target. See [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually) | Yes |
@@ -93,7 +93,7 @@ YouTube limits how many videos one app can upload per day, so YouTube uploads al
 
 ### When the platform has paused an account
 
-After a platform refuses an account with its own limit, for example Instagram's 50 posts per rolling 24 hours, SocialAPI.ai pauses calls for that account until the wait ends.
+After a platform refuses an account with its own limit, for example Instagram's 50 posts per rolling 24 hours, or after [Meta blocks the account](#public-replies-after-a-meta-block), SocialAPI.ai pauses calls for that account until the wait ends.
 
 - **Immediate publish during a long pause:** the request returns `429 platform.{platform}.throttled` with `Retry-After` and creates nothing. A refused request spends no post credit. Send it again after the wait, or schedule the post instead.
 - **Immediate publish during a short pause:** the request is accepted and the post is published when the pause ends.
@@ -101,13 +101,13 @@ After a platform refuses an account with its own limit, for example Instagram's 
 
 ## Public replies after a Meta block
 
-Meta can temporarily block an Instagram or Facebook account from posting (Meta's error code 368). SocialAPI.ai then pauses calls for that account for 6 to 48 hours, and replies and messages you send from it return `429 platform.{platform}.throttled` with `Retry-After`.
+While Meta blocks an Instagram or Facebook account (Meta's error code 368), calls that reach Meta for the account, for example a reply, a DM, or a comment list, return `429 platform.{platform}.throttled` with `Retry-After`. Wait that long, then try again. Posts follow [When the platform has paused an account](#when-the-platform-has-paused-an-account). Only the request that meets the block returns `429 platform.{platform}.rate_limit` instead. To know when a block starts and when SocialAPI.ai sends again, subscribe to [`account.updated`](/guides/webhook-events#account-updated) and read `blocked_until` when `change` is `platform_blocked`.
 
-Once the pause ends, SocialAPI.ai accepts at most 50 public replies in any rolling 60 minutes from each Instagram account or Facebook Page of the connected account, until 7 days after the moment Meta blocked it. The 50 count every public reply sent through SocialAPI.ai: from the API, an AI agent, the dashboard, or an [Automation](/guides/automations).
+After `blocked_until`, SocialAPI.ai accepts public replies from the account at a slower pace for a time. On a Facebook account with more than one Page, each Page has its own slower pace. A public reply above that pace returns `429 messaging.velocity_limit`, with the exact wait in `Retry-After` and `error.meta.retry_after_seconds`. Wait that long, then send it again.
 
-The next one you send returns `429 messaging.velocity_limit`, with the exact wait in `Retry-After` and `error.meta.retry_after_seconds`. The next one from an Automation waits or is skipped, and never fails with this code.
+The slower pace covers every public reply to a comment or a mention that leaves the same Instagram account or Facebook Page through SocialAPI.ai: from the API, an AI agent, the dashboard, or an [Automation](/guides/automations). An Automation's public reply waits or is skipped, and never fails with this code: see [How sending is paced](/guides/automations#how-sending-is-paced).
 
-Meta publishes no limit specific to public replies: the 50 are SocialAPI.ai's own limit. To know when Meta blocks an account, subscribe to [`account.updated`](/guides/webhook-events#account-updated) and handle `change: "platform_blocked"`. Automations also have their own public reply limits: see [How sending is paced](/guides/automations#how-sending-is-paced).
+Meta publishes no limit specific to public replies on Instagram or Facebook: this pace is SocialAPI.ai's own.
 
 ## Platform limits
 
@@ -124,7 +124,7 @@ Each platform limits what an app can do for an account. When the platform refuse
 | App Store Connect | An hourly request limit per App Store Connect API key, set by Apple: see [App Store Connect](/platforms/app-store-connect#limits) |
 | Telegram | Telegram's guideline for bots: at most 1 message per second in one chat and 30 messages per second across all chats. See [Telegram direct messages](/platforms/telegram/messages#limits) |
 | Zalo | Per-minute request limits for each app and each Official Account, usage quotas per feature, and a limit on how many messages one person can receive from the OA. Zalo sends no wait time: see [Zalo direct messages](/platforms/zalo/messages#limits) |
-| Facebook, X / Twitter | Facebook: 750 private replies per hour per Page. For everything else, no single fixed number: the platform limits each app and each account. X's per-account limits for replies and DMs: see [X comments](/platforms/twitter/comments#limits) and [X direct messages](/platforms/twitter/messages#limits) |
+| Facebook, X / Twitter | Facebook: 750 private replies to comments on posts and Reels per hour per Page. Facebook's other limits differ per call, app, and Page. X: no single fixed number, because X limits each app and each account. X's per-account limits for replies and DMs: see [X comments](/platforms/twitter/comments#limits) and [X direct messages](/platforms/twitter/messages#limits) |
 
 ### Read a platform's remaining quota
 
