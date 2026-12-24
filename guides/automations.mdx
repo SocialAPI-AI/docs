@@ -89,6 +89,9 @@ Response (HTTP 201):
   "fired_count": 0,
   "sent_count": 0,
   "failed_count": 0,
+  "skipped_count": 0,
+  "waiting_count": 0,
+  "sending": { "status": "normal" },
   "created_at": "2026-10-02T09:00:00Z",
   "updated_at": "2026-10-02T09:00:00Z"
 }
@@ -113,8 +116,9 @@ When a comment or DM arrives on the account, every active Automation with a matc
 2. For a comment trigger with `post_ids`, the comment must be on one of those posts.
 3. The `start` step's filters must all pass. If they do not, nothing happens and no run is recorded.
 4. Unless `once_per_person` or the [hourly cap on dm Automations](#limits-and-safety) stops it, the run is recorded as a [Firing](#firings) and the `start` step's actions are carried out.
+5. A public reply, private reply, or DM held back by a sending limit waits for its turn or is skipped: see [How sending is paced](#how-sending-is-paced). The Firing records which.
 
-If 2 or more Automations match the same event, each one runs. There is no priority between them, so avoid two Automations that send a private reply to the same comments: Meta allows one private reply per comment, and the second one fails.
+If 2 or more Automations match the same event, each one runs, with no priority between them. One comment still gets 1 public reply and 1 private reply. SocialAPI.ai skips the second Automation's public reply (`already_replied`), and the second private reply fails, because Meta allows one per comment. Give each kind of comment to one Automation, for example with different keywords or `post_ids`.
 
 ## Triggers
 
@@ -129,7 +133,7 @@ Fields that shape the trigger:
 |---|---|
 | `trigger` | `comment` or `dm`. Fixed at creation |
 | `post_ids` | Comment trigger only. Up to 100 platform post IDs, each 1 to 100 characters, the same value as `platform_post_id` on a [`comment.received`](/guides/webhook-events#comment-received) event. Omit it to cover every post. On update, an empty list means every post |
-| `once_per_person` | Reach each person at most once. Defaults to `false`. A run in which every action failed does not count, so that person can trigger it again. Turning it on later also covers the people the Automation already reached |
+| `once_per_person` | Reach each person at most once. Defaults to `false`. A run in which no action has the outcome `sent` or `waiting` does not count, so that person can trigger it again. While an action waits, the person counts as reached. Turning it on later also covers the people the Automation already reached |
 
 A `dm` trigger fires on every `dm.received`, which can include story replies and story mentions on Instagram. Add a keyword filter to the `start` step when you only want to answer certain messages.
 
@@ -189,7 +193,7 @@ Passes when the person follows the account. Instagram only.
 
 ## Actions
 
-Actions run in a fixed order, whatever order you write them in: `hide_comment`, `reply_comment`, `private_reply`, `send_dm`. A failed action does not stop the next one, and a failed action is not retried.
+Actions run in a fixed order, whatever order you write them in: `hide_comment`, `reply_comment`, `private_reply`, `send_dm`. Each action goes out on its own: an action that waits, fails, or is skipped does not hold back the next one. `failed` and `skipped` are final. An action that is `waiting` goes out when its turn comes: see [Firings](#firings).
 
 | Action | What it does | Allowed on | Cost |
 |---|---|---|---|
@@ -198,19 +202,19 @@ Actions run in a fixed order, whatever order you write them in: `hide_comment`, 
 | `private_reply` | Sends a DM to the commenter | `start` of a comment Automation | Free |
 | `send_dm` | Sends a DM in the conversation | `start` of a dm Automation, and every step after `start` | 1 interaction credit |
 
-Each cost is the cost of the same API call. See [what counts as an interaction](/guides/plans#what-counts-as-a-post-or-interaction).
+Each cost is the cost of the same API call. An action that waits is charged when it goes out, and a skipped action costs nothing. See [what counts as an interaction](/guides/plans#what-counts-as-a-post-or-interaction).
 
 Set the field named by `type` with the texts to send. `hide_comment` takes no field:
 
 ```json
 [
   { "type": "hide_comment" },
-  { "type": "reply_comment", "reply_comment": { "texts": ["Sent you a DM!"] } },
+  { "type": "reply_comment", "reply_comment": { "texts": ["Sent you a DM!", "Check your DMs!", "The link is in your DMs.", "Just sent it to you by DM.", "Done, have a look at your DMs!"] } },
   { "type": "private_reply", "private_reply": { "texts": ["Here is the link: https://example.com"] } }
 ]
 ```
 
-`texts` holds 1 to 10 variants, each 1 to 1,000 characters, and one is picked at random each time the action runs. On Instagram, a private reply or DM text above 1,000 bytes of UTF-8 is refused by Instagram, and the failure is recorded on the Firing. When the step has buttons, each `private_reply` and `send_dm` text is at most 640 characters.
+`texts` holds 1 to 10 variants, each 1 to 1,000 characters. A `private_reply` or `send_dm` picks one at random each time it runs. A `reply_comment` takes the one that has gone unused the longest: give it [at least 5](#public-replies). On Instagram, a private reply or DM text above 1,000 bytes of UTF-8 is refused by Instagram, and the failure is recorded on the Firing. When the step has buttons, each `private_reply` and `send_dm` text is at most 640 characters.
 
 Steps after `start` run after a button tap, which opens the messaging window but has no comment to act on, so they can use only `send_dm`.
 
@@ -324,6 +328,78 @@ The gate is stored as three ordinary steps:
 
 `GET` returns these steps, with no trace of `follow_gate`, so you edit a gate like any other Automation. Sending `follow_gate` together with `steps`, or with the `dm` trigger, returns `400 validation.follow_gate_invalid`. On a Facebook account it returns `400 validation.filter_unsupported`, since the gate relies on `follows_account`.
 
+## How sending is paced
+
+SocialAPI.ai spreads out the public replies your Automations send from each Instagram account or Facebook Page. A private reply or DM goes out at once, unless a sending limit, a Meta block, Meta's own rate limit, or a messaging restriction holds it back: then it waits for its turn. An action whose turn comes too late is skipped. A `hide_comment` is not paced: it runs at once or fails.
+
+Meta publishes no limit specific to public replies, so the public reply limits in this section are SocialAPI.ai's own. For private replies to comments on posts and Reels, Meta documents a limit of 750 per hour for each Instagram professional account or Facebook Page. Meta alone decides when it blocks an account, so no sending pace guarantees that it never does.
+
+### Public replies
+
+These limits cover the `reply_comment` actions of all your Automations on one Instagram account or Facebook Page together. Public replies you send through the API, an AI agent, or the dashboard count toward only one of them: the 50 per rolling 60 minutes after a Meta block.
+
+| Limit, per Instagram account or Facebook Page | Value | For 7 days after a [Meta block](#after-meta-blocks-an-account) |
+|---|---|---|
+| Public replies in any rolling 60 minutes | 200 | 50 |
+| Public replies in any rolling 24 hours | 1,000 | 250 |
+| Replies sent at once after a few quiet minutes | 10 | 3 |
+| Random gap before each further reply | 10 to 26 seconds, 18 on average | 40 to 104 seconds, 72 on average |
+| Replies with the same text in any rolling 60 minutes | 40 | 40 |
+| Replies by Automations to one comment | 1 | 1 |
+
+- **A public reply goes out within 15 minutes of the comment's arrival, or not at all.** Until its turn, its outcome is `waiting`. When a limit leaves no room for it within those 15 minutes, the reply is skipped with `rate_limit`.
+- **Give `reply_comment` at least 5 texts.** One text goes out at most 40 times in any rolling 60 minutes, so 5 texts cover all 200 replies. Among the texts still under 40, each reply takes the one that has gone unused the longest. When none is left, the reply is skipped with `repeated_text`. The 40 counts every Automation on the Instagram account or Facebook Page, and 2 texts that differ only in case or in spaces at the start or end count as the same text.
+- **One comment gets one public reply from your Automations.** When one Automation's public reply to the comment is waiting, was sent, or failed when its turn came, the public reply of any other Automation is skipped with `already_replied`.
+- **During a Meta block or Meta's own rate limit, public replies are skipped** with `account_held`. They do not wait for the end of it. A messaging restriction does not affect them.
+
+### Private replies and DMs that wait
+
+A private reply or DM that cannot go out now waits for its turn, up to the time in the table. It waits when the Instagram account or Facebook Page has reached SocialAPI.ai's sending pace, when Meta has blocked or rate limited the account, or when Meta has restricted it from sending messages.
+
+| Action | Waits at most until |
+|---|---|
+| `private_reply` | 24 hours after the comment arrived |
+| `send_dm` | 23 hours after the person's message or button tap arrived, which is inside Meta's 24-hour [messaging window](/guides/direct-messages#the-messaging-window) |
+
+The oldest comment, message, or tap goes first, and a new one goes behind those already waiting on the same Instagram account or Facebook Page. An action still waiting at the end of its time is skipped with `expired`. A messaging restriction can last weeks, so private replies and DMs can expire before it ends.
+
+Every other refusal fails at once, for example a comment that already had its private reply, a closed messaging window, a missing permission, or a used-up interaction allowance.
+
+An action whose turn comes while your subscription is [past due](/guides/plans#past-due-accounts) fails with `billing.past_due`, and one whose turn comes while the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account) fails with `account.reconnection_required`. It does not go out later.
+
+### Edit or pause while actions wait
+
+A waiting private reply or DM uses the texts and buttons the Automation has when its turn comes, so your edits apply to it. A waiting public reply keeps the text chosen when the comment arrived.
+
+Pausing the Automation cancels its waiting actions: each one is skipped with `automation_changed`, and resuming the Automation does not send it. Removing a step or an action from the Automation does the same to the waiting actions of that step or action. Deleting the Automation, or [disconnecting the account](/guides/connect-accounts#disconnect-an-account), removes the waiting actions.
+
+### After Meta blocks an account
+
+Meta can temporarily block an account from posting (Meta's error code 368). [`sending`](#read-the-sending-status) is then `held`, and SocialAPI.ai sends nothing from the account until the time in `sending.until`. You also receive an [`account.updated` webhook](/guides/webhook-events#account-updated) with `change` set to `platform_blocked`.
+
+For 7 days, counted from the moment Meta blocks the account, the Automations on that account follow the lower public reply limits in the [table above](#public-replies). The 50 per rolling 60 minutes is shared with the public replies you send from that account through the API, an AI agent, or the dashboard: see [Public replies after a Meta block](/guides/rate-limits#public-replies-after-a-meta-block). Private replies and DMs keep their usual pace once the block ends.
+
+### Read the sending status
+
+The `sending` object on an Automation says how sending from its account goes right now:
+
+```json
+{ "status": "slowed", "reason": "recent_block", "until": "2026-10-09T09:20:00Z" }
+```
+
+`held` means that Meta stopped the account from sending, and `reason` says what is stopped.
+
+| `status` | `reason` | Meaning | `until` |
+|---|---|---|---|
+| `normal` | Absent | Actions go out at the usual pace | Absent |
+| `slowed` | `recent_block` | Meta blocked the account in the last 7 days, so the lower public reply limits apply | The end of the 7 days |
+| `slowed` | `volume` | The public replies of the last 60 minutes or 24 hours reached their limit, or actions are waiting for room | Absent |
+| `held` | `platform_block` | Meta blocked the account. Nothing goes out | When SocialAPI.ai sends again |
+| `held` | `platform_limit` | The account reached Meta's own rate limit. Nothing goes out | When SocialAPI.ai sends again |
+| `held` | `messaging_restricted` | Meta restricted the account from sending messages. Private replies and DMs do not go out, and public replies go out as usual | When private replies and DMs go out again |
+
+When 2 or more states apply, `sending` shows the first one in this order: `platform_block`, `platform_limit`, `messaging_restricted`, `recent_block`, `volume`. On a Facebook account with more than one Page, `sending` describes the Page in the worst state.
+
 ## Limits and safety
 
 | Limit | Value |
@@ -338,6 +414,12 @@ The gate is stored as three ordinary steps:
 | Buttons per step | 3, each title up to 20 characters |
 | `post_ids` | Up to 100 |
 | Runs of one dm Automation for one person | 5 per hour, button taps not counted |
+| Public replies by Automations, per Instagram account or Facebook Page | 200 per rolling 60 minutes and 1,000 per rolling 24 hours. 50 and 250 for 7 days after a [Meta block](#after-meta-blocks-an-account) |
+| Public replies with the same text, per Instagram account or Facebook Page | 40 per rolling 60 minutes |
+| Public replies by Automations to one comment | 1 |
+| Longest wait of a public reply | 15 minutes after the comment arrived |
+| Longest wait of a private reply | 24 hours after the comment arrived |
+| Longest wait of a DM | 23 hours after the message or button tap arrived |
 | Firings history | 30 days |
 
 What keeps an Automation from misbehaving:
@@ -346,8 +428,8 @@ What keeps an Automation from misbehaving:
 - **A dm Automation answers one person at most 5 times an hour.** This stops two auto-responders from replying to each other forever. Button taps are not counted.
 - **Each event runs at most once per Automation**, even when the platform delivers it twice.
 - **The account needs the permissions the Automation uses.** Creating an Automation, changing its `steps`, or setting it to `active` returns `400 validation.permission_missing` when its trigger or an action needs a [permission](/guides/permissions#automations) outside the account's `effective_permissions`. `error.meta.permission` names it. An Automation is not paused when the account later loses a permission: its actions fail on the Firing with `account.permission_missing`.
-- **A past-due account gets no actions.** While your subscription is [past due](/guides/plans#past-due-accounts), Automations do nothing and record no Firings, the same way the API returns `402`.
-- **Platform rules still apply.** An action the platform or SocialAPI.ai refuses (a private reply on a comment older than 7 days, a DM outside the messaging window, an exhausted interaction allowance) fails with the same error code the API call returns, and the failure is recorded on the Firing.
+- **A past-due account gets no actions.** While your subscription is [past due](/guides/plans#past-due-accounts), new comments, messages, and button taps start no runs and record no Firings, the same way the API returns `402`. An action that was already waiting [fails when its turn comes](#private-replies-and-dms-that-wait).
+- **Platform rules still apply.** An action the platform or SocialAPI.ai refuses (a private reply on a comment older than 7 days, a DM outside the messaging window, an exhausted interaction allowance) fails with the same error code the API call returns, and the failure is recorded on the Firing. An action held back by a [sending limit](#how-sending-is-paced) waits or is skipped instead.
 
 ## Firings
 
@@ -358,6 +440,8 @@ curl "https://api.social-api.ai/v1/automations/aut_01J9Z8Y7X6W5V4T3S2R1Q0P9N8/fi
   -H "Authorization: Bearer $SOCAPI_KEY"
 ```
 
+Response (HTTP 200):
+
 ```json
 {
   "data": [
@@ -367,10 +451,21 @@ curl "https://api.social-api.ai/v1/automations/aut_01J9Z8Y7X6W5V4T3S2R1Q0P9N8/fi
       "person_id": "17841400000000000",
       "step_key": "start",
       "outcomes": [
+        { "action": "reply_comment", "status": "skipped", "skip_reason": "rate_limit" },
+        { "action": "private_reply", "status": "waiting" }
+      ],
+      "created_at": "2026-10-02T09:14:03Z"
+    },
+    {
+      "id": "afr_01J9Z93M4N5P6Q7R8S9T0V1W2X",
+      "event_id": "17858893269577011",
+      "person_id": "17841400000000001",
+      "step_key": "start",
+      "outcomes": [
         { "action": "reply_comment", "status": "sent" },
         { "action": "private_reply", "status": "failed", "error_code": "platform.instagram.private_reply_ineligible" }
       ],
-      "created_at": "2026-10-02T09:14:03Z"
+      "created_at": "2026-10-02T09:10:27Z"
     }
   ],
   "next_cursor": ""
@@ -382,18 +477,38 @@ curl "https://api.social-api.ai/v1/automations/aut_01J9Z8Y7X6W5V4T3S2R1Q0P9N8/fi
 | `event_id` | The platform's own ID for the comment, message, or button tap |
 | `person_id` | The platform ID of the person who commented, messaged, or tapped |
 | `step_key` | The step whose actions ran. When no step's filters passed (for example a failed `follows_account` with no fallthrough), the step the event entered at, with no outcomes |
-| `outcomes` | One entry per action: `status` is `sent` or `failed`, and a failure carries `error_code` |
+| `outcomes` | One entry per action, with `action` and `status`. A `failed` entry carries `error_code`, and a `skipped` entry carries `skip_reason` |
+
+| `status` | Meaning |
+|---|---|
+| `sent` | The action was carried out |
+| `waiting` | The action waits for its turn. The entry later changes to `sent`, `failed`, or `skipped` |
+| `failed` | The platform or SocialAPI.ai refused the action with an error. `error_code` says why |
+| `skipped` | The action will not be carried out, and this is not an error. `skip_reason` says why |
 
 Firings are listed newest first. `limit` is 1 to 100 (default 20); pass `next_cursor` as `cursor` to fetch the next page, and stop when it is empty.
 
-The Automation itself carries running totals: `fired_count` (runs, taps included), `sent_count` (actions that succeeded) and `failed_count` (actions that failed).
+The Automation itself carries running totals: `fired_count` (runs, taps included), `sent_count` (actions that succeeded), `failed_count` (actions that failed), and `skipped_count` (actions that were skipped). `waiting_count` is the number of actions waiting right now. [`sending`](#read-the-sending-status) says how sending from the account goes right now.
 
 ### Debug a failed action
 
 1. `GET /v1/automations/{automation_id}` and check `failed_count`.
 2. List the Firings and find an outcome with `"status": "failed"`.
 3. Look up its `error_code` in [Errors](/guides/errors). It is the code the same API call would have returned, so it means the same thing. For example, `platform.instagram.private_reply_ineligible` means the comment is older than 7 days or already had a private reply, perhaps from another Automation or from your own API call. `platform.instagram.window_closed` means a `send_dm` went outside the messaging window.
-4. Fix the cause, for example by removing an overlapping Automation. The failed action is not retried.
+4. Fix the cause, for example by removing an overlapping Automation. The fix applies to the next runs: an action that `failed` stays failed.
+
+### When an action waits or was skipped
+
+A `waiting` or `skipped` outcome is not an error, and there is no `error_code` to look up. A `waiting` action needs no call from you. For a `skipped` one, read `skip_reason`:
+
+| `skip_reason` | Why the action was skipped | What to do |
+|---|---|---|
+| `rate_limit` | A limit left no room for the public reply within 15 minutes of the comment's arrival | Narrow the trigger with keywords or `post_ids`, or answer with a `private_reply`, which waits up to 24 hours |
+| `repeated_text` | Every text of the `reply_comment` had already gone out 40 times in the last 60 minutes | Give the action at least 5 texts |
+| `already_replied` | The public reply of another Automation to the same comment came first | Keep one Automation with a `reply_comment` for each kind of comment |
+| `account_held` | The public reply was due during a Meta block or Meta's own rate limit | Nothing. Automations reply publicly again to comments that arrive after `sending.until` |
+| `expired` | A private reply or DM was still waiting at the [end of its time](#private-replies-and-dms-that-wait) | Read `sending` for what holds or slows the account |
+| `automation_changed` | The Automation was paused, or the step or action was removed, while the action waited | Nothing. Resuming the Automation does not send it |
 
 ### When nothing fired
 
@@ -403,7 +518,7 @@ A comment or DM that records no Firing at all was skipped before any action ran.
 - The account has the permission for the trigger: `comments.read` for a comment Automation, `messages.read` for a dm Automation. Without it, the platform's events are dropped before they reach the Automation.
 - For a comment trigger with `post_ids`, the comment is on one of those posts.
 - The text passes the `start` step's filters. A non-matching event records nothing.
-- With `once_per_person`, the person has not been reached already.
+- With `once_per_person`, the person has not been reached already. A person whose action is still `waiting` counts as reached.
 - For a dm Automation, it has not already run 5 times for that person in the last hour.
 - The comment or message is not from the account itself (on Facebook, the Page).
 - The event is not an edited Facebook comment.
@@ -438,7 +553,7 @@ Automations do not change what your [webhooks](/guides/webhooks) receive. Every 
 - **Triggers are still delivered.** A comment or DM an Automation answers still arrives as [`comment.received`](/guides/webhook-events#comment-received) or [`dm.received`](/guides/webhook-events#dm-received). If your own handler also replies to those events, the person gets both replies, so let one or the other answer each kind of event.
 - **Button taps arrive as [`dm.postback`](/guides/webhook-events#dm-postback).** A tap on an Automation's postback button reaches your endpoint like any other tap, with an opaque `metadata.payload` that starts with `sa1.`. The Automation handles the tap, so ignore those payloads, and do not start your own payloads with `sa1.`.
 - **Sent DMs echo as [`dm.sent`](/guides/webhook-events#dm-sent).** DMs an Automation sends are messages the account sent through SocialAPI.ai, so on Instagram and Facebook they produce the same `dm.sent` echo as a DM you send through the API. Nothing in the event tells the two apart.
-- **There are no Automation events.** To see what an Automation did, read its [Firings](#firings).
+- **There are no Automation events.** To see what an Automation did, read its [Firings](#firings). When Meta blocks the account, you receive [`account.updated`](/guides/webhook-events#account-updated) with `change` set to `platform_blocked`.
 
 ## Use from an AI agent
 
@@ -447,11 +562,11 @@ An agent connected to the [SocialAPI.ai MCP server](/integrations/overview) can 
 | Tool | What it does |
 |---|---|
 | `social_api_list_automations` | List Automations, optionally for one account |
-| `social_api_get_automation` | Get one Automation with its steps and counters |
+| `social_api_get_automation` | Get one Automation with its steps, counters, and `sending` status |
 | `social_api_create_automation` | Create an Automation, with `steps` or `follow_gate` |
 | `social_api_update_automation` | Change fields, or pause and resume |
 | `social_api_delete_automation` | Delete an Automation and its run history |
-| `social_api_list_automation_firings` | List runs from the last 30 days with each action's outcome |
+| `social_api_list_automation_firings` | List runs from the last 30 days with each action's outcome: `sent`, `waiting`, `failed`, or `skipped` |
 
 ## Related
 
