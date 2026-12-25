@@ -6654,7 +6654,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Lists your Automations, newest first. Filter to one account with account_id.",
+        "description": "Lists your Automations, newest first, with their counts and the state of the account each one sends from. Filter to one account with account_id.",
         "tags": [
           "Automations"
         ],
@@ -6710,7 +6710,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Creates an Automation on an Instagram or Facebook account. When a comment or DM on the account matches its filters, its actions are carried out within seconds, with no code on your side. Each action costs what the same API call costs: reply_comment and send_dm cost 1 credit, private_reply and hide_comment are free. The first step's actions depend on the trigger: a comment trigger allows hide_comment, reply_comment and private_reply; a dm trigger allows send_dm. Steps after start run when the person taps one of your postback buttons, and may only send DMs. An account holds at most 50 Automations. Comments and messages sent by the account itself never trigger it; on Facebook that is the Page, so a Page admin commenting from their personal profile does trigger it. A dm Automation answers the same person at most 5 times an hour. Besides automations:write, a scoped key needs the scope each action's own API call needs: inbox:write for hide_comment, reply_comment and private_reply, dms:send for send_dm. Send follow_gate instead of steps to build a Follow gate: the commenter gets a private reply with a button, and a tap sends the link if they follow the account, otherwise a follow-first message with a button to try again. Instagram only.",
+        "description": "Creates an Automation on an Instagram or Facebook account. When a comment or DM on the account matches its filters, its actions are carried out with no code on your side, usually within seconds. When many comments or messages arrive in a short time, public replies are spread out and those without room are skipped, while private replies and DMs wait until there is room. Give each reply_comment at least 5 different texts, because one text goes out only so often in a short time. Each action costs what the same API call costs: reply_comment and send_dm cost 1 credit, private_reply and hide_comment are free. The first step's actions depend on the trigger: a comment trigger allows hide_comment, reply_comment and private_reply; a dm trigger allows send_dm. Steps after start run when the person taps one of your postback buttons, and may only send DMs. An account holds at most 50 Automations. Comments and messages sent by the account itself never trigger it; on Facebook that is the Page, so a Page admin commenting from their personal profile does trigger it. A dm Automation answers the same person at most 5 times an hour. Besides automations:write, a scoped key needs the scope each action's own API call needs: inbox:write for hide_comment, reply_comment and private_reply, dms:send for send_dm. Send follow_gate instead of steps to build a Follow gate: the commenter gets a private reply with a button, and a tap sends the link if they follow the account, otherwise a follow-first message with a button to try again. Instagram only.",
         "tags": [
           "Automations"
         ],
@@ -6808,7 +6808,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Returns one Automation with its fired, sent and failed counts.",
+        "description": "Returns one Automation with its counts of runs and of actions sent, failed, skipped and waiting. sending says whether its account can send at its normal pace right now.",
         "tags": [
           "Automations"
         ],
@@ -6875,7 +6875,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Deletes an Automation and its run history. Buttons it already sent stop doing anything.",
+        "description": "Deletes an Automation and its run history. Actions that are waiting are not sent, and buttons it already sent stop doing anything.",
         "tags": [
           "Automations"
         ],
@@ -6942,7 +6942,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Updates the fields you send and keeps the rest. Set status to paused to stop the Automation and to active to resume it. steps replaces the whole list. Changed steps or post_ids must meet the same rules as creation. Renaming or pausing needs only automations:write; resuming, or changing steps, post_ids or once_per_person, also needs each action's own scope.",
+        "description": "Updates the fields you send and keeps the rest. Set status to paused to stop the Automation and to active to resume it. Pausing skips the actions that are waiting, and removing a step or an action skips the ones waiting for it. steps replaces the whole list. Changed steps or post_ids must meet the same rules as creation. Renaming or pausing needs only automations:write; resuming, or changing steps, post_ids or once_per_person, also needs each action's own scope.",
         "tags": [
           "Automations"
         ],
@@ -7032,7 +7032,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Lists the Automation's runs from the last 30 days, newest first, with the outcome of each action. A failed action carries the error code the same API call would have returned.",
+        "description": "Lists the Automation's runs from the last 30 days, newest first, with the outcome of each action: sent, failed, waiting or skipped. A failed action carries the error code the same API call would have returned, a skipped one its skip_reason. A waiting action is sent later, and its entry then changes to sent, failed or skipped.",
         "tags": [
           "Automations"
         ],
@@ -20263,11 +20263,21 @@
             "example": "private_reply"
           },
           "error_code": {
-            "description": "The error code the same API call would have returned",
+            "description": "Only with failed. The error code the same API call would have returned",
             "type": "string",
             "example": "platform.instagram.private_reply_ineligible"
           },
+          "skip_reason": {
+            "description": "Only with skipped. rate_limit: many comments arrived in a short time and there was no room for this public reply. repeated_text: every text of the public reply was used too often in a short time, so add more texts. already_replied: another automation already replied to this comment in public. account_held: the platform had stopped sending from the account. expired: a private reply or DM could not be sent in the time it may wait. automation_changed: the automation was paused, or the step or action removed, while it waited",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActionSkipReason"
+              }
+            ],
+            "example": "rate_limit"
+          },
           "status": {
+            "description": "sent: carried out. failed: refused with an error, see error_code. waiting: will be sent later, then changes to sent, failed or skipped. A public reply waits up to 15 minutes, a private reply up to 24 hours, a DM up to 23. skipped: will not be sent, because of a limit or a change to the automation, see skip_reason",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ActionOutcomeStatus"
@@ -20281,11 +20291,34 @@
         "type": "string",
         "enum": [
           "sent",
-          "failed"
+          "failed",
+          "waiting",
+          "skipped"
         ],
         "x-enum-varnames": [
           "ActionOutcomeStatusSent",
-          "ActionOutcomeStatusFailed"
+          "ActionOutcomeStatusFailed",
+          "ActionOutcomeStatusWaiting",
+          "ActionOutcomeStatusSkipped"
+        ]
+      },
+      "ActionSkipReason": {
+        "type": "string",
+        "enum": [
+          "rate_limit",
+          "repeated_text",
+          "already_replied",
+          "account_held",
+          "expired",
+          "automation_changed"
+        ],
+        "x-enum-varnames": [
+          "ActionSkipReasonRateLimit",
+          "ActionSkipReasonRepeatedText",
+          "ActionSkipReasonAlreadyReplied",
+          "ActionSkipReasonAccountHeld",
+          "ActionSkipReasonExpired",
+          "ActionSkipReasonAutomationChanged"
         ]
       },
       "ActionType": {
@@ -22334,11 +22367,14 @@
           "id",
           "name",
           "once_per_person",
+          "sending",
           "sent_count",
+          "skipped_count",
           "status",
           "steps",
           "trigger",
-          "updated_at"
+          "updated_at",
+          "waiting_count"
         ],
         "properties": {
           "account_id": {
@@ -22366,7 +22402,7 @@
             "example": "Send the link"
           },
           "once_per_person": {
-            "description": "Reach each person at most once. A run in which every action failed does not count",
+            "description": "Reach each person at most once. A run in which nothing was sent and nothing is waiting does not count",
             "type": "boolean"
           },
           "post_ids": {
@@ -22376,8 +22412,20 @@
               "type": "string"
             }
           },
+          "sending": {
+            "description": "Whether the account can send at its normal pace right now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AutomationSending"
+              }
+            ]
+          },
           "sent_count": {
             "description": "Actions carried out successfully",
+            "type": "integer"
+          },
+          "skipped_count": {
+            "description": "Actions not sent because of a limit or a change to the automation",
             "type": "integer"
           },
           "status": {
@@ -22407,6 +22455,10 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "waiting_count": {
+            "description": "Actions waiting right now. Each will be sent, fail or be skipped later",
+            "type": "integer"
           }
         }
       },
@@ -22427,6 +22479,68 @@
             }
           }
         }
+      },
+      "AutomationSending": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "reason": {
+            "description": "Omitted when status is normal. For held, platform_block: Meta blocked the account for a time and nothing is sent. platform_limit: Meta's own rate limit was reached and nothing is sent. messaging_restricted: Meta stopped private replies and DMs, which can last weeks, while public replies go on. For slowed, recent_block: Meta blocked the account a short time ago, so public replies are accepted at a slower pace. volume: many comments or messages arrived in a short time",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AutomationSendingReason"
+              }
+            ],
+            "example": "platform_block"
+          },
+          "status": {
+            "description": "normal: actions are sent as usual. slowed: some public replies are spread out or skipped, and other actions may wait. held: the platform stopped sending from the account, reason says what is stopped",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AutomationSendingStatus"
+              }
+            ],
+            "example": "held"
+          },
+          "until": {
+            "description": "When the state named by reason ends. For messaging_restricted it is the date Meta named, or when sending is tried next if Meta named none, and it can move later. Omitted for volume and when status is normal",
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-24T18:00:00Z"
+          }
+        }
+      },
+      "AutomationSendingReason": {
+        "type": "string",
+        "enum": [
+          "platform_block",
+          "platform_limit",
+          "messaging_restricted",
+          "recent_block",
+          "volume"
+        ],
+        "x-enum-varnames": [
+          "AutomationSendingReasonPlatformBlock",
+          "AutomationSendingReasonPlatformLimit",
+          "AutomationSendingReasonMessagingRestricted",
+          "AutomationSendingReasonRecentBlock",
+          "AutomationSendingReasonVolume"
+        ]
+      },
+      "AutomationSendingStatus": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "slowed",
+          "held"
+        ],
+        "x-enum-varnames": [
+          "AutomationSendingStatusNormal",
+          "AutomationSendingStatusSlowed",
+          "AutomationSendingStatusHeld"
+        ]
       },
       "AutomationStatus": {
         "type": "string",
@@ -23155,7 +23269,7 @@
             "example": "Send the link"
           },
           "once_per_person": {
-            "description": "Reach each person at most once. A run in which every action failed does not count. Defaults to false",
+            "description": "Reach each person at most once. A run in which nothing was sent and nothing is waiting does not count. Defaults to false",
             "type": "boolean"
           },
           "post_ids": {
@@ -31124,7 +31238,7 @@
         ],
         "properties": {
           "texts": {
-            "description": "1 to 10 variants, each 1 to 1000 characters, or at most 640 for a private_reply or send_dm whose step has buttons; one is picked at random each time",
+            "description": "1 to 10 variants, each 1 to 1000 characters, or at most 640 for a private_reply or send_dm whose step has buttons. A public reply uses the text that has gone unused the longest, a private reply or DM picks one at random. Give each public reply at least 5 different texts, because one text goes out only so often in a short time",
             "type": "array",
             "items": {
               "type": "string"
