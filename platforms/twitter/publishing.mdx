@@ -1,12 +1,12 @@
 ---
 title: X / Twitter publishing
 sidebarTitle: "Publishing"
-description: Full reference for publishing X posts via SocialAPI.ai, including images, video, GIFs, threads, replies, reply settings, and platform-specific parameters.
+description: Publish X posts through SocialAPI.ai with photos, video, GIFs, polls, threads with media, alt text, subtitles, and a first comment, and edit them after.
 ---
 
 ## 1. Overview
 
-X posts publish through your own X app, so X bills each write to your X developer account. A post carries text and up to 4 images, 1 video, or 1 GIF. A thread chains text-only posts after the first one.
+X posts publish through your own X app, so X bills each write to your X developer account. A post carries text and up to 20 photos, 1 video, or 1 GIF. A thread chains further posts after the first one, and each of them takes its own media.
 
 | Field | Value |
 |---|---|
@@ -14,11 +14,12 @@ X posts publish through your own X app, so X bills each write to your X develope
 | Auth type | OAuth 2.0 with PKCE, through your own X app |
 | API | X API v2 |
 | Create post | Yes |
-| Update post | No (`409 post.state_invalid` on a published post) |
+| Update post | Yes, the text, within 30 minutes of publishing, on accounts with a paid X subscription: see [Update post](#4-update-post) |
 | Delete post | Yes |
 | Schedule | Yes (deferred publish via `scheduled_at`) |
-| First comment | No (`first_comment` is ignored) |
+| First comment | Yes, a reply of up to 280 characters: see [First comment](#first-comment) |
 | Posting caps | 25 posts per hour and 50 per 24 hours for each account: see [Posting velocity caps](/guides/rate-limits#posting-velocity-caps) |
+| X's price | $0.015 per post, or $0.200 for a post that contains a URL: see [What X charges](/platforms/twitter#what-x-charges) |
 
 ---
 
@@ -26,18 +27,19 @@ X posts publish through your own X app, so X bills each write to your X develope
 
 | Content type | How to trigger | Notes |
 |---|---|---|
-| Text only | No `media` | Up to 280 characters |
-| Images | 1 to 4 image entries in `media` | JPEG, PNG, GIF, or WebP, at most 5 MB each |
-| Video | One MP4 entry in `media` | At most 512 MB and 140 seconds. A video takes the whole post |
-| GIF | One GIF entry in `media` | A GIF takes the whole post |
-| Thread | `segments` on the post | Each continuation post is text only |
+| Text only | No `media` | Up to 280 characters, or 25,000 on an account with a paid X subscription: see [Text limit](#text-limit) |
+| Photos | 1 to 20 image entries in `media` | JPEG, PNG, or WebP, at most 5 MB each |
+| Video | One MP4 entry in `media` | At most 512 MB and 140 seconds. On an account with X Premium or Premium+, at most 4,194,304,000 bytes and 125 minutes. A video takes the whole post |
+| GIF | One GIF entry in `media` | At most 15 MB. A GIF takes the whole post |
+| Poll | `platform_data.twitter.poll` | 2 to 4 options, without media: see [Polls](#polls) |
+| Thread | `segments` on the post | Each post of the thread takes the media in this table: see [Threads](#threads) |
 
-A post holds up to 4 images, or exactly one video, or exactly one GIF, never a mix. More than 4 items, a file type X does not accept, or a file too large to upload returns `400 publishing.validation_failed`. With `skip_validation: true`, the target fails at publish time with `400 validation.media_count`, `400 validation.media_type`, or `400 validation.media_size`.
+A post holds up to 20 photos, or exactly one video, or exactly one GIF, never a mix. A post that breaks a rule in the table returns `400 publishing.validation_failed`. The duration of a video sent by `url`, and a file sent by `platform_attachment_id`, are not checked in advance: when one breaks a limit, the target fails at publish time. A `url` whose server sends no `Content-Length` header always fails at publish time, with `system.internal`: [upload the file](/guides/media) and send it as `media_id`. With `skip_validation: true`, the target fails at publish time instead. Too many files, a mix, a format X does not take, and a file larger than 4,194,304,000 bytes fail with `validation.media_count`, `validation.media_mix`, `validation.media_type`, and `validation.media_size`. X itself refuses a text, a photo, a GIF, or a video over its other limits. The target then fails with a `platform.twitter.*` code, such as `422 platform.twitter.text_too_long`, or with `validation.field_required` when X gives no precise reason.
 
-**File limits for media you upload to SocialAPI.ai** (`source_type: "media_id"`): the limits in the table apply, and a file outside them fails validation with `400 publishing.validation_failed`. SocialAPI.ai uploads the media to X before it creates the post. If an upload fails, the whole post fails: SocialAPI.ai never publishes the text without its media.
+**File limits for media you upload to SocialAPI.ai** (`source_type: "media_id"`): the limits in the table apply, and a file outside them fails validation with `400 publishing.validation_failed`. SocialAPI.ai uploads all media to X before it creates the post, including the media of every post in a thread. If an upload fails, the whole post fails: SocialAPI.ai never publishes the text without its media.
 
 <Warning>
-  Attach media through the `media` array. Each item sets a `source_type`: `media_id` for a file you uploaded to SocialAPI.ai, `url` for a public `http(s)` URL SocialAPI.ai fetches at publish time, or `platform_attachment_id` for a media ID you created through X yourself. To upload first, see [Media](/guides/media). Uploading needs the `media.write` scope: an account connected without it fails with `403 platform.twitter.insufficient_scope` until the person reconnects.
+  Attach media through the `media` array. Each item sets a `source_type`: `media_id` for a file you uploaded to SocialAPI.ai, `url` for a public `http(s)` URL SocialAPI.ai fetches at publish time, or `platform_attachment_id` for a media ID you created through X yourself. To upload first, see [Media](/guides/media). Uploading needs the `media.write` scope. On an account connected without it, a post with media fails with `403 platform.twitter.insufficient_scope`. When `posts.write` is also missing from the account's `effective_permissions`, every post fails with `account.permission_missing`, text posts included. In both cases, reconnect the account.
 </Warning>
 
 ---
@@ -92,19 +94,94 @@ Send these keys in `platform_data.twitter` on the post, which applies them to ev
 | Key | Type | Notes |
 |---|---|---|
 | `reply_settings` | string | Who can reply. One of `following`, `mentionedUsers`, `subscribers`, `verified`. Omit it to let everyone reply |
+| `poll` | object | `{"options": ["Yes", "No"], "duration_minutes": 1440}`. 2 to 4 options of 1 to 25 characters, open for a whole number of minutes from 5 to 10,080. Not together with media. See [Polls](#polls) |
+| `quote_tweet_id` | string | ID of the post to quote, digits only. X accepts it from apps on its Enterprise plan only: see [Features that need X Enterprise](#features-that-need-x-enterprise) |
+| `clip` | object | `{"post_id": "1846123456789012345", "start_seconds": 0, "end_seconds": 30}`. Shares 5 to 60 seconds of the video of another post. The source post must have exactly 1 video, longer than 2 minutes, and a clip holds at most 30% of it |
+| `tagged_user_ids` | array of strings | At most 10 X user IDs to tag. Posts with photos only |
+| `alt_texts` | array of strings | Alt text for photos and GIFs, in the order of `media`, at most 1,000 characters each. An empty string skips an item. See [Alt text](#alt-text) |
+| `media_countries` | array of strings | Two-letter country codes. X shows the media only in these countries. See [Countries and content warnings](#countries-and-content-warnings) |
+| `sensitive_media` | array of strings | Content warnings for all media of the post: `adult_content`, `graphic_violence`, `other` |
+| `subtitles` | array of objects | `[{"url": "https://cdn.example.com/en.srt", "language": "en", "name": "English"}]`. Posts with one video only. See [Subtitles](#subtitles) |
+| `media_title`, `media_description` | string | Title and description of the video. Posts with one video only |
+| `media_call_to_action` | object | Button on the video. Posts with one video only. See [Video call to action](#video-call-to-action) |
+| `card_uri` | string | The URI of an X card to attach |
+| `direct_message_deep_link` | string | A link that opens a direct message to an account |
 | `geo_place_id` | string | Attaches a location by X place ID |
-| `community_id` | string | Posts into an X Community |
+| `community_id` | string | Posts into an X Community. Find the ID with [Search Communities](/platforms/twitter/search-and-lists#communities) |
 | `for_super_followers_only` | boolean | Restricts the post to Super Followers |
 | `nullcast` | boolean | Publishes a promoted-only post that does not appear in the timeline |
 | `made_with_ai` | boolean | Labels the post as AI-generated |
 | `paid_partnership` | boolean | Discloses branded content |
 | `in_reply_to_tweet_id` | string | Publishes the post as a reply to this post |
-| `auto_populate_reply_metadata` | boolean | Adds the @mentions of the post you reply to. Needs `in_reply_to_tweet_id` |
-| `exclude_reply_user_ids` | array of strings | User IDs to leave out of the auto-added @mentions. Needs `in_reply_to_tweet_id` |
+| `auto_populate_reply_metadata` | boolean | Sent to X only with `in_reply_to_tweet_id`. X's documentation gives it no effect |
+| `exclude_reply_user_ids` | array of strings | X user IDs to leave out of the reply thread. Sent to X only with `in_reply_to_tweet_id` |
 | `cover_url` | string | Video posts. Absolute `http` or `https` URL of the cover image: JPEG, PNG, or WebP, at most 5 MB. See [Video cover](#video-cover) |
-| `thread` | array of objects | Continuation posts as `{"text": "..."}` objects. Equivalent to `segments`: send one of the two |
+| `thread` | array of objects | The posts after the first one, as `{"text": "..."}` objects. Equivalent to `segments` without media: send one of the two |
 
-SocialAPI.ai forwards any additional keys in `platform_data.twitter` that the table above lists, and no others. X has no other publish options that SocialAPI.ai passes through: an unlisted key is not sent, and validation returns a warning naming the key. A value of the wrong type, an unlisted `reply_settings` value, or a thread entry that is empty or longer than 280 characters fails validation on that field, and `POST /v1/posts/validate` reports it before anything is published. `auto_populate_reply_metadata` or `exclude_reply_user_ids` without `in_reply_to_tweet_id` returns a warning, because it has no effect.
+SocialAPI.ai forwards any additional keys in `platform_data.twitter` that the table above lists, and no others. X has no other publish options that SocialAPI.ai passes through: an unlisted key is not sent, and validation returns a warning naming the key. Validation checks the types, counts, lengths, and combinations in the table, and `POST /v1/posts/validate` reports a wrong value before anything is published. The files at `cover_url` and `subtitles[].url`, and the source post of a `clip`, are checked only when the post is published. For `auto_populate_reply_metadata` or `exclude_reply_user_ids` without `in_reply_to_tweet_id`, `POST /v1/posts/validate` returns a warning: the key is not sent, and the post is still published.
+
+### Polls
+
+Send `poll` with the options and how long the poll stays open. X takes no media on a post with a poll.
+
+```json
+{
+  "targets": [{ "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J" }],
+  "text": "Which colour should we make next?",
+  "publish_now": true,
+  "platform_data": {
+    "twitter": {
+      "poll": {
+        "options": ["Sea green", "Brick red", "Sand"],
+        "duration_minutes": 1440
+      }
+    }
+  }
+}
+```
+
+### Alt text
+
+`alt_texts` holds one text per item of `media`, in the same order, at most 1,000 characters each. Send an empty string to skip an item. Alt text works on photos and GIFs: a non-empty text on a video returns `400 publishing.validation_failed`, and so does a list with more entries than `media`.
+
+```json
+{
+  "targets": [{ "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J" }],
+  "text": "Two looks from the spring collection.",
+  "media": [
+    { "source_type": "media_id", "source": "f47ac10b-58cc-4372-a567-0e02b2c3d479" },
+    { "source_type": "url", "source": "https://cdn.example.com/media/look-2.jpg" }
+  ],
+  "publish_now": true,
+  "platform_data": {
+    "twitter": {
+      "alt_texts": ["A linen jacket in sea green on a wooden hanger", "The same jacket in brick red"]
+    }
+  }
+}
+```
+
+### Countries and content warnings
+
+`media_countries` limits where X shows the media of the post, for example `["FR", "BE"]`. The text of the post stays visible everywhere. `sensitive_media` puts a content warning on all media of the post. On a post without media, both have no effect, and `POST /v1/posts/validate` returns a warning.
+
+X bills 1 request ($0.005) for each media item that has an alt text, a country list, or a content warning. An item with all 3 is billed once.
+
+### Subtitles
+
+`subtitles` attaches SRT files to the video of the post, one per language. Each entry needs an `https` `url` of a file of at most 1 MB that downloads within 15 seconds, a two-letter `language`, and the `name` X shows in the player.
+
+When a value of `alt_texts`, `media_countries`, `sensitive_media`, or `subtitles` cannot be applied, for example a subtitle file that is not SRT, nothing is published. The target fails, for example with `validation.field_invalid`, and `error.message` says why.
+
+### Video call to action
+
+`media_call_to_action` takes one or more of these keys:
+
+| Key | Value |
+|---|---|
+| `visit_site` | `{"url": "https://example.com/spring"}`, an `https` URL |
+| `watch_now` | `{"url": "https://example.com/film"}`, an `https` URL |
+| `app_install` | One or more of `app_store_id`, `ipad_app_store_id`, and `play_store_id` |
 
 ### Video cover
 
@@ -131,7 +208,7 @@ The response is HTTP 201, as in [Create post](#3-create-post).
 
 - **What X shows.** X accepts a preview image on a post but does not document when it displays the image, so check the published post on X.
 - **A failed cover never fails the post.** If the cover cannot be used (the image does not download within 5 seconds, is not a JPEG, PNG, or WebP, is larger than 5 MB, or X refuses it), the video publishes without your cover. The target is `published` with no `error`.
-- **In a thread.** The cover applies to the video on the first post. Continuation posts are text only.
+- **In a thread.** The cover applies to the video on the first post. The other posts of the thread publish without a cover.
 - **Posts without a video.** On a text, image, or GIF post, `cover_url` is not sent. `POST /v1/posts/validate` returns a warning on the field `cover_url`, and the post stays valid.
 - **No cover frame.** X takes an image only. `video_cover_timestamp_ms`, which picks a frame of the video on other platforms, is not sent to X: `POST /v1/posts/validate` returns a warning on that field, and the post stays valid. The platforms that take a frame are in [Video cover](/guides/publishing#video-cover).
 - **Invalid URL.** A `cover_url` that is not an absolute `http` or `https` URL fails validation with `400 publishing.validation_failed`, with the issue on the field `cover_url`.
@@ -139,7 +216,7 @@ The response is HTTP 201, as in [Create post](#3-create-post).
 
 ### Threads
 
-Set `segments` to publish a thread. The post's `text` is the first post, and each segment is posted as a reply to the one before it. A thread holds up to 25 continuation posts, each up to 280 characters.
+Set `segments` to publish a thread. The post's `text` is the first post, and each segment is posted as a reply to the one before it. A thread holds up to 25 posts after the first one. Each segment takes its own `text` and `media`, with the text and media limits of a single post. `text` is required on every segment: a segment with only media returns `400 publishing.validation_failed`.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/posts \
@@ -149,14 +226,27 @@ curl -X POST https://api.social-api.ai/v1/posts \
     "targets": [{ "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J" }],
     "text": "1/ A thread about our launch.",
     "segments": [
-      { "text": "2/ First, the backstory." },
+      {
+        "text": "2/ First, the backstory.",
+        "media": [{ "source_type": "media_id", "source": "f47ac10b-58cc-4372-a567-0e02b2c3d479" }]
+      },
       { "text": "3/ And here is what is next." }
     ],
     "publish_now": true
   }'
 ```
 
-Continuation posts are text only: media on a segment is dropped, with a validation warning. The `platform_data.twitter` settings apply to the first post only. The target's `platform_post_id` is the first post's ID. Each post in a thread is a separate X write that X bills to you.
+- **Settings.** `media_countries` and `sensitive_media` apply to every post of the thread. Every other `platform_data.twitter` setting applies to the first post only, including `alt_texts` and `subtitles`.
+- **Result.** The target's `platform_post_id` is the first post's ID. `GET /v1/posts/{post_id}` returns the posts that follow it in `segments`.
+- **X's price.** Each post in a thread is a separate X write that X bills to you.
+
+### First comment
+
+Set `first_comment` to have the account reply to its own post right after publishing, for example with a link. On a thread, SocialAPI.ai sends it after the last post of the thread, as a reply to the first post.
+
+- **Limit.** 280 characters, on every account, including accounts with a paid X subscription.
+- **A failed first comment never fails the post.** The post stays `published`, and the response of `POST /v1/posts` does not say that the comment was not posted. To check a comment first, send it as `targets[].first_comment` to `POST /v1/posts/validate`: a comment that is too long returns a warning on the field `first_comment`.
+- **X's price.** X bills the first comment to you as a second post.
 
 ### Reply to a post
 
@@ -191,19 +281,69 @@ Set `scheduled_at` to an ISO 8601 timestamp (UTC) instead of `publish_now`. Soci
 
 ## 4. Update post
 
-SocialAPI.ai offers no edit of a published X post. `PATCH /v1/posts/{post_id}` edits only a post in `draft`, `scheduled`, or `failed` status, and returns `409 post.state_invalid` for a published post. To correct a published post, delete it and publish a new one.
+`PATCH /v1/posts/{post_id}` with `text` edits a published X post. Any other field of an X post, such as `media` or `segments`, returns `400 validation.field_not_editable`. An edit works only when all of these hold:
+
+- **Time.** The post was published less than 30 minutes ago. Otherwise the call returns `409 post.state_invalid`.
+- **Count.** The post has had fewer than 5 edits. Otherwise the call returns `409 post.state_invalid`.
+- **Subscription.** The account has a paid X subscription (Basic, Premium, or Premium+). Otherwise the call returns `403 platform.twitter.subscription_required`.
+- **Kind of post.** The post was published through SocialAPI.ai, has no poll, is not in a Community, and is not a reply, except to a post the account published through SocialAPI.ai. Otherwise the call returns `409 post.state_invalid`.
+
+When another target of the same post can be edited, for example a Facebook Page, the call returns `200` instead of these errors. The X post then keeps its text, and its account is listed in `not_updated_account_ids`.
+
+```bash
+curl -X PATCH https://api.social-api.ai/v1/posts/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "text": "The spring collection is live, in 3 colours." }'
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "text": "The spring collection is live, in 3 colours.",
+  "status": "published",
+  "hidden": false,
+  "retry_count": 0,
+  "published_at": "2026-12-24T09:00:09Z",
+  "created_at": "2026-12-24T09:00:00Z",
+  "updated_at": "2026-12-24T09:12:00Z",
+  "targets": [
+    {
+      "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+      "platform": "twitter",
+      "status": "published",
+      "platform_post_id": "1846126543210987654",
+      "permalink": "https://x.com/i/status/1846126543210987654",
+      "published_at": "2026-12-24T09:00:09Z"
+    }
+  ]
+}
+```
+
+- **New X ID.** X creates a new version of the post, so `platform_post_id` and `permalink` change. The SocialAPI.ai post ID stays the same, and the earlier X IDs still find the post in calls that accept a platform post ID.
+- **Text only.** The media stays on the post and is attached again to the new version, so keep the files available. The rest of a thread and the first comment stay as they are.
+- **Same text.** Sending the text the post already has sends nothing to X.
+- **X's price.** X bills each edit as a new post, and $0.005 again for each media item with alt text, countries, or content warnings. Until SocialAPI.ai has a paid X subscription on record for the account, each edit also reads the account's profile, and X bills $0.010 for each read.
+- **After a `503`.** `503 platform.twitter.edit_not_sent` means the post is unchanged: send the edit again. After `503 platform.twitter.edit_unconfirmed`, check the post on X before you send the edit again, because the edit can be live. After `503 platform.twitter.subscription_unknown`, X did not say whether the account has a subscription: send the edit again later.
+- **`422 platform.twitter.edit_refused`.** X refused the edit, and the post is unchanged.
+
+`PATCH` on a post in `draft`, `scheduled`, or `failed` status accepts every field: see [Publishing](/guides/publishing).
 
 ---
 
 ## 5. Delete post
 
-`DELETE /v1/posts/{post_id}` deletes the post from X when its X target is `published`. For a thread it deletes the first post only: the continuation posts stay on X until you delete them there. See [Delete a post](/guides/delivery#delete-a-post).
+`DELETE /v1/posts/{post_id}` deletes the post from X when its X target is `published`. For a thread it deletes the first post only: the posts after it stay on X. To delete those too, [list the replies](/platforms/twitter/comments#list-the-replies-to-a-post) of the first post before you delete it, and note their IDs: the later posts of the thread have `is_owner: true`, as do the account's other replies. Then delete them one by one with [`DELETE /v1/inbox/comments/{post_id}/{comment_id}`](/platforms/twitter/comments), or on X. See [Delete a post](/guides/delivery#delete-a-post).
 
 ---
 
 ## 6. Retrieve posts
 
-`GET /v1/posts?platform=twitter&account_ids={account_id}` lists the account's posts and replies, without reposts. Each published target carries `platform_post_id`, `permalink`, and `metrics` with `likes` and `comments` (the reply count). `GET /v1/posts/{post_id}/metrics` reads the current counts from X. X reports no other counts through SocialAPI.ai.
+`GET /v1/posts?platform=twitter&account_ids={account_id}` lists the posts published through SocialAPI.ai, and posts and replies read from X, without reposts. For this list, SocialAPI.ai reads the 25 most recent when you connect the account, at each [sync of the account's posts](/guides/analytics#refresh-an-accounts-posts), and once a day with [post history](/platforms/twitter#turn-on-post-history) on. Nothing else adds X posts to this list, because X bills each read: a post published in X appears after the next of these reads. Each published target carries `platform_post_id` and `permalink`, and `metrics` once SocialAPI.ai has read its counts. An older post published through SocialAPI.ai can have an empty `permalink` until one of these reads finds it: build the link as `https://x.com/i/status/{platform_post_id}`. `GET /v1/posts/{post_id}/metrics` returns the counts from X, at most 10 minutes old, and returns the author-only figures with `private_metrics=true`: see [Post metrics](/platforms/twitter#post-metrics).
+
+To read any public post on X by its ID, use [Look up a post](/platforms/twitter/search-and-lists#look-up-a-post).
 
 ---
 
@@ -211,11 +351,19 @@ SocialAPI.ai offers no edit of a published X post. `PATCH /v1/posts/{post_id}` e
 
 ### Text limit
 
-Text holds 280 characters, counted as Unicode characters. A longer text fails with `400 publishing.validation_failed`, and the issue names the field `text`.
+Text holds 280 characters. On an account with a paid X subscription (Basic, Premium, or Premium+), it holds 25,000. SocialAPI.ai reads the subscription when the account connects: until it knows of one, the 280 limit applies, so reconnect the account after its owner subscribes.
+
+Characters count the way X counts them. A link counts as 23 characters. Most Chinese, Japanese, and Korean characters, emoji, and symbols such as "…" count as 2. A longer text fails with `400 publishing.validation_failed`, and the issue names the field `text`.
+
+A post holds at most 1 distinct cashtag, such as `$ACME`. A post with more returns `400 publishing.validation_failed`.
+
+### Features that need X Enterprise
+
+X accepts `quote_tweet_id` only from apps on its Enterprise plan. From any other app the target fails with `403 platform.twitter.access_level`, `403 platform.twitter.reply_restricted`, or `501 resource.not_supported`. Without Enterprise, repost the post instead: see [Reposts](/platforms/twitter/search-and-lists#reposts).
 
 ### A thread can stop partway
 
-If a continuation post fails, publishing stops and the target fails. The posts already published stay on X, because X has no batch rollback. Check the account's X timeline before you retry: `POST /v1/posts/{post_id}/retry` publishes the whole thread again.
+If a post of the thread fails, publishing stops and the target fails. The posts already published stay on X, because X has no batch rollback. Check the account's X timeline before you retry: `POST /v1/posts/{post_id}/retry` publishes the whole thread again. SocialAPI.ai uploads the media of every post first, so a file X refuses stops the thread before anything is published.
 
 ### Media must finish processing
 
@@ -223,20 +371,29 @@ X processes a video or GIF after upload. SocialAPI.ai waits for X to finish befo
 
 ### X bills links at a higher rate
 
-X charges more for a post that contains a URL than for a post without one. The charge is on your X developer account, not on SocialAPI.ai.
+X charges $0.200 for a post that contains a URL and $0.015 for a post without one. A reply to a post that mentioned or quoted the account costs $0.010. X bills them to your X developer account: see [What X charges](/platforms/twitter#what-x-charges).
 
 ### Errors on a failed target
 
 A publish that fails after the request returned puts a structured error on the target, in `targets[].error`, with its `code`. Every code is in [Errors](/guides/errors).
 
-- `401 platform.twitter.auth`: the access token is no longer valid and renewal failed. The account is marked `token_expired`, and every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it.
-- `403 platform.twitter.insufficient_scope`: the account's access lacks a scope, for example `media.write`. Reconnect the account.
-- `402 platform.twitter.usage_capped`: your X app is out of credits or reached its spending limit. Add credits or raise the limit in the X Developer Console, then retry.
-- `429 platform.twitter.rate_limit`: X's own limit. Wait, then retry.
+- `401 platform.twitter.auth`, `401 platform.twitter.unauthorized`: the account's access is no longer valid, or X refused it without saying why. [Reconnect the account](/guides/connect-accounts#reconnect-an-account), then retry the post.
+- `account.permission_missing`: the account does not have the `posts.write` [permission](/guides/permissions). Reconnect it with that permission.
+- `403 platform.twitter.insufficient_scope`: X reports that the account's access lacks a scope, for example `media.write` for a post with media. Reconnect the account.
+- `402 platform.twitter.usage_capped`: your X app is out of credits, or reached its spending limit or its monthly post reads. Add credits or raise the limit in the X Developer Console, then retry.
+- `403 platform.twitter.duplicate_content`: the text repeats a recent post of the account. Change it.
+- `403 platform.twitter.reply_restricted`: `in_reply_to_tweet_id` names a post that neither mentions nor quotes the account, and that the account did not write. With `quote_tweet_id`, your X app is not on X's Enterprise plan.
+- `403 platform.twitter.subscription_required`: X needs a paid X subscription on the account for this post.
+- `422 platform.twitter.text_too_long`: the text is longer than X allows for the account.
+- `429 platform.twitter.rate_limit`: X's own limit. Wait at least 15 minutes, then retry.
+- `503 platform.twitter.unavailable`: X is temporarily unavailable. Retry later.
+- `validation.field_required` on `request_body`: X rejected the post without a precise reason. Check its text, media, and options against this page.
+- `503 platform.twitter.media_init`, `503 platform.twitter.media_processing_failed`, `503 platform.twitter.media_processing_timeout`: X did not accept a media file, could not process it, or took too long. The post was not published.
+- `platform.api_error`, `platform.twitter.api_error`: X did not answer, or answered with a server error, so the post can be live. Check the account on X before you retry.
 
 ### Recovery
 
-- **Rate limit.** Wait for the seconds in `Retry-After`, or at least 60 seconds when it is absent, then send `POST /v1/posts/{post_id}/retry`. See [Delivery](/guides/delivery).
+- **Rate limit.** Wait at least 15 minutes, the length of X's rate-limit window for posts, then send `POST /v1/posts/{post_id}/retry`. See [Delivery](/guides/delivery).
 - **Auth or scope error.** Reconnect the X account through the OAuth flow.
 - **Usage cap.** Add X credits, then send `POST /v1/posts/{post_id}/retry`.
 
@@ -244,7 +401,7 @@ A publish that fails after the request returned puts a structured error on the t
 
 ## 8. Full worked example
 
-This example publishes a post with an image and a 2-post thread, then reads the result.
+This example publishes a post with a photo and 2 more posts in a thread, then reads the result.
 
 **Step 1: Upload media**
 
@@ -272,7 +429,8 @@ curl -X POST https://api.social-api.ai/v1/posts \
     "publish_now": true,
     "platform_data": {
       "twitter": {
-        "reply_settings": "following"
+        "reply_settings": "following",
+        "alt_texts": ["A linen jacket in sea green on a wooden hanger"]
       }
     }
   }'
@@ -293,6 +451,10 @@ Response (HTTP 200) once published:
 {
   "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
   "text": "1/ Our spring launch is here.",
+  "segments": [
+    { "text": "2/ Every piece is made to order." },
+    { "text": "3/ Shop the collection: https://example.com/spring" }
+  ],
   "status": "published",
   "hidden": false,
   "retry_count": 0,
@@ -320,8 +482,8 @@ SocialAPI.ai requests these scopes when the person connects the account, through
 
 | Scope | Purpose |
 |---|---|
-| `tweet.write` | Publish and delete posts |
-| `media.write` | Upload images, video, and GIFs |
+| `tweet.write` | Publish, edit, and delete posts |
+| `media.write` | Upload photos, video, GIFs, and subtitles |
 | `tweet.read` | Read the published post back |
 | `users.read` | Identify the account |
 | `offline.access` | Renew the access token |

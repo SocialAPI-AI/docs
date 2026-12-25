@@ -1,11 +1,11 @@
 ---
 title: X / Twitter API
 sidebarTitle: "Overview"
-description: Connect X accounts through your own X app to publish posts and threads with media, read and moderate replies, send DMs, and read mentions.
+description: Connect X accounts through your own X app to publish and edit posts, answer replies, send DMs, search X, and get real-time events.
 icon: "x-twitter"
 ---
 
-The X / Twitter API in SocialAPI.ai connects an X account through an X developer app that you create. It publishes posts and threads with images, video, or a GIF, reads and moderates replies, reads and sends direct messages (DMs), and reads mentions. SocialAPI.ai has no shared X app: X bills usage to the developer account that owns the app, so every call on your X accounts is billed to you by X. See [Why X uses your own app](/guides/platform-credentials#why-x-uses-your-own-app).
+The X / Twitter API in SocialAPI.ai connects an X account through an X developer app that you create. It publishes and edits posts and threads with photos, video, or a GIF, reads and moderates replies, reads and sends direct messages (DMs), reads and answers mentions, searches X, and manages reposts, Articles, Lists, and bookmarks. SocialAPI.ai has no shared X app: X bills usage to the developer account that owns the app, so every call on your X accounts is billed to you by X. See [Why X uses your own app](/guides/platform-credentials#why-x-uses-your-own-app) and [What X charges](#what-x-charges).
 
 ## At a glance
 
@@ -18,32 +18,35 @@ The X / Twitter API in SocialAPI.ai connects an X account through an X developer
 
 ## Capabilities
 
-An unsupported call returns `501 resource.not_supported` unless the table names another error. In DMs, these calls return `400`: an attachment (`validation.attachment_unsupported`), `text_format: "markers"` (`validation.text_format_unsupported`), unsending a message you sent (`validation.unsend_unsupported`), and a sender action (`validation.sender_action_unsupported`). An attachment on a comment reply also returns `400 validation.attachment_unsupported`.
+An unsupported call returns `501 resource.not_supported` unless the table names another error. In DMs, these calls return `400`: an audio or document attachment (`validation.attachment_unsupported`), `text_format: "markers"` (`validation.text_format_unsupported`), unsending a message you sent (`validation.unsend_unsupported`), and a sender action (`validation.sender_action_unsupported`).
 
 | Feature | Status | Condition |
 |---|---|---|
-| Publish a post | Yes | Text, up to 4 images, 1 video, or 1 GIF. See [X publishing](/platforms/twitter/publishing) |
+| Publish a post | Yes | Text, up to 20 photos, 1 video, 1 GIF, or a poll. See [X publishing](/platforms/twitter/publishing) |
+| Alt text, subtitles, content warnings, countries | Yes | See [Platform data fields](/platforms/twitter/publishing#platform-data-fields) |
 | Video cover | Partial | Cover image only, with `cover_url`. See [Video cover](/platforms/twitter/publishing#video-cover) |
-| Publish a thread | Yes | `segments`. Continuation posts are text only |
+| Publish a thread | Yes | `segments`. Each post of the thread takes its own media |
 | Publish a reply to a post | Yes | `platform_data.twitter.in_reply_to_tweet_id` |
+| Quote a post | Conditional | `platform_data.twitter.quote_tweet_id`. Only from an app on X's Enterprise plan |
 | Schedule a post | Yes | `scheduled_at` on the post |
-| First comment on a post | No | `first_comment` is ignored. Publish a thread or a reply instead |
-| Update a published post | No | `PATCH /v1/posts/{post_id}` returns `409 post.state_invalid` for a published post |
+| First comment on a post | Yes | `first_comment`, up to 280 characters |
+| Update a published post | Conditional | The text, within 30 minutes of publishing, on accounts with a paid X subscription. See [Update post](/platforms/twitter/publishing#4-update-post) |
 | Delete a published post | Yes | |
-| List posts | Yes | The account's posts and replies, without reposts, with like and reply counts |
-| List comments and replies | Yes | Replies to a post from the last 7 days. Older replies are not returned. See [X comments](/platforms/twitter/comments) |
-| Reply to a comment | Yes | |
+| List posts | Yes | The account's posts and replies, without reposts, with their public counts |
+| Post lookup, search, reposts, Articles, Lists, bookmarks, and other X features | Yes | See [X search, Articles, and Lists](/platforms/twitter/search-and-lists) |
+| List comments and replies | Yes | Replies of any age, on an X app with pay-per-use or Enterprise access. See [X comments](/platforms/twitter/comments) |
+| Reply to a comment | Conditional | Text, 1 image, or both. Only when `can_reply` is `true`: X accepts a reply to a post that mentions or quotes the account, or that the account wrote |
 | Hide or unhide a comment | Conditional | Only a reply in a conversation that the account's own post started. Elsewhere X refuses the action for that reply, and the call returns `501 resource.not_supported` |
-| Delete a comment | Conditional | Only a reply the account wrote. Deleting another person's reply returns `403 platform.twitter.forbidden` or `501 resource.not_supported`. `can_delete` is `false` on every reply, including the account's own |
-| Like a comment | No | X refuses like writes for apps on pay-per-use access. `can_like` is `false` |
-| Private reply to a comment | No | `501 resource.not_supported` |
-| DMs: list, read, send | Yes | Text only. X returns only the last 30 days of DMs. See [X direct messages](/platforms/twitter/messages) |
-| Mentions | Yes | Posts that mention the account. See [Mentions](/guides/mentions) |
-| Reply to a mention | No | `501 resource.not_supported` |
+| Delete a comment | Conditional | Only a reply the account wrote: `can_delete` is `true` on those |
+| Like a comment | Conditional | X accepts likes only from apps on its Enterprise plan. `can_like` is `false` |
+| Private reply to a comment | Yes | A text DM to the person who wrote it. See [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) |
+| DMs: list, read, send | Yes | Text, photos, GIFs, and videos, in 1:1 and group conversations. X returns only the last 30 days of DMs. New messages in a chat that X encrypts are not available through SocialAPI.ai: see [Encrypted chats](/platforms/twitter/messages#encrypted-chats) |
+| Mentions | Yes | Posts that mention the account. See [Mentions](#mentions) |
+| Reply to a mention | Yes | |
 | Reviews | No | X has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
 | Automations | No | `422 automation.platform_unsupported` |
-| Analytics | Partial | Live post metrics: Yes. Post history: once you [turn it on](#turn-on-post-history). Inbox metrics: Yes. Follower history and live account summary: No. See [Analytics](/guides/analytics) |
-| Webhook events | Partial | `account.connected`, `account.updated` when the account loses [permissions](/guides/permissions) you did not remove yourself, and the `post.*` events. X sends SocialAPI.ai no comment or DM events: read them with the inbox endpoints. Listing mentions sends `mention.received` ([Mentions you list](/guides/webhook-events#mentions-you-list)) |
+| Analytics | Partial | Live post metrics: Yes, see [Post metrics](#post-metrics). Post history: once you [turn it on](#turn-on-post-history). Inbox metrics: Partial, see [Inbox metrics](/guides/analytics#inbox-metrics). Follower history and live account summary: No. See [Analytics](/guides/analytics) |
+| Webhook events | Conditional | Replies, mentions, quotes, reposts, and DMs once you [turn on real-time events](#real-time-events). Always: `account.connected`, `account.disconnected` with `reason` `access_revoked` when X says that the account's access is no longer valid, `account.updated` when the account loses [permissions](/guides/permissions) you did not remove yourself, the `post.*` events, and `mention.received` when you list mentions ([Mentions you list](/guides/webhook-events#mentions-you-list)) |
 
 The cross-platform matrix is on [Platforms](/platforms/overview).
 
@@ -76,20 +79,125 @@ X-specific rules:
 
 - **Saved app credentials.** Without them, `POST /v1/accounts/connect` returns `412 byok.credentials_missing`. When X rejects the saved credentials, or refuses your app access to its API, the connection ends on your redirect URI with the `error` parameter set to `byok.credentials_invalid` or `byok.app_access_denied`.
 - **One app per brand.** A brand can use a different X app from your default one: see [Use your own X app](/platforms/twitter/own-app#use-a-different-app-for-one-brand).
-- **Reconnect.** X access tokens last 2 hours and SocialAPI.ai renews them. If renewal fails, for example because the person revoked access, the first call that fails returns `401 platform.twitter.auth` and the account is marked `token_expired`. Every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
-- **Media scope.** Uploading media needs the `media.write` scope. An account connected without it fails an upload with `403 platform.twitter.insufficient_scope` until the person reconnects.
+- **Reconnect.** X access tokens last 2 hours and SocialAPI.ai renews them. When X refuses a call and names the token as the cause, the call returns `401 platform.twitter.auth`, the account is marked `token_expired`, and SocialAPI.ai sends [`account.disconnected`](/guides/webhook-events#account-disconnected) with `reason` `access_revoked`. Every later call that acts on the account returns `403 account.reconnection_required` until you reconnect it. When X refuses the access without naming the token as the cause, the call returns `401 platform.twitter.unauthorized` and the account is marked `reconnect_recommended`: if it persists, reconnect it too. Both can happen after the person revoked access. See [Reconnect an account](/guides/connect-accounts#reconnect-an-account).
+- **Media scope.** Uploading media needs the `media.write` scope. On an account connected without it, a post or a DM with media fails with `403 platform.twitter.insufficient_scope`, and a comment reply with an image returns `403 platform.twitter.media_permission_missing`. Text replies and text DMs keep working. When `posts.write` is also missing from the account's `effective_permissions`, every post fails with `account.permission_missing`, text posts included. In each case, reconnect the account.
+- **Extra permissions.** Bookmarks, Lists, mutes, followers, likes, and Spaces need a permission you ask for by name: see [Ask for extra permissions](#ask-for-extra-permissions).
+
+### Ask for extra permissions
+
+An extra permission lets SocialAPI.ai use an X feature that a normal connection does not cover. Name each one in `extra_permissions` when you connect the account:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/accounts/connect \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "platform": "twitter",
+    "redirect_uri": "https://app.example.com/oauth/callback",
+    "extra_permissions": ["bookmarks", "lists"]
+  }'
+```
+
+The response has the same shape as in [Connect an account](#connect-an-account).
+
+| Extra permission | What it allows | X scopes |
+|---|---|---|
+| `bookmarks` | List, add, and remove bookmarks, and read bookmark folders | `bookmark.read`, `bookmark.write` |
+| `lists` | Read and manage Lists and their members, and read one Community by its ID | `list.read`, `list.write` |
+| `mutes` | List, mute, and unmute users | `mute.read`, `mute.write` |
+| `followers` | List the account's followers and the users it follows | `follows.read` |
+| `likes` | List the posts the account liked, and the users who liked a post | `like.read` |
+| `spaces` | Find Spaces and read one Space | `space.read` |
+
+- **Asked for by name only.** Connecting with every permission does not include them. `permissions` and `extra_permissions` are 2 separate lists.
+- **Add one later.** Connect the same account again with its current `brand_id`, which `GET /v1/accounts` returns, and name the new extra. The account then keeps the extras it already holds. Without `brand_id`, it keeps only the extras you name, and it moves to a new brand that counts against your plan.
+- **Check what an account holds.** `GET /v1/accounts` returns `extra_permissions` on X accounts, `[]` when the account holds none.
+- **Without it.** An endpoint that needs a missing extra returns `403 account.extra_permission_missing`, and `error.meta.extra_permission` names it. The rest of the account keeps working.
+- **Invalid values.** An unknown name returns `400 validation.extra_permission_unknown`. On another platform, `extra_permissions` returns `400 validation.extra_permissions_unsupported`.
 
 ## Comments
 
-SocialAPI.ai lists the replies to an X account's posts from the last 7 days, replies to them, hides and unhides replies in conversations that the account's own posts started, and deletes the replies the account wrote. Endpoints, fields, limits, and errors are in [X / Twitter comments](/platforms/twitter/comments).
+SocialAPI.ai lists the replies to an X account's posts, replies to them with text or an image, sends a DM to the person who wrote one, hides and unhides replies in conversations that the account's own posts started, and deletes the replies the account wrote. Endpoints, fields, limits, and errors are in [X / Twitter comments](/platforms/twitter/comments).
 
 ## Direct messages
 
-SocialAPI.ai lists an X account's DM conversations, reads their messages, and sends text DMs. X returns only the last 30 days of DMs. Endpoints, send rules, limits, and errors are in [X / Twitter direct messages](/platforms/twitter/messages).
+SocialAPI.ai lists an X account's DM conversations, reads their messages with photos and videos, and sends text, photos, GIFs, and videos to a person or a group. X returns only the last 30 days of DMs. Endpoints, send rules, limits, and errors are in [X / Twitter direct messages](/platforms/twitter/messages).
+
+## Mentions
+
+`GET /v1/accounts/{account_id}/mentions` lists the posts that mention the account, and `POST /v1/accounts/{account_id}/mentions/reply` answers one. X returns the account's 800 most recent mentions. The fields are in [Mentions](/guides/mentions).
+
+- **Only new mentions.** Send `since_id` with the `id` of a mention (`sapi_mnt_...`) or an X post ID to get only the mentions newer than it. It overrides `since`. Any other value returns `400 validation.field_invalid`.
+- **Reply.** Send the mention's `id`, or the X post ID, as `media_id`. A reply costs 1 interaction credit.
+- **X's price.** X bills $0.005 per mention read, or $0.001 when the connected account also owns your X app, and can also bill $0.010 for each author. The smallest read X offers is 5 mentions, so a `limit` below 5 can still bill 5.
+
+## Real-time events
+
+Real-time events send new replies, mentions, quotes, reposts, and DMs of an X account to your [webhooks](/guides/webhooks) as they happen. They are off by default, because X bills these events to your own X app, except `dm.sent`.
+
+Turn them on per account with `realtime_events_enabled`. First [save the Bearer Token of your X app](/platforms/twitter/own-app#save-the-bearer-token).
+
+```bash
+curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"realtime_events_enabled": true}'
+```
+
+The key needs the `accounts:manage` scope. The MCP tool `social_api_update_account_permissions` changes the same setting.
+
+Response (HTTP 200): the account, with `realtime_events_enabled` set to `true`. The other fields are as in [Turn on post history](#turn-on-post-history).
+
+| What happens on X | Webhook event | Permission it needs | X's price |
+|---|---|---|---|
+| A person replies to the account | `comment.received` | `comments.read` | $0.005 per reply |
+| A post mentions the account | `mention.received` | `comments.read` | $0.005 per mention |
+| A post quotes one of the account's posts | `mention.received` | `comments.read` | $0.005 per quote |
+| A person reposts one of the account's posts, or a post that mentions it | `repost.received` | `comments.read` | $0.005 per repost |
+| A person sends the account a DM | `dm.received` | `messages.read` | $0.010 per message |
+| The account sends a DM | `dm.sent` | `messages.read` | X does not bill it |
+
+The payloads are in [Webhook events](/guides/webhook-events). `comment.received` can also carry a reply to another person in a conversation the account takes part in.
+
+- **What stays silent.** The account's own posts, replies, and reposts send no event. Chats that X encrypts send none either: see [Encrypted chats](/platforms/twitter/messages#encrypted-chats).
+- **DM events carry text.** The event holds the text of a message. In a 1:1 conversation, the inbox stores the message without its photo or video, and adds them the next time that conversation's messages are read from X: see [Read messages](/platforms/twitter/messages#read-messages).
+- **Reposts carry IDs only.** To see who reposted, call [`GET /v1/platforms/twitter/accounts/{account_id}/posts/{post_id}/reposted-by`](/platforms/twitter/search-and-lists#reposts).
+- **Limit.** X allows 1,500 event subscriptions for each X app on self-serve access. An account with real-time events uses up to 6.
+- **Turn it off.** Send `false`. It also turns off when you disconnect the account, remove the Bearer Token, remove the saved X app or save another one, or reconnect the account through an app without a Bearer Token.
+
+Turning them on can return the [codes of every X call](/guides/errors#x-linkedin-and-youtube) and these errors:
+
+- **`400 byok.bearer_token_missing`, `400 byok.bearer_token_refused`.** No Bearer Token is saved for the X app, or X refused the saved one. Save the app's current Bearer Token.
+- **`403 account.permission_missing`.** The account has neither `comments.read` nor `messages.read`.
+- **`409 platform.twitter.subscription_limit`.** Your X app has reached its 1,500 subscriptions. Turn real-time events off for another account of this app, or connect the account through another X app.
+- **`409 platform.twitter.subscription_exists`, `409 platform.twitter.webhook_limit`.** Your X app already has a subscription for this account that was made outside SocialAPI.ai, or as many webhooks as X allows. Remove one on X, then try again.
+- **`400 platform.twitter.webhook_check_failed`.** X could not verify your X app. Save the app's current Client Secret, then try again.
+- **`400 platform.twitter.realtime_refused`.** X refused for another reason. `error.message` carries it.
+- **`409 resource.conflict`.** Another request was changing the account at that moment. Send the request again.
+- **`400 validation.realtime_events_unsupported`.** The account is not on X.
+
+## Post metrics
+
+`GET /v1/posts/{post_id}/metrics` returns the counts of an X post: likes, replies, reposts, bookmarks, views, and video views. A call within 10 minutes of the last read of the same account uses the counts already read, so they can be up to 10 minutes old, and causes no new read. The fields are in [Analytics](/guides/analytics).
+
+A read returns the account's 100 most recent posts and replies, and X bills it to your X app: $0.005 per post, or $0.001 when the connected account also owns that app. One call can therefore bill up to $0.50 for the posts of each X account it reads, or up to $0.10 when that account also owns the app. X can also bill $0.010 for the author.
+
+A target whose post is not among those 100 carries the error `404 resource.not_found`, although the post is on X. So does a post published after the last read: call again 10 minutes later.
+
+Add `private_metrics=true` to get the figures X shows only to the author of the post:
+
+| Field | Meaning |
+|---|---|
+| `profile_visits` | Visits to the author's profile from the post |
+| `interactions` | Every interaction with the post |
+| `link_clicks` | Clicks on links in the post |
+| `total_watch_time_ms` | Total time the video was watched, in milliseconds. Video posts only |
+
+They are in the response for the account's own posts published less than 29 days ago, and are read from X on every call: X bills 1 more post read ($0.005) each time. An older post returns without them, with no error and no extra charge. When X refuses the read, the target keeps its other metrics and carries the error `403 platform.twitter.private_metrics_refused`.
 
 ## Turn on post history
 
-`GET /v1/posts/{post_id}/analytics` can return the daily likes and replies of an X post for its first 30 days. It is off by default, because X bills these post reads to your own X app, at your app's price. Turn it on per account with `post_series_enabled`:
+`GET /v1/posts/{post_id}/analytics` can return the daily likes, replies, and reposts of an X post for its first 30 days. It is off by default, because X bills these post reads to your own X app: see [What X charges](#what-x-charges). Turn it on per account with `post_series_enabled`:
 
 ```bash
 curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J \
@@ -111,50 +219,104 @@ Response (HTTP 200): the account, with `post_series_enabled` set to `true`.
   "permissions": null,
   "effective_permissions": ["posts.read", "posts.write", "comments.read", "comments.write", "messages.read", "messages.write", "analytics.read"],
   "partial_permissions": [],
-  "post_series_enabled": true
+  "extra_permissions": [],
+  "post_series_enabled": true,
+  "realtime_events_enabled": false
 }
 ```
 
 - The history starts the day you turn it on. Send `false` to turn it off and stop the reads X bills.
-- The metrics are `post_likes` and `post_comments` (replies). `post_shares` is `0` on X.
+- **What it reads.** SocialAPI.ai reads the account's 25 most recent posts and replies once a day. A post that is no longer among them gets no new points, so on an account that posts often, a post's history can end before its first 30 days.
+- **X's price.** This daily read bills up to $0.125 per account at $0.005 per post, or up to $0.025 when the account also owns your X app. X can also bill $0.010 for the author.
+- The metrics are `post_likes`, `post_comments` (replies), and `post_shares` (reposts).
 - `GET /v1/accounts` returns `post_series_enabled` on X accounts only. Turning it on for another platform returns `400 validation.post_series_unsupported`: posts on those platforms need no setting.
-- The key needs the `accounts:manage` scope. The setting has no MCP tool.
+- The key needs the `accounts:manage` scope. The MCP tool `social_api_update_account_permissions` changes the same setting.
+
+## What each feature needs from X
+
+Most features work with a normal connection and an X app on pay-per-use access. These need more:
+
+| What it needs | Features | Error without it |
+|---|---|---|
+| X's Enterprise plan for your X app | Quoting a post, and liking a comment | `403 platform.twitter.access_level` or `501 resource.not_supported`. A quote can also return `403 platform.twitter.reply_restricted` |
+| A paid X subscription on the account (Basic, Premium, or Premium+) | Editing a post, and posts longer than 280 characters | `403 platform.twitter.subscription_required`. A text that is too long returns `400 publishing.validation_failed` |
+| An X subscription that includes Articles, such as Premium+ | Creating or publishing an Article. X decides which subscriptions include them | `403 platform.twitter.subscription_required` |
+| X Premium or Premium+ on the account | Videos longer than 140 seconds or larger than 512 MB | `400 publishing.validation_failed` |
+| An [extra permission](#ask-for-extra-permissions) | Bookmarks, Lists, mutes, followers, likes, Spaces, and reading one Community by its ID | `403 account.extra_permission_missing` |
+| The [Bearer Token](/platforms/twitter/own-app#save-the-bearer-token) of your X app | Real-time events, post counts over the full archive, and the monthly post reads in the account's limits | `400 byok.bearer_token_missing`. The limits leave the keys out |
+
+## What X charges
+
+X bills your X developer account for each call. X sets these prices and can change them: the current list is on [X's pricing page](https://docs.x.com/x-api/getting-started/pricing). SocialAPI.ai's own credits are separate: see [Plans and usage](/guides/plans).
+
+| Call | X's price |
+|---|---|
+| Publish a post, each post of a thread, a first comment, an edit, a reply other than in the next row | $0.015. $0.200 when the post contains a URL |
+| Reply to a post that mentioned or quoted the account | $0.010 |
+| Alt text, countries, or content warnings on a media item | $0.005 per item |
+| Read a post, a reply, or a mention | $0.005 each. X can also bill $0.010 for each author |
+| Read the account's own posts, mentions, bookmarks, liked posts, and Lists, when the account also owns your X app | $0.001 each |
+| Read a user profile | $0.010 each |
+| Read the account's followers and followed users | $0.010 each. $0.001 when the account also owns your X app |
+| Read a DM | $0.010 per message |
+| Send a DM, or a DM to a commenter | $0.015. A DM to a commenter also bills $0.005 for reading the comment |
+| Delete a post or a reply, hide or unhide a reply | X's pricing page does not name these calls. It lists $0.010 for "Interaction: Delete" and $0.005 for "Content: Manage" |
+| Real-time events | $0.005 per reply, mention, quote, or repost, and $0.010 per DM received |
+
+The prices of search, Lists, bookmarks, trends, and the other X endpoints are next to each one in [X search, Articles, and Lists](/platforms/twitter/search-and-lists).
+
+`GET /v1/accounts/{account_id}/limits` returns what is left on your X app, on top of the posting caps:
+
+| Key | Meaning |
+|---|---|
+| `credit_balance_usd_cents` | Your X credit balance, in US dollar cents |
+| `credit_prepaid_usd_cents` | The part you paid for. It can be negative |
+| `credit_free_usd_cents` | The part X gave for free |
+| `post_reads_total`, `post_reads_remaining` | The monthly post reads of your X app, and how many are left. Needs the saved Bearer Token |
+| `post_reads_reset_day` | The day of the month on which the post reads start again. Needs the saved Bearer Token |
+
+A key that X does not return is absent.
 
 ## Limits
 
 | Limit | Value |
 |---|---|
-| Post text | 280 characters |
-| Media per post | 4 images, or 1 video, or 1 GIF |
-| Image | 5 MB. JPEG, PNG, GIF, or WebP |
-| Video | 512 MB and 140 seconds. MP4 |
-| Thread | Up to 25 continuation posts, each up to 280 characters |
+| Post text | 280 characters. 25,000 on an account with a paid X subscription |
+| Media per post | 20 photos, or 1 video, or 1 GIF |
+| Photo | 5 MB. JPEG, PNG, or WebP |
+| GIF | 15 MB |
+| Video | 512 MB and 140 seconds. MP4. On an account with X Premium or Premium+, 4,194,304,000 bytes and 125 minutes |
+| Thread | Up to 25 posts after the first one, each with the text and media limits of a post |
+| First comment | 280 characters |
+| Edits | 5 per post, within 30 minutes of publishing |
 | Posts | 25 per hour and 50 per 24 hours for each account: see [Posting velocity caps](/guides/rate-limits#posting-velocity-caps) |
-| X's own rate limit | `429 platform.twitter.rate_limit`. The same code is returned when X is temporarily unavailable. Credit rules: see [when a credit comes back](/guides/plans#when-a-credit-comes-back) |
-| X credits and spending cap | `402 platform.twitter.usage_capped` when your X app is out of credits or reached its spending limit. Add credits in the X Developer Console |
+| X's own rate limit | `429 platform.twitter.rate_limit`, with a `Retry-After` header when X says when the limit resets. Credit rules: see [when a credit comes back](/guides/plans#when-a-credit-comes-back) |
+| X unavailable | `503 platform.twitter.unavailable`. Retry later |
+| X credits and spending cap | `402 platform.twitter.usage_capped` when your X app is out of credits, or reached its spending limit or its monthly post reads. Add credits in the X Developer Console |
 
 ## Scopes
 
-You choose the app permissions (Read and write, and Direct message) on your own X app, as described in [Use your own X app](/platforms/twitter/own-app). SocialAPI.ai requests these scopes when the person connects the account. Each scope belongs to the account [permissions](/guides/permissions) in the last column, and the consent screen asks for the scopes of the permissions you selected.
+SocialAPI.ai requests these scopes when the person connects the account through [your own X app](/platforms/twitter/own-app). Each scope belongs to the account [permissions](/guides/permissions) in the last column, and the consent screen asks for the scopes of the permissions you selected.
 
 | Scope | Used for | Permissions |
 |---|---|---|
 | `tweet.read` | Read posts, replies, and mentions | Every account |
-| `tweet.write` | Publish and delete posts, reply to comments | `posts.write`, `comments.write` |
+| `tweet.write` | Publish, edit, repost, and delete posts, reply to comments | `posts.write`, `comments.write` |
 | `tweet.moderate.write` | Hide and unhide replies | `comments.write` |
 | `users.read` | Read profiles | Every account |
 | `dm.read` | Read DM conversations and messages | `messages.read` |
 | `dm.write` | Send DMs | `messages.write` |
-| `like.write` | Like and unlike posts. X refuses these calls for apps on pay-per-use access | `comments.write` |
-| `media.write` | Upload images, video, and GIFs for a post | `posts.write` |
+| `like.write` | Like and unlike posts. X accepts these calls only from apps on its Enterprise plan | `comments.write` |
+| `media.write` | Upload photos, video, and GIFs for a post, a comment reply, or a DM | `posts.write` |
 | `offline.access` | Keep the connection without asking the person again | Every account |
+
+The [extra permissions](#ask-for-extra-permissions) add their own scopes, which SocialAPI.ai requests only when you name them.
 
 ## Related
 
-- [X publishing](/platforms/twitter/publishing): fields, media rules, threads, and quirks for publishing
+- [X publishing](/platforms/twitter/publishing): fields, media rules, threads, edits, and quirks for publishing
 - [X comments](/platforms/twitter/comments): list, reply to, hide, and delete the replies to your posts
-- [X direct messages](/platforms/twitter/messages): list conversations and send text DMs
+- [X direct messages](/platforms/twitter/messages): list conversations and send text, photos, and videos
+- [X search, Articles, and Lists](/platforms/twitter/search-and-lists): post lookup, search, reposts, Articles, Lists, and bookmarks
 - [Use your own X app](/platforms/twitter/own-app): create the X app and save its credentials
-- [Platform apps](/guides/platform-credentials): which platforms use SocialAPI.ai's app and which use yours
-- [Platforms](/platforms/overview): the capability matrix
 - [Errors](/guides/errors): every error code

@@ -58,9 +58,9 @@ Response (HTTP 202): the usual connect response, described in [Connect accounts]
 
 | Permission | Covers |
 |---|---|
-| `posts.read` | Reading the account's posts from the platform, including posts published outside SocialAPI.ai: `POST /v1/accounts/{account_id}/sync`, stories, collaborators, and exports |
-| `posts.write` | Publishing, editing, and deleting posts, the platform's posting options, such as TikTok creator info, and accepting or declining collaborator invites |
-| `comments.read` | Reading comments and mentions, and the `comment.received` and `mention.received` webhooks |
+| `posts.read` | Reading the account's posts from the platform, including posts published outside SocialAPI.ai: `POST /v1/accounts/{account_id}/sync`, stories, collaborators, and exports. On X, also every read under [`/v1/platforms/twitter`](/platforms/twitter/search-and-lists) |
+| `posts.write` | Publishing, editing, and deleting posts, the platform's posting options, such as TikTok creator info, and accepting or declining collaborator invites. On X, also reposts, Articles, and changes to Lists, bookmarks, and mutes |
+| `comments.read` | Reading comments and mentions, and the `comment.received`, `mention.received`, and `repost.received` webhooks |
 | `comments.write` | Replying to, hiding, deleting, and liking comments, and replying to mentions |
 | `messages.read` | Reading conversations, messages, participant profiles, and follow status, and the `dm.*` webhooks |
 | `messages.write` | Sending, unsending, and reacting to messages, typing indicators and seen receipts, and private replies to comments |
@@ -97,6 +97,8 @@ An account can use a permission only on a platform that supports it. The other n
 - **Follows the selection.** The consent screen asks for the platform scopes of the permissions you selected. A platform scope that serves more than one permission can make the screen show more than you selected: Instagram asks for comments and for messages as 1 scope each, covering reading and writing. Facebook asks for messages as 1 scope, and asks for `pages_read_user_content` for both `comments.read` and `comments.write`. Pinterest asks for `boards:read` and `pins:read` for both `posts.read` and `posts.write`. Threads asks for publishing and deleting as 1 pair of scopes shared by `posts.write` and `comments.write`. X asks for `tweet.write` once for `posts.write` and `comments.write`. Google Ads asks for 1 scope that covers reading and writing campaigns, and for access to customer data only with `ads.write`. The account stays limited to your selection: an Instagram account connected with `comments.read` alone cannot reply to comments.
 - **The same for every selection.** The platform shows its fixed list of scopes. Google Business Profile asks for 3 identity scopes and 1 scope, `business.manage`, that covers all of its permissions. YouTube asks for 1 scope that covers everything except YouTube Analytics, which has a scope of its own: see [YouTube scopes](/platforms/youtube#scopes). TikTok (except a creator connection), WhatsApp, Zalo, Meta Ads, and TikTok Ads ask for no scope that depends on your selection. The account is still limited to your selection, and an account connected with `reviews.read` alone cannot reply to reviews.
 - **No selection step.** Telegram, Bluesky, and App Store Connect connect without a consent screen, so SocialAPI.ai alone enforces your selection.
+
+X also has extra permissions for bookmarks, Lists, mutes, followers, likes, and Spaces. They are a separate list, `extra_permissions`, that you name when you connect the account. `permissions: null`, which means every permission, does not include them: see [Ask for extra permissions](/platforms/twitter#ask-for-extra-permissions).
 
 Each platform's page lists the scopes it requests, under Scopes.
 
@@ -141,13 +143,13 @@ An account without a permission also stops receiving what it covers:
 
 When an account loses a permission you did not remove yourself, you receive an [`account.updated` webhook](/guides/webhook-events#account-updated) with `change` set to `permissions_reduced`. Reconnect the account to ask for the permission again.
 
-On X, when X refuses a call because the account's access lacks a scope, the call returns `403 platform.twitter.insufficient_scope`. `error.meta.scope` names the scope when it is known (`media.write` for a media upload). The account does not become `token_expired`. When the scope is named, the permissions that need it leave `effective_permissions` until you reconnect the account: `posts.write` for `media.write`.
+On X, when X refuses a call because the account's access lacks a scope, the call returns `403 platform.twitter.insufficient_scope`. `error.meta.scope` names the scope when it is known. The account does not become `token_expired`. When the scope is named, the permissions that need it leave `effective_permissions` until you reconnect the account: for example `messages.write` for `dm.write`. A post that fails to publish leaves the permissions as they are. So do two other refusals, after which text keeps working: a file in a DM, where `error.meta.scope` is `media`, and an image in a comment reply, which returns `403 platform.twitter.media_permission_missing` instead.
 
 On Google Ads, an audience or conversion request on an account without access to customer data returns `403 platform.google_ads.insufficient_scope`, and `ads.write` leaves `effective_permissions` until you reconnect the account. Other platforms return their own `platform.<name>.*` code for the same refusal and do not change `effective_permissions`.
 
 ## Invite links
 
-`POST /v1/invites` takes the same `permissions` field. The account the person connects gets exactly that list, and on a platform whose consent screen [follows the selection](#permissions-per-platform) the person is asked only for what those permissions need.
+`POST /v1/invites` takes the same `permissions` field. The account the person connects gets exactly that list, and on a platform whose consent screen [follows the selection](#permissions-per-platform) the person is asked only for what those permissions need. An invite takes no `extra_permissions`: ask for an X [extra permission](/platforms/twitter#ask-for-extra-permissions) when you connect the account yourself.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/invites \
@@ -178,7 +180,7 @@ The response and every item of `GET /v1/invites` return `permissions` as you set
 
 ## Change an account's permissions
 
-`PATCH /v1/accounts/{account_id}` replaces an account's permissions. Send `permissions` as a list, or `null` to give the account every permission, including ones added later. On an X account the same call takes `post_series_enabled`, alone or with `permissions`: see [Turn on post history for X](/platforms/twitter#turn-on-post-history).
+`PATCH /v1/accounts/{account_id}` replaces an account's permissions. Send `permissions` as a list, or `null` to give the account every permission, including ones added later. On an X account the same call takes `post_series_enabled` and `realtime_events_enabled`, alone or with `permissions`: see [Turn on post history for X](/platforms/twitter#turn-on-post-history) and [Real-time events](/platforms/twitter#real-time-events).
 
 ```bash
 curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J \
@@ -203,7 +205,7 @@ Response (HTTP 200): the account, with its new `permissions`, `effective_permiss
 }
 ```
 
-A request with neither `permissions` nor `post_series_enabled` returns `400 validation.field_required`. A value that is neither a list of strings nor `null` returns `400 validation.body_invalid`. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown`. An ID that is not one of your accounts, or that a [brand-restricted key](/guides/scoped-keys) cannot reach, returns `404 account.not_found`.
+A request with none of `permissions`, `post_series_enabled`, and `realtime_events_enabled` returns `400 validation.field_required`. A `permissions` value that is neither a list of strings nor `null`, or a value of the other two that is not `true` or `false`, returns `400 validation.body_invalid`. An empty list returns `400 validation.permissions_empty`, and an unknown name returns `400 validation.permission_unknown`. An ID that is not one of your accounts, or that a [brand-restricted key](/guides/scoped-keys) cannot reach, returns `404 account.not_found`.
 
 ### Removing a permission deletes data
 
@@ -248,6 +250,7 @@ An update is checked only when it changes `steps` or sets `status` to `active`. 
 - `400 validation.permission_unknown`: a value in `permissions` is not a permission. `error.meta.permission` names it.
 - `400 validation.permissions_empty`: `permissions` is an empty list.
 - `400 validation.permission_missing`: an Automation needs a permission the account does not have. `error.meta.permission` names it.
+- `403 account.extra_permission_missing`: an X endpoint needs an extra permission the account does not hold. `error.meta.extra_permission` names it. Connect the account again with its `brand_id` and ask for it.
 - `403 platform.twitter.insufficient_scope`: X refused the call because the account's access lacks a scope.
 - `403 platform.google_ads.insufficient_scope`: the Google Ads account's access does not cover customer data.
 - `403 platform.meta_ads.insufficient_scope`: the Meta Ads account's access lacks the Meta scope in `error.meta.scope`, such as `business_management`. The account keeps its permissions.
@@ -273,7 +276,7 @@ Invite endpoints need a full-access key. See [Scoped API keys](/guides/scoped-ke
 |---|---|
 | `social_api_connect_account` | Starts a connection. Accepts `permissions` |
 | `social_api_create_invite` | Creates an invite link. Accepts `permissions` |
-| `social_api_update_account_permissions` | Replaces an account's permissions. Send `unrestricted: true` for every permission. Sending neither `permissions` nor `unrestricted` returns an error |
+| `social_api_update_account_permissions` | Replaces an account's permissions. Send `unrestricted: true` for every permission. On X, it also takes `post_series_enabled` and `realtime_events_enabled`. Sending none of these 4 fields returns an error |
 
 See [MCP tools](/integrations/tools) for every tool.
 

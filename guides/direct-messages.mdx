@@ -51,6 +51,7 @@ Response (HTTP 200):
       "last_message_at": "2026-10-13T14:30:00Z",
       "status": "active",
       "unread_count": 1,
+      "encrypted": false,
       "created_at": "2026-10-13T14:30:00Z",
       "updated_at": "2026-10-13T14:30:00Z",
       "last_message_attachment": null,
@@ -135,7 +136,8 @@ The conversation's `capabilities` say what you can send into it: see [What a con
 | `last_message_attachment` | The kind of the latest message's first attachment, as `{ "type": "audio", "voice": true }`, or `null` when that message has none. On a conversation loaded from the platform's history, it can be `null` until you list the conversation's messages. `type` and `voice` mean the same as in [a message's `attachments`](#attachments-of-a-message) |
 | `capabilities` | What you can send and do in this conversation: see [What a conversation supports](#what-a-conversation-supports) |
 | `status` | `active` or `archived` |
-| `unread_count` | Messages received since you last marked the conversation as read. Always `0` on X, Zalo, and Bluesky |
+| `unread_count` | Messages received since you last marked the conversation as read. Always `0` on Zalo and Bluesky. On X, it goes up only while [real-time events](/platforms/twitter#real-time-events) are on |
+| `encrypted` | `true` once X has refused a message because it encrypts the chat: read and answer that chat in X. It goes back to `false` when a send succeeds or a newer message can be read. Always `false` on every other platform. See [Encrypted chats](/platforms/twitter/messages#encrypted-chats) |
 | `created_at`, `updated_at` | When SocialAPI.ai created and last updated the conversation, in ISO 8601 UTC |
 | `sync_state`, `last_synced_at` | `idle`, `syncing`, or `failed`, and when the list last completed a refresh. `sync_state` is set only when you pass `account_id`: see [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually) |
 
@@ -150,7 +152,7 @@ Every conversation carries a `capabilities` object that says what you can send a
 | `attachments` | The attachments the conversation accepts, each with `type` (`image`, `video`, `audio`, or `file`), `mime_types`, and `max_bytes`. A MIME type can be a wildcard, such as `video/*` or `*/*`. A `type` can appear twice with different sizes. `[]` means no attachments |
 | `max_attachments` | Attachments per send: `10`, or `0` when `attachments` is empty. Each one arrives as its own message |
 | `voice` | `true` when you can send a [voice note](#voice-notes) |
-| `max_text_length` | The longest `text`, in characters. On Instagram it counts bytes of UTF-8 |
+| `max_text_length` | The longest `text`, in characters. On Instagram it counts bytes of UTF-8. `0` on an encrypted X conversation |
 | `text_formats` | The values `text_format` accepts: `plain`, or `plain` and `markers`. See [Format the text](#format-the-text) |
 | `reply_to` | `true` when `reply_to_message_id` can quote an earlier message |
 | `reactions` | `true` when you can [react to a message](#react-to-a-message) |
@@ -171,7 +173,7 @@ Every conversation carries a `capabilities` object that says what you can send a
 | Telegram | Yes | Yes | 4,096 characters | Yes | Yes | Telegram's standard emojis only | Within 48 hours | Yes | No |
 | Bluesky | No | No | 1,000 characters | No | Yes | Any emoji | No | No | Yes |
 | Zalo | Yes | No | 2,000 characters | No | Yes | No | No | No | No |
-| X | No | No | 10,000 characters | No | No | No | No | No | No |
+| X | Yes | No | 10,000 characters | No | No | No | No | No | No |
 
 - **Instagram.** `capabilities.reply_to` is `true` on an account connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login) and `false` on one connected through Instagram Login. On Instagram Login, a send with `reply_to_message_id` returns `422 platform.instagram.invalid_parameter`: send the message without it.
 - **Telegram groups.** In a conversation that came from a Telegram group, `reply_to` and `reactions` are `false`. SocialAPI.ai supports private chats only: see [Who you can message](/platforms/telegram/messages#who-you-can-message).
@@ -187,7 +189,8 @@ This table shows what `capabilities.attachments` lists on each platform.
 | WhatsApp | JPEG, PNG: 5 MB | MP4, 3GPP: 16 MB | AAC, AMR, MP3, M4A, OGG: 16 MB | PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT: 100 MB |
 | Telegram | JPEG, PNG, WebP: 5 MB. GIF: 20 MB | Any video: 20 MB | Any audio: 20 MB | Any file: 20 MB |
 | Zalo | JPEG, PNG: 1 MB | No | No | PDF, DOC, DOCX, CSV: 5 MB |
-| Bluesky, X | No | No | No | No |
+| X | JPEG, PNG, WebP: 5 MB. GIF: 15 MB | MP4: 512 MB. X also limits the [length](/platforms/twitter/messages#send-photos-gifs-and-videos) | No | No |
+| Bluesky | No | No | No | No |
 
 Telegram and Zalo have their own rules:
 
@@ -254,7 +257,7 @@ Response (HTTP 200):
 | `attachments[]` key | Description |
 |---|---|
 | `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file`. Its `url` is a link to the post or reel, or to its image or video on Instagram's servers |
-| `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, it is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
+| `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, it is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment). X can refuse to open it without the X user's login: see [Read X messages](/platforms/twitter/messages#read-messages) |
 | `mime_type` | The MIME type. Absent when unknown |
 | `name` | The file name, or the title of shared content. Absent when unknown |
 | `size` | The size in bytes. Absent when unknown |
@@ -327,7 +330,7 @@ Each item of `attachments` names a media source:
 | `source_type` | Required. `url` (a public media URL), `media_id` (a file of your [media library](/guides/media)), or `platform_attachment_id` (media already uploaded to the platform). Another value, or none, returns `400 validation.attachment_invalid` |
 | `source` | Required. The URL, media ID, or platform attachment ID |
 | `type` | `image`, `video`, `audio`, or `file`. SocialAPI.ai infers it from the file extension for `url` and from the stored file for `media_id`, and treats an unknown extension as `file`. On Zalo, always set it. It is required for `platform_attachment_id`: without it the call returns `400 validation.attachment_type_required`. On Zalo, `sticker` (with `platform_attachment_id`) is also accepted: see [Zalo attachments](/platforms/zalo/messages#attachments) |
-| `caption` | Text shown with the attachment instead of as a separate message. WhatsApp (not on audio) and Telegram. Every other platform ignores it |
+| `caption` | Text shown with the attachment instead of as a separate message. WhatsApp (not on audio), Telegram, and X. Every other platform ignores it |
 | `voice` | `true` sends an audio attachment as a [voice note](#voice-notes) |
 
 ```bash
@@ -346,9 +349,9 @@ curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a
 
 A `url` attachment must be reachable without a login. Facebook accepts files up to 25 MB. Instagram accepts images up to 8 MB and video, audio, and PDF files up to 25 MB. SocialAPI.ai resolves every `media_id` before it sends anything, so an unknown or unfinished `media_id` returns `404 media.not_found` and sends no message. If a send fails part way, the earlier messages stay delivered. The error carries `error.meta.sent_count` (messages sent) and `error.meta.failed_index` (the item that failed, counting text as item 0 when present), so you can retry from there.
 
-Formats and sizes per platform are in [Attachment types and sizes](#attachment-types-and-sizes). X and Bluesky take text only: a request with an attachment returns `400 validation.attachment_unsupported`, and SocialAPI.ai sends none of its messages and uses no credit. On Zalo, set `type` on every `url` or `media_id` attachment: `file` for a document and `image` for an image. With `gif` or `sticker`, a `url` or `media_id` attachment fails on Zalo: send a sticker as a `platform_attachment_id`.
+Formats and sizes per platform are in [Attachment types and sizes](#attachment-types-and-sizes). Bluesky takes text only: a request with an attachment returns `400 validation.attachment_unsupported`, and SocialAPI.ai sends none of its messages and uses no credit. X takes photos, GIFs, and MP4 videos, and returns the same code for any other file. On Zalo, set `type` on every `url` or `media_id` attachment: `file` for a document and `image` for an image. With `gif` or `sticker`, a `url` or `media_id` attachment fails on Zalo: send a sticker as a `platform_attachment_id`.
 
-When Instagram or Facebook cannot fetch or accept the file, the send returns `422 platform.{platform}.attachment_failed`. On Zalo, a `file` attachment that SocialAPI.ai cannot download, or one over 5 MB, returns `422 platform.zalo.attachment_failed`, and an attachment Zalo refuses returns `400 validation.platform_param`. On Telegram, the error is `422 platform.telegram.attachment_failed` or `400 validation.telegram_bad_request`, depending on the attachment. On WhatsApp, the codes are in [WhatsApp errors](/guides/errors#whatsapp). See [X](/platforms/twitter/messages#attachments-are-refused), [Bluesky](/platforms/bluesky/messages#send-a-message), [Zalo](/platforms/zalo/messages#attachments), and [Telegram](/platforms/telegram/messages#send-messages).
+When Instagram or Facebook cannot fetch or accept the file, the send returns `422 platform.{platform}.attachment_failed`. On Zalo, a `file` attachment that SocialAPI.ai cannot download, or one over 5 MB, returns `422 platform.zalo.attachment_failed`, and an attachment Zalo refuses returns `400 validation.platform_param`. On Telegram, the error is `422 platform.telegram.attachment_failed` or `400 validation.telegram_bad_request`, depending on the attachment. On WhatsApp, the codes are in [WhatsApp errors](/guides/errors#whatsapp). On X, a file that cannot be downloaded returns `422 platform.twitter.attachment_failed`. See [X](/platforms/twitter/messages#send-photos-gifs-and-videos), [Bluesky](/platforms/bluesky/messages#send-a-message), [Zalo](/platforms/zalo/messages#attachments), and [Telegram](/platforms/telegram/messages#send-messages).
 
 ### Voice notes
 
@@ -374,7 +377,7 @@ curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a
 - **Recordings.** A `media_id` recording of up to 5 minutes and 25 MB, in WebM, MKV, Ogg, MP4, M4A, MOV, 3GP, 3G2, MP3, AAC, WAV, AMR, or FLAC. A recording that is longer, larger, in another format, or unreadable returns `400 validation.voice_note_invalid`: SocialAPI.ai sends nothing and uses no credit.
 - **Recordings sent by `url`.** SocialAPI.ai does not convert them. On WhatsApp and Telegram, the file at the URL must already be Ogg with the OPUS codec. Telegram shows a file of up to 1 MB as a voice note, and delivers a larger one, up to 20 MB, as a file.
 - **Other attachments.** Set `type` to `audio` on a voice note. With any other `type`, WhatsApp and Telegram return `400 validation.voice_unsupported`, and Instagram and Facebook ignore `voice` and send the file as usual. A `media_id` with `voice: true` and no `type` counts as a recording: a file that is not one returns `400 validation.voice_note_invalid`, and SocialAPI.ai sends nothing.
-- **Platforms without voice notes.** Zalo ignores `voice`. X and Bluesky refuse every attachment.
+- **Platforms without voice notes.** Zalo ignores `voice`. X takes no audio, and Bluesky takes no attachment.
 
 ### Interactive messages
 
@@ -540,14 +543,14 @@ Check these in order when a send fails:
 1. **`401`, `403 auth.insufficient_scope`.** The key is invalid, or a scoped key lacks `dms:send`.
 2. **`404 conversation.not_found`, `404 account.not_found`, `403 account.reconnection_required`.** The conversation is not yours or belongs to another connected account than `account_id`, or the account needs [reconnecting](/guides/connect-accounts#reconnect-an-account).
 3. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `messages.write` to send or unsend a message, or to send a reaction, a typing indicator, or a seen receipt, and `messages.read` to start or read an inbox sync. `error.meta.permission` names it. The conversation and message lists never return this error. Without `messages.read`, incoming messages are not added to them, and removing `messages.read` deletes the conversations and messages already there: see [Removing a permission deletes data](/guides/permissions#removing-a-permission-deletes-data).
-4. **`400 validation.*`.** The request is wrong. `error.meta.field` names the field when the error has one. The codes are in the section of each action on this page. `validation.sender_action_unsupported`, `validation.text_format_unsupported`, `validation.attachment_unsupported`, and `validation.unsend_unsupported` mean the platform lacks the feature: read `capabilities` on the conversation.
+4. **`400 validation.*`.** The request is wrong. `error.meta.field` names the field when the error has one. The codes are in the section of each action on this page. `validation.sender_action_unsupported`, `validation.text_format_unsupported`, `validation.attachment_unsupported`, and `validation.unsend_unsupported` mean the platform lacks the feature, or, for an attachment on X, that X does not take the file: read `capabilities` on the conversation.
 5. **`400 platform.instagram.window_closed`, `400 platform.facebook.window_closed`, `400 whatsapp.window_closed`, `422 platform.zalo.not_deliverable`, `403 telegram.cannot_message`.** The messaging window is closed, or the person has not messaged the Telegram bot yet or blocked it: see [The messaging window](#the-messaging-window).
 6. **`422 platform.instagram.thread_unavailable`, `422 platform.facebook.thread_unavailable`.** The platform refused to deliver to this conversation, which can be restricted or unavailable.
 7. **`422 platform.instagram.messaging_restricted`, `422 platform.facebook.messaging_restricted`.** The platform has restricted the account or Page from sending messages until a set time. Wait for the `Retry-After` header (when present) before sending again.
 8. **`403 platform.instagram.permission_denied`, `403 platform.facebook.permission_denied`.** The platform scopes granted at connect do not cover the action. Reconnect the account and approve every scope.
 9. **`429 validation.interaction_limit_exhausted`, `429 platform.{platform}.rate_limit`.** `interaction_limit_exhausted` means the plan's interaction allowance is used up until `period_end`: upgrade the plan to continue sooner, see [Plans and usage](/guides/plans). `rate_limit` is the platform's own limit: wait for the `Retry-After` header when it is present, see [Rate limits](/guides/rate-limits). `429 messaging.velocity_limit` and `429 platform.{platform}.throttled`: wait for the `Retry-After` header, then retry.
-10. **`501 resource.not_supported`.** The platform has no DMs or no reactions, or you reacted in a conversation that came from a Telegram group. On a send to X, the person does not accept DMs from the account: see [X](/platforms/twitter/messages#send-a-message).
-11. **`422 platform.{platform}.attachment_failed`.** Instagram or Facebook could not fetch or accept an attachment, or SocialAPI.ai could not download a `file` (Telegram, Zalo) or `audio` (Telegram) attachment, or that attachment is over its size limit. Check that the URL is public and the file is within the limits in [Attachment types and sizes](#attachment-types-and-sizes), then send again.
+10. **`501 resource.not_supported`.** The platform has no DMs or no reactions, or you reacted in a conversation that came from a Telegram group. On X, a refused send returns `403 platform.twitter.chat_encrypted`, a `platform.twitter.dm_*` code, or `403 platform.twitter.forbidden` when X gives no reason: see [When X refuses a message](/platforms/twitter/messages#when-x-refuses-a-message).
+11. **`422 platform.{platform}.attachment_failed`.** Instagram or Facebook could not fetch or accept an attachment, or SocialAPI.ai could not download an X attachment. On Telegram (`file` and `audio`) and Zalo (`file`), SocialAPI.ai could not download the attachment, or it is over its size limit. Check that the URL is public and the file is within the limits in [Attachment types and sizes](#attachment-types-and-sizes), then send again.
 
 When a conversation or a message is missing from a list, force a refresh with [`POST /v1/inbox/sync`](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
