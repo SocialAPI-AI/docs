@@ -137,7 +137,7 @@ The conversation's `capabilities` say what you can send into it: see [What a con
 | `capabilities` | What you can send and do in this conversation: see [What a conversation supports](#what-a-conversation-supports) |
 | `status` | `active` or `archived` |
 | `unread_count` | Messages received since you last marked the conversation as read. Always `0` on Zalo and Bluesky. On X, it goes up only while [real-time events](/platforms/twitter#real-time-events) are on |
-| `encrypted` | `true` when X encrypts the chat. Whether you can read and answer it through SocialAPI.ai is in `capabilities`: `max_text_length` is `0` when you cannot. Always `false` on every other platform. See [X encrypted chats](/platforms/twitter/encrypted-chats) |
+| `encrypted` | `true` when X encrypts the chat. While the account's mode for encrypted chats is Off, it becomes `true` only once X refuses a message you send. Whether you can read and answer it through SocialAPI.ai is in `capabilities`: `max_text_length` is `0` when you cannot. Always `false` on every other platform. See [X encrypted chats](/platforms/twitter/encrypted-chats) |
 | `created_at`, `updated_at` | When SocialAPI.ai created and last updated the conversation, in ISO 8601 UTC |
 | `sync_state`, `last_synced_at` | `idle`, `syncing`, or `failed`, and when the list last completed a refresh. `sync_state` is set only when you pass `account_id`: see [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually) |
 
@@ -247,11 +247,11 @@ Response (HTTP 200):
 | `sender_id`, `sender_name` | Who sent it |
 | `attachments` | Every attachment of the message. `[]` when there is none. See [Attachments of a message](#attachments-of-a-message) |
 | `reactions` | The emoji reactions on the message. `[]` when there is none. See [Reactions on a message](#reactions-on-a-message) |
-| `attachment_type`, `attachment_url` | The first attachment, or `null`. `attachment_type` keeps the platform's own label, such as `document`, `share`, `ig_reel`, or Zalo's `photo`, so it can differ from `attachments[].type`. On a message you receive on WhatsApp, on Telegram, or in an encrypted X chat, the URL is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
+| `attachment_type`, `attachment_url` | The first attachment, or `null`. `attachment_type` keeps the platform's own label, such as `document`, `share`, `ig_reel`, or Zalo's `photo`, so it can differ from `attachments[].type`. On a message you receive on WhatsApp or Telegram, and on an X message with `encrypted` set to `true`, the URL is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment) |
 | `reply_to` | `{ "platform_id": "..." }` when the message replies to an earlier message, otherwise `null` |
 | `status` | Outgoing messages only: `pending`, `sent`, `delivered`, `read`, or `failed`. It advances as the platform reports delivery |
 | `status_updated_at` | When `status` last changed. Outgoing messages only |
-| `encrypted` | `true` on a message of an [encrypted X chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt). Absent on every other message |
+| `encrypted` | `true` on a message that SocialAPI.ai decrypted in an [encrypted X chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt). Absent on every other message |
 | `created_at` | When the message was sent or received |
 
 ### Attachments of a message
@@ -259,7 +259,7 @@ Response (HTTP 200):
 | `attachments[]` key | Description |
 |---|---|
 | `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file`. Its `url` is a link to the post or reel, or to its image or video on Instagram's servers |
-| `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp, on Telegram, or in an encrypted X chat, it is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment). In other X chats, X can refuse to open it without the X user's login: see [Read X messages](/platforms/twitter/messages#read-messages) |
+| `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, and on an X message with `encrypted` set to `true`, it is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment). On every other X message, X can refuse to open it without the X user's login: see [Read X messages](/platforms/twitter/messages#read-messages) |
 | `mime_type` | The MIME type. Absent when unknown |
 | `name` | The file name, or the title of shared content. Absent when unknown |
 | `size` | The size in bytes. Absent when unknown |
@@ -551,7 +551,7 @@ Check these in order when a send fails:
 7. **`422 platform.instagram.messaging_restricted`, `422 platform.facebook.messaging_restricted`.** The platform has restricted the account or Page from sending messages until a set time. Wait for the `Retry-After` header (when present) before sending again.
 8. **`403 platform.instagram.permission_denied`, `403 platform.facebook.permission_denied`.** The platform scopes granted at connect do not cover the action. Reconnect the account and approve every scope.
 9. **`429 validation.interaction_limit_exhausted`, `429 platform.{platform}.rate_limit`.** `interaction_limit_exhausted` means the plan's interaction allowance is used up until `period_end`: upgrade the plan to continue sooner, see [Plans and usage](/guides/plans). `rate_limit` is the platform's own limit: wait for the `Retry-After` header when it is present, see [Rate limits](/guides/rate-limits). `429 messaging.velocity_limit` and `429 platform.{platform}.throttled`: wait for the `Retry-After` header, then retry.
-10. **`501 resource.not_supported`.** The platform has no DMs or no reactions, or you reacted in a conversation that came from a Telegram group. On X, a refused send returns `403 platform.twitter.chat_encrypted`, a `platform.twitter.dm_*` code, or `403 platform.twitter.forbidden` when X gives no reason: see [When X refuses a message](/platforms/twitter/messages#when-x-refuses-a-message).
+10. **`501 resource.not_supported`.** The platform has no DMs or no reactions, or you reacted in a conversation that came from a Telegram group. On X, a refused send returns `403 platform.twitter.chat_encrypted`, `409 platform.twitter.chat_key_changed`, a `platform.twitter.dm_*` code, or `403 platform.twitter.forbidden` when X gives no reason: see [When X refuses a message](/platforms/twitter/messages#when-x-refuses-a-message).
 11. **`422 platform.{platform}.attachment_failed`.** Instagram or Facebook could not fetch or accept an attachment, or SocialAPI.ai could not download an X attachment. On Telegram (`file` and `audio`) and Zalo (`file`), SocialAPI.ai could not download the attachment, or it is over its size limit. Check that the URL is public and the file is within the limits in [Attachment types and sizes](#attachment-types-and-sizes), then send again.
 
 When a conversation or a message is missing from a list, force a refresh with [`POST /v1/inbox/sync`](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
@@ -565,7 +565,7 @@ When a conversation or a message is missing from a list, force a refresh with [`
 
 ## Events
 
-SocialAPI.ai sends DM events to your [webhook endpoint](/guides/webhooks): [`dm.received`](/guides/webhook-events#dm-received), `dm.sent`, `dm.postback`, `dm.referral`, `dm.deleted`, and `dm.status.*`. Each is described, with the platforms that emit it, on [Webhook events](/guides/webhook-events#direct-messages). An account without the `messages.read` [permission](/guides/permissions) receives none of the `dm.*` events, except that, with `messages.write` alone, the account still receives `dm.status.read` on Instagram, `dm.status.delivered` and `dm.status.read` on Facebook, and, on WhatsApp, every `dm.status.*` event and `dm.sent` for messages sent through SocialAPI.ai. It receives no `dm.sent` and no `dm.status.sent` on Instagram or Facebook.
+SocialAPI.ai sends DM events to your [webhook endpoint](/guides/webhooks): [`dm.received`](/guides/webhook-events#dm-received), `dm.sent`, `dm.encrypted.received`, `dm.encrypted.sent`, `dm.postback`, `dm.referral`, `dm.deleted`, and `dm.status.*`. Each is described, with the platforms that emit it, on [Webhook events](/guides/webhook-events#direct-messages). An account without the `messages.read` [permission](/guides/permissions) receives none of the `dm.*` events, except that, with `messages.write` alone, the account still receives `dm.status.read` on Instagram, `dm.status.delivered` and `dm.status.read` on Facebook, and, on WhatsApp, every `dm.status.*` event and `dm.sent` for messages sent through SocialAPI.ai. It receives no `dm.sent` and no `dm.status.sent` on Instagram or Facebook.
 
 ## Use from an AI agent
 
