@@ -33,9 +33,23 @@ Every X account starts in Off. The mode of an account applies to all its encrypt
 | [Webhook events](#webhook-events) | None | `dm.encrypted.received`, `dm.encrypted.sent` | `dm.received`, `dm.sent` |
 | How to turn it on | API or dashboard | API or dashboard | Dashboard |
 
+### Encrypted chats in the conversation list
+
 In Pass-through and Decrypt, `encrypted` is `true` on a conversation that X encrypts. To know whether SocialAPI.ai can read and answer it, check `capabilities.max_text_length`: it is above `0` when SocialAPI.ai can, and `0` when it cannot.
 
 In Off, SocialAPI.ai learns that a chat is encrypted only when X refuses a message you send into it. `encrypted` then becomes `true` and `capabilities.max_text_length` becomes `0`. Both go back to their earlier values when a send succeeds or a newer message can be read.
+
+The last message of an encrypted 1:1 chat depends on whether SocialAPI.ai can read the chat:
+
+| Chat | `last_message` | `last_message_attachment` | `last_message_at` |
+|---|---|---|---|
+| In Off | The last message from before X encrypted the chat | The attachment of that message | The time of that message |
+| In Pass-through, or in Decrypt while `status` is not `ready` or before the [key renewal](#which-messages-you-can-read) | An empty string | `null` | The time of the latest activity that X reports for the chat |
+| In Decrypt, once SocialAPI.ai can read the chat | The latest decrypted message, with the [rules of other DMs](/guides/direct-messages#conversations) | The attachment of that message | The time of that message |
+
+- **When `last_message_at` moves.** In a chat that SocialAPI.ai cannot read, it moves when the conversation list is [refreshed from X](/platforms/twitter/messages#new-messages), and at once when [real-time events](/platforms/twitter#real-time-events) are on.
+- **A chat you already had in the inbox.** In Pass-through and Decrypt, it keeps its last message from before X encrypted it, and the time of that message, until X reports newer activity. The messages from before stay in the message list.
+- **Group chats.** In every mode, an encrypted group chat keeps its last message from before X encrypted it, and the time of that message.
 
 ## Who holds the key
 
@@ -312,7 +326,9 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 In Decrypt, the encrypted messages you can read depend on the account:
 
 - **The X account that owns your X app.** Every new encrypted message, and earlier ones: when SocialAPI.ai first reads a chat, it reads up to 100 of its most recent messages, with no 30-day limit.
-- **Every other account.** Encrypted messages from before the account was connected through your X app can be read only in X. In a chat that already existed when the account was connected, SocialAPI.ai renews the chat's key once after you turn on Decrypt: at the first new message it cannot decrypt, or at the first message you send into the chat through SocialAPI.ai, whichever comes first. Encrypted messages from before the renewal, the incoming message that caused it included, can be read only in X. SocialAPI.ai can read the messages after it.
+- **Every other account.** What you can read depends on whether the chat started before or after the account authorized your X app. For most accounts, that is when the account was connected to SocialAPI.ai.
+  - **A chat that started after.** Every new encrypted message, and earlier ones: when SocialAPI.ai first reads the chat, it reads up to 100 of its most recent messages, with no 30-day limit.
+  - **A chat that started before.** SocialAPI.ai renews the chat's key once after you turn on Decrypt: at the first new message it cannot decrypt, or at the first message you send into the chat through SocialAPI.ai, whichever comes first. Encrypted messages from before the renewal, the incoming message that caused it included, can be read only in X. SocialAPI.ai can read the messages after it.
 
 ## Webhook events
 
@@ -341,7 +357,7 @@ In Off, SocialAPI.ai makes no extra call to X for encrypted chats.
 | Limit | Value |
 |---|---|
 | Chats | 1:1 chats only. X opens encrypted group chats to no connected app |
-| History | The X account that owns your X app gets up to 100 of the most recent messages of each chat, with no 30-day limit. For every other account, see [Which messages you can read](#which-messages-you-can-read) |
+| History in Decrypt | Up to 100 of the most recent messages of a chat when SocialAPI.ai first reads it, with no 30-day limit. In some chats, the older ones can be read only in X: see [Which messages you can read](#which-messages-you-can-read) |
 | Text you send in Decrypt | 3,000 characters, and less when the encrypted message would pass X's 20 KB. Over that, the send returns `400 platform.twitter.dm_text_too_long` and sends nothing |
 | Files you send in Decrypt | 1 per request: more return `400 validation.attachment_unsupported` and send nothing. Photo 5 MB, GIF 15 MB, MP4 video 100 MB |
 | Size of a message at X | 20 KB for each encrypted message payload |
