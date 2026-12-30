@@ -265,13 +265,13 @@ try {
 
 ### When X refuses a pass-through call
 
-An X refusal comes back in SocialAPI.ai's [error envelope](/guides/errors). When X sent a problem description, `error.meta.type`, `error.meta.title`, and `error.meta.detail` hold X's own values, unchanged.
+An X refusal comes back in SocialAPI.ai's [error envelope](/guides/errors), with 1 of these codes:
 
-- **`platform.twitter.chat_request_refused`.** Every `4xx` from X other than `401`, `429`, and a missing scope. The HTTP status is X's own, for example `400` or `404`. Branch on the end of `error.meta.type`:
+- **`platform.twitter.chat_request_refused`.** Every `4xx` from X other than `401`, `402`, `429`, and a missing scope. The HTTP status is X's own, for example `400` or `404`. When X sent a problem description, `error.meta.type`, `error.meta.title`, and `error.meta.detail` hold X's own values, unchanged. Branch on the end of `error.meta.type`:
   - `recipient-key-changed`, when you send a message: the key of 1 of the 2 people changed, or an app was connected to or removed from 1 of the 2 accounts. Post a new conversation key, then send the message again, once.
   - `connected-app-keys-required`, when you post a conversation key: the request lacks the copy of the key for an X app that one of the 2 people authorized. Chat XDK 0.8.4 and later adds these copies: read the public keys again, post its `requestBody` unchanged, then send the message again.
   - `conversation-key-out-of-date`, when you send a message: the chat has a newer key. Read and decrypt the events of the chat again, then encrypt the message again and send it, once.
-- **X's `401`, `429`, and `5xx`, and a missing scope** have the code they have on all X calls, such as `401 platform.twitter.auth`, `429 platform.twitter.rate_limit`, or `403 platform.twitter.insufficient_scope`: see [Platform errors](/guides/errors#platform-errors).
+- **X's `401`, `402`, `429`, and `5xx`, and a missing scope** have the code they have on all X calls, such as `401 platform.twitter.auth`, `402 platform.twitter.usage_capped` when your X app has no credits left, `429 platform.twitter.rate_limit`, or `403 platform.twitter.insufficient_scope`: see [Platform errors](/guides/errors#platform-errors) and [X, LinkedIn, and YouTube](/guides/errors#x-linkedin-and-youtube).
 
 ## Read and answer in Decrypt
 
@@ -312,7 +312,7 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 X limits which encrypted messages a connected app can open:
 
 - **The X account that owns your X app.** Every new encrypted message, and earlier ones: when SocialAPI.ai first reads a chat, it reads up to 100 of its most recent messages, with no 30-day limit.
-- **Every other account.** Messages from before the account was connected through your X app can be read only in X. In a chat that already existed when the account was connected, SocialAPI.ai renews the chat's key once after you turn on Decrypt, at the first new message it cannot decrypt. That message and every earlier encrypted one can be read only in X. SocialAPI.ai can read the messages after it.
+- **Every other account.** Messages from before the account was connected through your X app can be read only in X. In a chat that already existed when the account was connected, SocialAPI.ai renews the chat's key once after you turn on Decrypt: at the first new message it cannot decrypt, or at the first message you send into the chat through SocialAPI.ai, whichever comes first. Encrypted messages from before the renewal, the incoming message that caused it included, can be read only in X. SocialAPI.ai can read the messages after it.
 
 ## Webhook events
 
@@ -360,12 +360,13 @@ Check these in order when a call on an encrypted chat fails:
 2. **`403 platform.twitter.chat_not_enabled`.** Encrypted chats are not available for your SocialAPI.ai account yet.
 3. **`400 validation.platform_unsupported`.** The account is not on X.
 4. **`400 validation.consent_required`, `400 validation.mode_invalid`.** The `PUT` lacks `consent: true`, or `mode` is neither `off` nor `passthrough`. Decrypt is turned on [in the dashboard](#turn-on-decrypt).
-5. **`409 platform.twitter.chat_off`.** You called a pass-through endpoint on an account in Off. Set the mode to Pass-through.
-6. **`403 platform.twitter.chat_encrypted`.** SocialAPI.ai cannot decrypt this chat: the mode is Off or Pass-through, the chat is a group chat, or `status` is not `ready`. [Read the setting](#read-the-setting), or answer the chat in X.
-7. **`409 platform.twitter.chat_key_changed`.** The other person's key changed and the message was not sent. Send it again.
-8. **`400 platform.twitter.dm_text_too_long`, `400 validation.attachment_unsupported`.** The text is too long for an encrypted chat, or the request has more than 1 attachment or a file X does not take: see [Limits](#limits).
-9. **`403 account.permission_missing`, `403 platform.twitter.insufficient_scope`.** The account lacks `messages.read` or `messages.write`, or the X connection lacks a scope. `error.meta.permission` or `error.meta.scope` names it. Add a missing permission as in [Permissions](/guides/permissions), or reconnect the account for a missing scope.
-10. **`platform.twitter.chat_request_refused`.** X refused a pass-through call: see [When X refuses a pass-through call](#when-x-refuses-a-pass-through-call).
+5. **`409 platform.twitter.subscription_limit`.** The account has [real-time events](/platforms/twitter#real-time-events) on, and your X app has no room for the 2 more event subscriptions that encrypted chats use. The mode is not changed. Turn real-time events off for another account of this app, then set the mode again.
+6. **`409 platform.twitter.chat_off`.** You called a pass-through endpoint on an account in Off. Set the mode to Pass-through.
+7. **`403 platform.twitter.chat_encrypted`.** SocialAPI.ai cannot decrypt this chat: the mode is Off or Pass-through, the chat is a group chat, or `status` is not `ready`. [Read the setting](#read-the-setting), or answer the chat in X.
+8. **`409 platform.twitter.chat_key_changed`.** The other person's key changed and the message was not sent. Send it again.
+9. **`400 platform.twitter.dm_text_too_long`, `400 validation.attachment_unsupported`.** The text is too long for an encrypted chat, or the request has more than 1 attachment or a file X does not take: see [Limits](#limits).
+10. **`403 account.permission_missing`, `403 platform.twitter.insufficient_scope`.** The account lacks `messages.read` or `messages.write`, or the X connection lacks a scope. `error.meta.permission` or `error.meta.scope` names it. Add a missing permission as in [Permissions](/guides/permissions), or reconnect the account for a missing scope.
+11. **`platform.twitter.chat_request_refused`.** X refused a pass-through call: see [When X refuses a pass-through call](#when-x-refuses-a-pass-through-call).
 
 When no error comes back but a message is missing, check these:
 
