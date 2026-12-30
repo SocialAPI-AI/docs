@@ -113,7 +113,7 @@ Response (HTTP 200):
 - **`platform_id`** is X's conversation ID. A conversation between 2 people has the form `{smaller_user_id}-{larger_user_id}`. A group conversation has a numeric ID.
 - **`participant_id`** is the X user ID of the member who sent the most recent message by anyone other than the connected account, as of when the conversation first appeared, and `participant_name` and `participant_picture` are that person's X name and profile picture. In a 1:1 conversation where only the connected account has written, `participant_id` is the other person's ID. `participant_name` and `participant_picture` are empty until that person writes, or until a message the account sends in X arrives as a [real-time event](/platforms/twitter#real-time-events). In a group conversation where no other member had written when it first appeared, `participant_id` is empty. In a group, `participant_name` and `participant_picture` later change to those of the member, other than the connected account, who wrote last, and `participant_id` stays the same. To know who wrote a message, read its `direction` and `sender_id`: see [Read messages](#read-messages).
 - **`unread_count`** goes up by 1 for each message received in a 1:1 conversation as a [real-time event](/platforms/twitter#real-time-events). It does not count group messages. `POST /v1/inbox/conversations/{conversation_id}/read` sets it back to `0`. Without real-time events it stays `0`.
-- **`encrypted`** is `true` once X has refused a message because it encrypts the chat: see [Encrypted chats](#encrypted-chats).
+- **`encrypted`** is `true` when X encrypts the chat: see [Encrypted chats](#encrypted-chats).
 - **30-day history.** X returns only the last 30 days of DMs. A conversation or message that is already more than 30 days old when SocialAPI.ai first reads the account never appears.
 - **First list after connecting.** The list starts with the conversations in the account's 100 most recent DMs. An older conversation appears when someone sends a new message in it.
 
@@ -156,9 +156,9 @@ Response (HTTP 200):
 The fields are described in [Read messages](/guides/direct-messages#read-messages). On X:
 
 - **Media.** `attachments` holds the photos, GIFs, and videos of a message. `type` is `image` for a photo and `video` for a video or a GIF, which X returns as MP4. An X post shared in a message is an attachment of `type` `file`, with the post's link in `url`. Its `attachment_type` is `share`.
-- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file.
-- **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns.
-- **`reply_to`** is `null`.
+- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file. In an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt, `url` is a SocialAPI.ai URL that opens with your API key.
+- **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) arrives without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns.
+- **`reply_to`** is `null`, except on a reply in an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt.
 - **`sender_id`** is the sender's X user ID, except on a message sent through SocialAPI.ai, where it is not an X user ID. `direction` is `outgoing` on every message the connected account wrote.
 - **`sender_name`** is the sender's X name, not the `@` username. It is empty on a message sent through SocialAPI.ai, and on one that arrived as `dm.sent`: `direction` says who wrote it.
 - **Delivery status.** On X, SocialAPI.ai does not report whether a message was delivered or read. A message sent through SocialAPI.ai has the `status` `pending`. In a 1:1 conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a 1:1 conversation, and no `status` otherwise.
@@ -198,7 +198,7 @@ Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A sta
 | `attachments` | Photos, GIFs, and videos: see [Send photos, GIFs, and videos](#send-photos-gifs-and-videos) |
 | `quick_replies`, `buttons`, `cards`, `list_sections` | Ignored. X sends the `text` alone. Without `text`, the call returns `400 validation.text_required` |
 | `message_tag` | Not supported. Any value returns `422 messaging.tag_not_supported`, and nothing is sent |
-| `reply_to_message_id` | Ignored. The message is sent as an ordinary message |
+| `reply_to_message_id` | Ignored: the message is sent as an ordinary message. It works in an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt, where `capabilities.reply_to` is `true` |
 
 - **Cost.** A send costs 1 interaction credit. When the plan's allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the request fails with a `validation.*` error before any message is sent: see [When a credit comes back](/guides/plans#when-a-credit-comes-back). Every `platform.twitter.*` code, `501 resource.not_supported`, and `404 resource.not_found` keep the credit. `422 messaging.tag_not_supported` is refused before any credit is charged.
 - **Who receives it.** X delivers a DM only to a person whose X message settings accept DMs from the connected account. When X refuses a send, the error code says why: see [When X refuses a message](#when-x-refuses-a-message).
@@ -265,6 +265,7 @@ Response (HTTP 200):
 ```
 
 - **Text only.** `buttons`, or an `attachment` without `text`, return `400 validation.field_not_supported`. An `attachment` sent with `text` or `buttons` returns `400 validation.attachment_conflict`. A missing `text` returns `400 validation.field_required`, and a `text` made only of spaces returns `400 validation.text_required`.
+- **Encrypted chats.** When your chat with the person is encrypted, the DM needs the account's mode to be Decrypt: see [Encrypted chats](#encrypted-chats). Otherwise it returns `403 platform.twitter.chat_encrypted`.
 - **Who receives it.** The author of the reply, when X lets the account message them. A reply the account wrote itself returns `400 validation.recipient_invalid`. `can_private_reply` is `true` on another person's reply when the account has `messages.write` and X names the author.
 - **Permission.** The account needs `messages.write`, and the API key needs the scope `inbox:write`.
 - **Cost.** No interaction credit. X bills your X app $0.005 for reading the reply, on top of $0.015 for the DM.
@@ -285,20 +286,26 @@ The full list is in [Errors](/guides/errors#x-direct-messages).
 
 ## Encrypted chats
 
-X encrypts 1:1 chats between accounts that have both set up X Chat, and more chats change over from 1 January 2027. New messages in an encrypted chat are not available through SocialAPI.ai: read and answer them in X. Other X DMs keep working.
+X encrypts 1:1 chats between accounts that have both set up X Chat, and more chats change over from 1 January 2027. You choose how SocialAPI.ai handles them for each X account:
 
-- **Sending to an encrypted chat.** The call returns `403 platform.twitter.chat_encrypted`, and the conversation's `encrypted` field becomes `true`.
-- **An encrypted conversation in the API.** Its earlier messages stay in `GET /v1/inbox/conversations/{conversation_id}/messages`. Its `capabilities` list no attachments and a `max_text_length` of `0`.
-- **When the chat works again.** `encrypted` goes back to `false` when a send succeeds or a newer message can be read.
+| Mode | Encrypted 1:1 chats in the endpoints on this page |
+|---|---|
+| Off (default) | Their new messages stay in X. A send returns `403 platform.twitter.chat_encrypted` |
+| Pass-through | Listed without their text. A send returns `403 platform.twitter.chat_encrypted`: your own server reads and answers them |
+| Decrypt on SocialAPI | Read and answered like other X DMs, with their own [text and file limits](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) |
 
-`encrypted` is on the conversations of every platform, and is `true` only on X.
+- **Can you answer it?** When SocialAPI.ai cannot decrypt a chat, its `capabilities` list no attachments and a `max_text_length` of `0`. Its messages from before X encrypted the chat stay in `GET /v1/inbox/conversations/{conversation_id}/messages`.
+- **Group chats.** An encrypted group chat is read and answered only in X, in every mode.
+- **Other platforms.** `encrypted` is on the conversations of every platform, and is `true` only on X.
+
+The modes, how to turn one on, and X's limits are in [X / Twitter encrypted chats](/platforms/twitter/encrypted-chats).
 
 ## What X does not allow
 
 | Action | Result |
 |---|---|
 | Send an audio file or a document | `400 validation.attachment_unsupported`. Send a link in `text` |
-| Read or answer an encrypted chat | `403 platform.twitter.chat_encrypted` on a send: see [Encrypted chats](#encrypted-chats) |
+| Read or answer an encrypted group chat | `403 platform.twitter.chat_encrypted` on a send. For encrypted 1:1 chats, see [Encrypted chats](#encrypted-chats) |
 | Quick replies, buttons, cards, or list menus | Ignored. The text is sent alone |
 | React to a message | `501 resource.not_supported` |
 | Unsend a message | `400 validation.unsend_unsupported` |
@@ -318,9 +325,9 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 | Messages per page | Default 25, up to 200 |
 | DM history | DMs already more than 30 days old when SocialAPI.ai first reads the account never appear |
 | Messages per conversation | History starts with the 100 most recent, from the last 30 days |
-| Message text | 10,000 characters |
+| Message text | 10,000 characters. 3,000 in an [encrypted chat](/platforms/twitter/encrypted-chats#limits) |
 | Text through the MCP tools `social_api_send_dm` and `social_api_private_reply_to_comment` | 1,000 bytes |
-| Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB and 140 seconds (10 minutes with X Premium or Premium+) |
+| Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB and 140 seconds (10 minutes with X Premium or Premium+). In an [encrypted chat](/platforms/twitter/encrypted-chats#limits), 1 per request and video 100 MB |
 | X's DM read limit | 15 requests per 15 minutes for each connected account |
 | X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours, and limits an X account to 500 sent DMs per day across every app |
 | X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped` on a send. Add credits in the X Developer Console |
@@ -339,7 +346,7 @@ Check these in order when an X DM call fails:
 4. **`403 account.permission_missing`.** The account lacks the [permission](/guides/permissions) the call needs: `messages.write` to send, `messages.read` to start or read a sync. `error.meta.permission` names it.
 5. **`403 platform.twitter.insufficient_scope`.** The X connection lacks `dm.read`, `dm.write`, or, for a file, `media.write`. Reconnect the account and approve every scope on X's consent screen.
 6. **`400 validation.field_required`, `400 validation.text_required`, `400 validation.attachment_unsupported`, `400 validation.participant_required`, `422 messaging.tag_not_supported`, `422 platform.twitter.attachment_failed`.** The request holds something X DMs cannot send: see [Send a message](#send-a-message). `validation.participant_required`: the conversation has no known recipient.
-7. **`403 platform.twitter.chat_encrypted`.** X encrypts this chat: read and answer it in X. See [Encrypted chats](#encrypted-chats).
+7. **`403 platform.twitter.chat_encrypted`, `409 platform.twitter.chat_key_changed`.** `chat_encrypted`: X encrypts this chat and SocialAPI.ai cannot decrypt it. [Turn on Decrypt](/platforms/twitter/encrypted-chats#turn-on-decrypt), or answer the chat in X. `chat_key_changed`: the other person's key changed and the message was not sent. Send it again.
 8. **`platform.twitter.dm_*`, `403 platform.twitter.forbidden`.** X refused the message. A `dm_*` code says why, and `forbidden` means that X gave no reason: see [When X refuses a message](#when-x-refuses-a-message).
 9. **`501 resource.not_supported`, `400 validation.sender_action_unsupported`.** X DMs have no reactions, typing indicator, or seen receipt through the API.
 10. **`503 platform.twitter.unavailable`, `503 platform.twitter.media_processing_timeout`, `503 platform.twitter.media_processing_failed`, `platform.twitter.api_error`, `500 system.internal`.** X is temporarily unavailable, or took too long to process a file: send again later. After `media_processing_failed`, use another file. After `api_error` or `system.internal` on a send, X answered with a server error or did not answer, and can have delivered the message: check in X whether it is there before you send it again.
@@ -360,7 +367,7 @@ The X connection needs `dm.read` to read DMs and `dm.write` to send them, and `m
 
 ## Events
 
-With `realtime_events_enabled` on, an X account sends `dm.received` for each message it receives and `dm.sent` for each message it sends, from SocialAPI.ai or from X. The switch is off by default. X bills $0.010 per `dm.received` and does not bill `dm.sent`: see [Real-time events](/platforms/twitter#real-time-events). On X, SocialAPI.ai does not report whether a message was delivered or read, so there are no `dm.status.*` events, and encrypted chats send no event. The payloads are in [Webhook events](/guides/webhook-events#dm-received).
+With `realtime_events_enabled` on, an X account sends `dm.received` for each message it receives and `dm.sent` for each message it sends, from SocialAPI.ai or from X. The switch is off by default. X bills $0.010 per `dm.received` and does not bill `dm.sent`: see [Real-time events](/platforms/twitter#real-time-events). On X, SocialAPI.ai does not report whether a message was delivered or read, so there are no `dm.status.*` events. An encrypted 1:1 chat sends events in Pass-through and Decrypt, and none in Off: see [Encrypted chats](/platforms/twitter/encrypted-chats#webhook-events). The payloads are in [Webhook events](/guides/webhook-events#dm-received).
 
 ## Use from an AI agent
 
@@ -379,6 +386,7 @@ No MCP tool starts an inbox sync. The tool list is in [MCP tools](/integrations/
 ## Related
 
 - [X / Twitter API](/platforms/twitter): capabilities, connect rules, limits, and scopes for X
+- [X / Twitter encrypted chats](/platforms/twitter/encrypted-chats): the 3 modes for the chats X encrypts
 - [X / Twitter comments](/platforms/twitter/comments): list and answer the replies to your X posts
 - [Direct messages](/guides/direct-messages): the cross-platform DM endpoints and fields
 - [Unified inbox](/guides/inbox#refresh-the-inbox-manually): start and poll an inbox sync

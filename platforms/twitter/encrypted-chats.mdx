@@ -1,0 +1,377 @@
+---
+title: X / Twitter encrypted chats
+sidebarTitle: "Encrypted chats"
+description: "Handle X's encrypted 1:1 chats through SocialAPI.ai: leave them in X, relay the encrypted data to your own server, or read and answer them in the inbox."
+---
+
+An encrypted chat is a 1:1 chat on X whose messages X encrypts end to end. X encrypts 1:1 chats between accounts that have both set up X Chat, and more chats change over from 1 January 2027. For each connected X account, you choose 1 of 3 modes for these chats: Off, Pass-through, or Decrypt on SocialAPI.
+
+The mode changes nothing for other X DMs: see [X / Twitter direct messages](/platforms/twitter/messages). Encrypted group chats can be read and answered only in X, in every mode.
+
+## The 3 modes
+
+Every X account starts in Off. The mode of an account applies to all its encrypted 1:1 chats.
+
+| | Off | Pass-through | Decrypt on SocialAPI |
+|---|---|---|---|
+| API value | `off` | `passthrough` | `decrypt` |
+| Who decrypts the messages | X's own apps | Your server, with X's Chat XDK | SocialAPI.ai |
+| Who holds the key for SocialAPI.ai's work | Nobody | You | SocialAPI.ai |
+| `GET /v1/inbox/conversations` | A chat you already had in the inbox stays, without its new messages | Lists the encrypted chats, without their text | Lists the encrypted chats like other X DMs |
+| `GET /v1/inbox/conversations/{conversation_id}/messages` | Messages from before X encrypted the chat | Messages from before X encrypted the chat | Every message SocialAPI.ai can decrypt |
+| `POST /v1/inbox/conversations/{conversation_id}/messages` | `403 platform.twitter.chat_encrypted` | `403 platform.twitter.chat_encrypted`. Send with the [pass-through endpoints](#pass-through-endpoints) | Sends the message |
+| [Webhook events](#webhook-events) | None | `dm.encrypted.received`, `dm.encrypted.sent` | `dm.received`, `dm.sent` |
+| How to turn it on | API or dashboard | API or dashboard | Dashboard |
+
+In every mode, `encrypted` is `true` on a conversation that X encrypts. To know whether SocialAPI.ai can read and answer it, check `capabilities.max_text_length`: it is above `0` when it can.
+
+In Off, SocialAPI.ai learns that a chat is encrypted when X refuses a message you send into it. `encrypted` then becomes `true`, and goes back to `false` when a send succeeds or a newer message can be read.
+
+## Who holds the key
+
+Each X account with X Chat has a private key, which its X Chat PIN unlocks. The key of the X account that owns your X app can open the 1:1 chats of every account connected through that app. The owner is the X account you signed in with to [create the app](/platforms/twitter/own-app#set-up-the-app).
+
+- **Off.** SocialAPI.ai has no key and makes no call to X about encrypted chats.
+- **Pass-through.** The key stays on your server. SocialAPI.ai relays X's encrypted data unchanged, never sees the text, and stores no message.
+- **Decrypt on SocialAPI.** SocialAPI.ai uses the PIN once, to unlock the key of the X account that owns your X app, and does not keep the PIN. It stores that key, sealed, until you turn the mode off.
+
+## Turn on Pass-through or Off
+
+`PUT /v1/platforms/twitter/accounts/{account_id}/encrypted-chat` sets the mode of one X account to `passthrough` or `off`:
+
+```bash
+curl -X PUT https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/encrypted-chat \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"mode": "passthrough", "consent": true}'
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "mode": "passthrough",
+  "status": "ready",
+  "role": "connected",
+  "owner_account_id": "acc_02HZ9X3Q4R5M6N7P8V2K0W1K",
+  "available": true,
+  "decrypt_available": true,
+  "guesses_remaining": null,
+  "dependent_accounts": 0,
+  "detail": ""
+}
+```
+
+| Field | Description |
+|---|---|
+| `mode` | Required. `passthrough` or `off`. `decrypt` and any other value return `400 validation.mode_invalid` |
+| `consent` | `true` confirms that SocialAPI.ai can handle the encrypted chats of this account. Required to leave Off: without it, the call returns `400 validation.consent_required`. Not needed to set `off`, or to go from Decrypt to Pass-through |
+
+No existing X connection needs a new scope for text. In the dashboard, the same choice is under **Settings** > **Integrations** > **Twitter integration**, in the **Encrypted chats** section, with one row per X account.
+
+## Turn on Decrypt
+
+Decrypt is turned on in the dashboard, which asks for the X Chat PIN of the X account that owns your X app. That X account must be connected to SocialAPI.ai too, so start with it:
+
+<Steps>
+  <Step title="Open the setting">
+    In the SocialAPI.ai dashboard, open **Settings** > **Integrations** > **Twitter integration** and go to **Encrypted chats**.
+  </Step>
+  <Step title="Turn it on for the account that owns your X app">
+    On the row of that X account, choose **Decrypt on SocialAPI** and enter its X Chat PIN. Check the PIN in X first: X limits the wrong tries.
+  </Step>
+  <Step title="Turn it on for your other X accounts">
+    Choose **Decrypt on SocialAPI** on the row of each other account connected through the same X app. These accounts need no PIN.
+  </Step>
+  <Step title="Check that it works">
+    Read the setting of each account, as in [Read the setting](#read-the-setting). `status` is `ready` when SocialAPI.ai can decrypt the account's chats.
+  </Step>
+</Steps>
+
+<Warning>
+  X deletes its backup of the account's X Chat key when no try is left, and that key cannot be recovered. If you are not sure of the PIN, open X Chat in X and check it there.
+</Warning>
+
+A PIN reset in X creates a new key. `status` then becomes `needs_pin`: enter the new PIN in the dashboard.
+
+## Read the setting
+
+`GET /v1/platforms/twitter/accounts/{account_id}/encrypted-chat` returns the same object as the `PUT`:
+
+```bash
+curl https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7P8V2K0W1J/encrypted-chat \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+| Field | Description |
+|---|---|
+| `mode` | `off`, `passthrough`, or `decrypt`. `GET /v1/accounts` returns the same value as `encrypted_chat_mode` on X accounts |
+| `status` | Whether the mode works, and what is missing when it does not. See the next table |
+| `role` | `owner`: this X account owns your X app. `connected`: another connected X account owns it. `none`: neither is known. Always `none` in Off |
+| `owner_account_id` | When `role` is `connected`, the SocialAPI.ai ID of the account that owns your X app. `null` otherwise |
+| `available` | `true` when your SocialAPI.ai account can use encrypted chats. When `false`, `mode` is `off`, and setting a mode or calling a pass-through endpoint returns `403 platform.twitter.chat_not_enabled` |
+| `decrypt_available` | `true` when Decrypt can be turned on |
+| `guesses_remaining` | How many PIN tries X says are left, after a wrong PIN. `null` otherwise |
+| `dependent_accounts` | On the account that owns your X app, how many accounts decrypt with its key |
+| `detail` | X's short reason when `status` is `x_refused`. Empty otherwise |
+
+| `status` | Meaning | What to do |
+|---|---|---|
+| `off` | The mode is Off | Nothing |
+| `ready` | The mode works | Nothing |
+| `no_chat_keys` | The X account has not set up X Chat | Set it up in X, then read the setting again |
+| `needs_pin` | Decrypt, on the account that owns your X app: SocialAPI.ai has no key for it, or the key changed in X | Enter the account's X Chat PIN in the dashboard |
+| `not_linked` | Decrypt: X does not list your X app for this account | When this X account owns your X app, confirm it in the dashboard and enter its PIN. Otherwise, check that the account has both `messages.read` and `messages.write` in `effective_permissions`: X lists an app only on accounts that let it read and send DMs |
+| `needs_owner` | Decrypt: the X account that owns your X app is not connected, or SocialAPI.ai has no valid key for it | Connect that account, then turn on Decrypt for it |
+| `x_refused` | X refused to answer | Read `detail` |
+
+## Turn a mode off
+
+Send `{"mode": "off"}` to the same `PUT`, or choose **Off** in the dashboard.
+
+<Warning>
+  Going from Decrypt to Off or to Pass-through deletes every message and preview of the account's encrypted chats from SocialAPI.ai. The messages stay in X.
+</Warning>
+
+- **Conversations.** A conversation that was in the inbox only because the mode listed it leaves the inbox. This also happens when you go from Pass-through to Off.
+- **The key.** When the account that owns your X app leaves Decrypt or is disconnected, SocialAPI.ai deletes its key. Every other account that used the key keeps its mode and its stored messages, and its `status` becomes `needs_owner`.
+
+## Pass-through endpoints
+
+These endpoints relay X's encrypted data for a chat client that you run. They work when the account's mode is Pass-through or Decrypt. In Off, they return `409 platform.twitter.chat_off`.
+
+Every path starts with `/v1/platforms/twitter/accounts/{account_id}/chat`.
+
+| Method | Path | X's endpoint | Key scope |
+|---|---|---|---|
+| `GET` | `/public-keys` | `GET /2/users/{id}/public_keys` of the connected account. With `ids`, `GET /2/users/public_keys` | `dms:read` |
+| `GET` | `/conversations` | `GET /2/chat/conversations` | `dms:read` |
+| `GET` | `/conversations/{conversation_id}` | `GET /2/chat/conversations/{id}` | `dms:read` |
+| `GET` | `/conversations/{conversation_id}/events` | `GET /2/chat/conversations/{id}/events` | `dms:read` |
+| `GET` | `/conversations/{conversation_id}/keys` | `GET /2/chat/conversations/{id}/keys` | `dms:read` |
+| `POST` | `/conversations/{conversation_id}/keys` | `POST /2/chat/conversations/{id}/keys` | `dms:send` |
+| `POST` | `/conversations/{conversation_id}/messages` | `POST /2/chat/conversations/{id}/messages` | `dms:send` |
+| `POST` | `/media/upload/initialize` | `POST /2/chat/media/upload/initialize` | `dms:send` |
+| `POST` | `/media/upload/{session_id}/append` | `POST /2/chat/media/upload/{id}/append` | `dms:send` |
+| `POST` | `/media/upload/{session_id}/finalize` | `POST /2/chat/media/upload/{id}/finalize` | `dms:send` |
+| `GET` | `/media/{conversation_id}/{media_hash_key}` | `GET /2/chat/media/{conversation_id}/{media_hash_key}` | `dms:read` |
+
+- **Requests.** Send the body that X's endpoint takes. Query parameters that X documents for the endpoint, such as `max_results` and `pagination_token`, reach X under the same name. Other parameters are left out.
+- **Answers.** A success has X's status and X's body, unchanged. It has no SocialAPI.ai field or envelope. The fields are in [X's X Chat documentation](https://docs.x.com/xchat/introduction).
+- **Conversation IDs.** `{conversation_id}` is X's own ID: the `platform_id` of the conversation in `GET /v1/inbox/conversations`, or the `platform_conversation_id` of a [webhook event](#webhook-events). It is not the SocialAPI.ai conversation `id`.
+- **Public keys.** Without `ids`, `/public-keys` returns the record of the connected account. `ids` takes up to 100 X user IDs, separated by commas.
+- **Group chats.** X's conversation list can hold encrypted group chats. SocialAPI.ai supports 1:1 chats only: an encrypted group chat is not in `GET /v1/inbox/conversations` and sends no webhook event, and calls with a group ID are not supported.
+- **Cost.** No pass-through endpoint costs a SocialAPI.ai credit. X bills your X app: see [What X charges](#what-x-charges).
+- **Not available.** No endpoint registers or replaces an X Chat key, sends a read receipt or a typing indicator, deletes a message, answers a message request, or changes a group or the chat settings. Do these in X.
+
+### Read and answer a chat from your server
+
+X's [Chat XDK](https://docs.x.com/xchat/chat-xdk/overview) decrypts and encrypts on your server. X ships it for TypeScript and JavaScript, Python, Go, Rust, C# and .NET, Java, Ruby, and PHP. This example uses Node.js 18 or later and version 0.8.4 of the Chat XDK:
+
+```bash
+npm install @xdevplatform/chat-xdk-server@0.8.4
+```
+
+It reads the last messages of a chat and answers. `X_CHAT_KEY` holds the X Chat private key of the X account that owns your X app, in base64. [Setup and identity](https://docs.x.com/xchat/chat-xdk/setup-and-identity) in X's documentation explains how to get that key and its version.
+
+```javascript
+import { createChat } from "@xdevplatform/chat-xdk-server";
+
+const ACCOUNT_ID = "acc_01HZ9X3Q4R5M6N7P8V2K0W1J";
+const CONVERSATION_ID = "1402789345612345678-1580123456789012345"; // platform_id of the conversation
+const BASE = `https://api.social-api.ai/v1/platforms/twitter/accounts/${ACCOUNT_ID}/chat`;
+
+async function call(path, body) {
+  const response = await fetch(BASE + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Authorization: `Bearer ${process.env.SOCAPI_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: body && JSON.stringify(body),
+  });
+  const json = await response.json();
+  if (!response.ok) throw Object.assign(new Error(json.error.message), json.error);
+  return json;
+}
+
+// The Chat XDK calls this when it needs the public keys of a person.
+async function resolvePublicKeys(userIds) {
+  const records = {};
+  const { data = [] } = await call(`/public-keys?ids=${userIds.join(",")}`);
+  for (const record of data) (records[record.user_id] ??= []).push(record);
+  return records;
+}
+
+const chat = await createChat({ resolvePublicKeys });
+const signingKeyVersion = process.env.X_CHAT_KEY_VERSION;
+chat.importKeys({ keys: Buffer.from(process.env.X_CHAT_KEY, "base64"), signingKeyVersion });
+chat.setIdentity({
+  userId: process.env.X_APP_OWNER_ID, // X user ID of the account that owns your X app
+  signingKeyVersion,
+  clientAppId: process.env.X_APP_ID, // numeric ID of your X app. Leave it out when the account owns the app
+});
+
+// Read: pass the key events and the messages together.
+const page = await call(`/conversations/${CONVERSATION_ID}/events?max_results=50`);
+const { events } = await chat.decryptEventsAsync({
+  events: [
+    ...(page.meta?.conversation_key_events ?? []),
+    ...(page.data ?? []).map((item) => item.encoded_event),
+  ],
+});
+for (const { event } of events) {
+  if (event.type === "message") console.log(event.senderId, event.content?.text);
+}
+
+// Answer: post the requestBody of the Chat XDK as it is.
+async function send(text) {
+  const message = await chat.encryptMessageAsync({ conversationId: CONVERSATION_ID, text });
+  return call(`/conversations/${message.restConversationId}/messages`, message.requestBody);
+}
+
+const text = "Yes, the blue one ships today.";
+try {
+  await send(text);
+} catch (error) {
+  // A key changed since the last message: post a new conversation key, then send once more.
+  const type = error.meta?.type ?? "";
+  if (!type.endsWith("recipient-key-changed") && !type.endsWith("connected-app-keys-required")) throw error;
+  const { keyChange } = await chat.recoverSendAsync({
+    conversationId: CONVERSATION_ID,
+    problem: "recipientKeyChanged",
+  });
+  await call(`/conversations/${keyChange.restConversationId}/keys`, keyChange.requestBody);
+  await send(text);
+}
+```
+
+- **Skip what you do not know.** The type of an event is known only after you decrypt it. Besides `message`, a chat holds typing indicators, read receipts, and other types.
+- **Start a chat.** Post the `requestBody` of `prepareConversationKeyChangeAsync` to `/conversations/{conversation_id}/keys`, then send the first message.
+- **Real-time messages.** The `data.event` object of a [`dm.encrypted.received`](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent) event goes to the same call: pass its `conversation_key_change_event`, when present, and its `encoded_event` to `decryptEventsAsync`.
+- **Files.** Build the message, encrypt the file with the Chat XDK, upload it with the `/media/upload` endpoints, then send the message: see [X's media guide](https://docs.x.com/xchat/media).
+
+### When X refuses a pass-through call
+
+An X refusal comes back in SocialAPI.ai's [error envelope](/guides/errors). When X sent a problem description, `error.meta.type`, `error.meta.title`, and `error.meta.detail` hold X's own values, unchanged.
+
+- **`platform.twitter.chat_request_refused`.** X refused the request. The HTTP status is X's own, for example `400`. Branch on the end of `error.meta.type`:
+  - `recipient-key-changed`: the other person's key changed. Post a new conversation key, then send the message again, once.
+  - `connected-app-keys-required`: the conversation key lacks the copy for an X app that one of the 2 people authorized. Chat XDK 0.8.4 and later adds these copies.
+- **Every other X error** has the code it has on all X calls, such as `401 platform.twitter.auth`, `403 platform.twitter.insufficient_scope`, or `429 platform.twitter.rate_limit`: see [X, LinkedIn, and YouTube](/guides/errors#x-linkedin-and-youtube).
+
+## Read and answer in Decrypt
+
+In Decrypt, an encrypted 1:1 chat works through the same endpoints as other X DMs: see [X / Twitter direct messages](/platforms/twitter/messages). Send into one with the same request:
+
+```bash
+curl -X POST "https://api.social-api.ai/v1/inbox/conversations/7f1c4e2b-2841-41a8-85d7-27b0f37ac067/messages" \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "text": "Yes, the blue one ships today."
+  }'
+```
+
+The response is the one in [Your first message](/platforms/twitter/messages#your-first-message). A send costs 1 interaction credit. The conversation's `capabilities` differ from those of other X DMs:
+
+| `capabilities` key | Encrypted chat, `status` `ready` | Other X DM |
+|---|---|---|
+| `max_text_length` | `3000` | `10000` |
+| `max_attachments` | `1` | `10` |
+| `attachments` | JPEG, PNG, or WebP photo up to 5 MB, GIF up to 15 MB, MP4 video up to 100 MB | JPEG, PNG, or WebP photo up to 5 MB, GIF up to 15 MB, MP4 video up to 512 MB |
+| `reply_to` | `true`: `reply_to_message_id` quotes the message with this `platform_id` | `false` |
+| `reactions` | `false` | `false` |
+
+- **Chats that stay locked.** On an encrypted group chat, and on every encrypted chat while `status` is not `ready`, `max_text_length` is `0`, `attachments` is `[]`, and a send returns `403 platform.twitter.chat_encrypted`.
+- **Messages.** Each message of an encrypted chat has `encrypted` set to `true` in the message list. The field is absent on every other message.
+- **Files you receive.** The `url` of an attachment is `https://api.social-api.ai/v1/inbox/media/{media_id}`. Call it with your API key and the scope `dms:read` to get the decrypted file.
+- **Files need the media scope.** Sending or opening a file needs X's `media` scope, which an account has when it was connected with the `posts.write` [permission](/guides/permissions). Without it, the call returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with `posts.write`. Text messages keep working.
+- **DM to a commenter.** [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) works, with text only, when your chat with that person is encrypted.
+- **The other person's key changed.** SocialAPI.ai tries once more. When X refuses again, the send returns `409 platform.twitter.chat_key_changed` and the message was not sent: send it again.
+- **Edits and deletes.** When X reports that a message was edited or deleted, SocialAPI.ai changes or removes it too.
+- **Read state.** Marking a conversation as read changes it in SocialAPI.ai only. The other person sees no read receipt or typing indicator from SocialAPI.ai.
+
+## Webhook events
+
+SocialAPI.ai sends an event for each encrypted message when [real-time events](/platforms/twitter#real-time-events) are on for the account and the mode is Pass-through or Decrypt:
+
+| Mode | Events | Content |
+|---|---|---|
+| Off | None | |
+| Pass-through | `dm.encrypted.received`, `dm.encrypted.sent` | X's encrypted event, in `data.event` |
+| Decrypt | `dm.received`, `dm.sent` | The decrypted text, with `data.encrypted` set to `true` |
+
+An encrypted group chat sends no event. Without real-time events, new messages of a chat in Decrypt appear after a refresh, as for other X DMs: see [New messages](/platforms/twitter/messages#new-messages). In Pass-through, read them with `/conversations/{conversation_id}/events`. The payloads are in [Encrypted chat events](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent) and [`dm.received`](/guides/webhook-events#dm-received).
+
+## Automations
+
+Where [Automations](/guides/automations) run on X, they work on these chats in Decrypt like on other DMs, the firing history and preview show no message text, and a pass-through message fires no Automation.
+
+## What X charges
+
+Turning on Pass-through or Decrypt makes calls that X bills to your own X app. With real-time events on, X bills about $0.010 for each encrypted message the account receives, and does not bill those it sends. X has not published its prices for reading and sending encrypted messages: check your usage in the X Developer Console. The prices X publishes are in [What X charges](/platforms/twitter#what-x-charges).
+
+In Off, encrypted chats cause no call to X, so X bills nothing for them.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Chats | 1:1 chats only. X opens encrypted group chats to no connected app |
+| History | The X account that owns your X app gets its earlier encrypted messages. Every other account gets the messages from setup on. In a chat that already exists, these start when the chat's key next changes |
+| Text you send in Decrypt | 3,000 characters |
+| Files you send in Decrypt | 1 per request. Photo 5 MB, GIF 15 MB, MP4 video 100 MB |
+| Size of a message at X | 20 KB for each encrypted message payload |
+| Size of a file at X | 100 MB |
+| X's send limits | 1,000 messages per 15 minutes and 50,000 per 24 hours for each connected account |
+| X's read limits | 100 requests for the events of a chat per 15 minutes and 10,000 per 24 hours for each connected account |
+| User IDs in `ids` of `/public-keys` | 100 per request |
+
+Past one of X's rate limits, a call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets.
+
+## Errors and debugging
+
+Check these in order when a call on an encrypted chat fails:
+
+1. **`401`, `403 auth.insufficient_scope`, `404 account.not_found`.** The API key is invalid, a scoped key lacks the scope the call needs, or the account is not yours: see [Scopes](#scopes).
+2. **`403 platform.twitter.chat_not_enabled`.** Encrypted chats are not available for your SocialAPI.ai account yet.
+3. **`400 validation.platform_unsupported`.** The account is not on X.
+4. **`400 validation.consent_required`, `400 validation.mode_invalid`.** The `PUT` lacks `consent: true`, or `mode` is neither `off` nor `passthrough`. Decrypt is turned on [in the dashboard](#turn-on-decrypt).
+5. **`409 platform.twitter.chat_off`.** You called a pass-through endpoint on an account in Off. Set the mode to Pass-through.
+6. **`403 platform.twitter.chat_encrypted`.** SocialAPI.ai cannot decrypt this chat: the mode is Off or Pass-through, the chat is a group chat, or `status` is not `ready`. [Read the setting](#read-the-setting), or answer the chat in X.
+7. **`409 platform.twitter.chat_key_changed`.** The other person's key changed and the message was not sent. Send it again.
+8. **`403 account.permission_missing`, `403 platform.twitter.insufficient_scope`.** The account lacks `messages.read` or `messages.write`, or the X connection lacks a scope. `error.meta.permission` or `error.meta.scope` names it. Reconnect the account.
+9. **`platform.twitter.chat_request_refused`.** X refused a pass-through call: see [When X refuses a pass-through call](#when-x-refuses-a-pass-through-call).
+
+When no error comes back but a message is missing, check these:
+
+1. `status` in the setting is `ready`.
+2. The message is not older than the [history](#limits) X gives the account.
+3. For webhook events, `realtime_events_enabled` is `true` on the account, and your endpoint subscribes to the events of the mode.
+
+The full catalog is in [Errors](/guides/errors#x-encrypted-chats).
+
+## Scopes
+
+| Key scope | Account permission | Operations |
+|---|---|---|
+| `accounts:read` | None | Read the setting |
+| `accounts:manage` | None | Set the mode to Pass-through or Off |
+| `dms:read` | `messages.read` | `GET` pass-through endpoints |
+| `dms:send` | `messages.write` | `POST` pass-through endpoints |
+
+The endpoints of the inbox need the scopes in [X / Twitter direct messages](/platforms/twitter/messages#scopes). The X connection needs `dm.read` and `dm.write`, on top of `tweet.read` and `users.read`. The `/media` pass-through endpoints also need X's `media` scope, which an account has when it was connected with `posts.write`. Without it, they return `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`, and text messages keep working.
+
+## Use from an AI agent
+
+In Decrypt, the [direct message tools](/integrations/tools#direct-messages), such as `social_api_list_messages` and `social_api_send_dm`, read and answer encrypted 1:1 chats like other DMs. No MCP tool changes the mode or calls a pass-through endpoint.
+
+## Related
+
+- [X / Twitter direct messages](/platforms/twitter/messages): the DM endpoints, fields, and rules on X
+- [Real-time events](/platforms/twitter#real-time-events): get new messages on your webhooks as they arrive
+- [Webhook events](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent): the payload of each event
+- [Use your own X app](/platforms/twitter/own-app): create the X app and save its credentials
+- [Errors](/guides/errors#x-encrypted-chats): every error code of encrypted chats

@@ -137,7 +137,7 @@ The conversation's `capabilities` say what you can send into it: see [What a con
 | `capabilities` | What you can send and do in this conversation: see [What a conversation supports](#what-a-conversation-supports) |
 | `status` | `active` or `archived` |
 | `unread_count` | Messages received since you last marked the conversation as read. Always `0` on Zalo and Bluesky. On X, it goes up only while [real-time events](/platforms/twitter#real-time-events) are on |
-| `encrypted` | `true` once X has refused a message because it encrypts the chat: read and answer that chat in X. It goes back to `false` when a send succeeds or a newer message can be read. Always `false` on every other platform. See [Encrypted chats](/platforms/twitter/messages#encrypted-chats) |
+| `encrypted` | `true` when X encrypts the chat. Whether you can read and answer it through SocialAPI.ai is in `capabilities`: `max_text_length` is `0` when you cannot. Always `false` on every other platform. See [X encrypted chats](/platforms/twitter/encrypted-chats) |
 | `created_at`, `updated_at` | When SocialAPI.ai created and last updated the conversation, in ISO 8601 UTC |
 | `sync_state`, `last_synced_at` | `idle`, `syncing`, or `failed`, and when the list last completed a refresh. `sync_state` is set only when you pass `account_id`: see [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually) |
 
@@ -150,9 +150,9 @@ Every conversation carries a `capabilities` object that says what you can send a
 | `capabilities` key | Description |
 |---|---|
 | `attachments` | The attachments the conversation accepts, each with `type` (`image`, `video`, `audio`, or `file`), `mime_types`, and `max_bytes`. A MIME type can be a wildcard, such as `video/*` or `*/*`. A `type` can appear twice with different sizes. `[]` means no attachments |
-| `max_attachments` | Attachments per send: `10`, or `0` when `attachments` is empty. Each one arrives as its own message |
+| `max_attachments` | Attachments per send: `10`, `1` on an [encrypted X conversation](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) that SocialAPI.ai can decrypt, or `0` when `attachments` is empty. Each one arrives as its own message |
 | `voice` | `true` when you can send a [voice note](#voice-notes) |
-| `max_text_length` | The longest `text`, in characters. On Instagram it counts bytes of UTF-8. `0` on an encrypted X conversation |
+| `max_text_length` | The longest `text`, in characters. On Instagram it counts bytes of UTF-8. `0` on an encrypted X conversation that SocialAPI.ai cannot decrypt, and `3000` on one it can |
 | `text_formats` | The values `text_format` accepts: `plain`, or `plain` and `markers`. See [Format the text](#format-the-text) |
 | `reply_to` | `true` when `reply_to_message_id` can quote an earlier message |
 | `reactions` | `true` when you can [react to a message](#react-to-a-message) |
@@ -176,6 +176,7 @@ Every conversation carries a `capabilities` object that says what you can send a
 | X | Yes | No | 10,000 characters | No | No | No | No | No | No |
 
 - **Instagram.** `capabilities.reply_to` is `true` on an account connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login) and `false` on one connected through Instagram Login. On Instagram Login, a send with `reply_to_message_id` returns `422 platform.instagram.invalid_parameter`: send the message without it.
+- **X encrypted chats.** An encrypted 1:1 chat that SocialAPI.ai can decrypt has other limits and takes replies to a message: see [Read and answer in Decrypt](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
 - **Telegram groups.** In a conversation that came from a Telegram group, `reply_to` and `reactions` are `false`. SocialAPI.ai supports private chats only: see [Who you can message](/platforms/telegram/messages#who-you-can-message).
 
 ### Attachment types and sizes
@@ -250,6 +251,7 @@ Response (HTTP 200):
 | `reply_to` | `{ "platform_id": "..." }` when the message replies to an earlier message, otherwise `null` |
 | `status` | Outgoing messages only: `pending`, `sent`, `delivered`, `read`, or `failed`. It advances as the platform reports delivery |
 | `status_updated_at` | When `status` last changed. Outgoing messages only |
+| `encrypted` | `true` on a message of an [encrypted X chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt). Absent on every other message |
 | `created_at` | When the message was sent or received |
 
 ### Attachments of a message
@@ -257,7 +259,7 @@ Response (HTTP 200):
 | `attachments[]` key | Description |
 |---|---|
 | `type` | `image`, `video`, `audio`, `file`, or `sticker`, on every platform. A shared post or reel is a `file`. Its `url` is a link to the post or reel, or to its image or video on Instagram's servers |
-| `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, it is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment). X can refuse to open it without the X user's login: see [Read X messages](/platforms/twitter/messages#read-messages) |
+| `url` | Where to open or download the attachment. Empty when there is none. On a message you receive on WhatsApp or Telegram, it is a SocialAPI.ai URL: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment). X can refuse to open it without the X user's login: see [Read X messages](/platforms/twitter/messages#read-messages). In an encrypted X chat, it is a SocialAPI.ai URL |
 | `mime_type` | The MIME type. Absent when unknown |
 | `name` | The file name, or the title of shared content. Absent when unknown |
 | `size` | The size in bytes. Absent when unknown |
@@ -288,7 +290,7 @@ Each side has at most 1 reaction per message: a new reaction replaces the earlie
 | `text_format` | `plain` (default) or `markers`. See [Format the text](#format-the-text) |
 | `attachments` | A list of attachments, described below. Send at most `capabilities.max_attachments` per request |
 | `attachment_url` | Deprecated shorthand for one attachment, ignored when `attachments` is set. A public media URL |
-| `reply_to_message_id` | Makes the first message of the request a reply to the message with this `platform_id`. It works on Facebook, WhatsApp, Telegram, Zalo, Bluesky, and Instagram connected through Facebook Login. On Instagram connected through Instagram Login, the send fails with `422 platform.instagram.invalid_parameter`. X, and a conversation that came from a Telegram group, ignore the field |
+| `reply_to_message_id` | Makes the first message of the request a reply to the message with this `platform_id`. It works on Facebook, WhatsApp, Telegram, Zalo, Bluesky, and Instagram connected through Facebook Login. On Instagram connected through Instagram Login, the send fails with `422 platform.instagram.invalid_parameter`. X, and a conversation that came from a Telegram group, ignore the field, except X in an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) that SocialAPI.ai can decrypt |
 | `message_tag` | Instagram Login only: `HUMAN_AGENT`, see [The messaging window](#the-messaging-window). Any other value, and any value on another platform or on Instagram connected through [Facebook Login](/platforms/instagram#connect-through-facebook-login), returns `422 messaging.tag_not_supported` and sends nothing |
 | `quick_replies`, `buttons`, `cards` | Interactive content, described in [Interactive messages](#interactive-messages). Instagram and Facebook: set 1 of the 3. WhatsApp: `buttons` only. Zalo: `buttons`, or the first entry of `cards` without `text` and without `buttons`, and `quick_replies` is ignored: see [Zalo](/platforms/zalo/messages#buttons) |
 | `list_sections`, `list_button` | WhatsApp only: a list menu. See [WhatsApp messages](/platforms/whatsapp/messages#lists) |

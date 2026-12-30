@@ -40,7 +40,8 @@ An unsupported call returns `501 resource.not_supported` unless the table names 
 | Delete a comment | Conditional | Only a reply the account wrote: `can_delete` is `true` on those |
 | Like a comment | Conditional | X accepts likes only from apps on its Enterprise plan. `can_like` is `false` |
 | Private reply to a comment | Yes | A text DM to the person who wrote it. See [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) |
-| DMs: list, read, send | Yes | Text, photos, GIFs, and videos, in 1:1 and group conversations. X returns only the last 30 days of DMs. New messages in a chat that X encrypts are not available through SocialAPI.ai: see [Encrypted chats](/platforms/twitter/messages#encrypted-chats) |
+| DMs: list, read, send | Yes | Text, photos, GIFs, and videos, in 1:1 and group conversations. X returns only the last 30 days of DMs |
+| Encrypted chats | Conditional | 1:1 chats, once you choose Pass-through or Decrypt for the account. Encrypted group chats are read and answered only in X. While the chat is locked, a send returns `403 platform.twitter.chat_encrypted`. See [Encrypted chats](/platforms/twitter/encrypted-chats) |
 | Mentions | Yes | Posts that mention the account. See [Mentions](#mentions) |
 | Reply to a mention | Yes | |
 | Reviews | No | X has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
@@ -123,6 +124,8 @@ SocialAPI.ai lists the replies to an X account's posts, replies to them with tex
 
 SocialAPI.ai lists an X account's DM conversations, reads their messages with photos and videos, and sends text, photos, GIFs, and videos to a person or a group. X returns only the last 30 days of DMs. Endpoints, send rules, limits, and errors are in [X / Twitter direct messages](/platforms/twitter/messages).
 
+X encrypts some 1:1 chats. For each X account, you choose whether SocialAPI.ai leaves them in X, relays their encrypted data to your server, or decrypts them: see [X / Twitter encrypted chats](/platforms/twitter/encrypted-chats).
+
 ## Mentions
 
 `GET /v1/accounts/{account_id}/mentions` lists the posts that mention the account, and `POST /v1/accounts/{account_id}/mentions/reply` answers one. X returns the account's 800 most recent mentions. The fields are in [Mentions](/guides/mentions).
@@ -156,13 +159,15 @@ Response (HTTP 200): the account, with `realtime_events_enabled` set to `true`. 
 | A person reposts one of the account's posts, or a post that mentions it | `repost.received` | `comments.read` | $0.005 per repost |
 | A person sends the account a DM | `dm.received` | `messages.read` | $0.010 per message |
 | The account sends a DM | `dm.sent` | `messages.read` | X does not bill it |
+| A person sends the account a message in an encrypted 1:1 chat | `dm.encrypted.received` in Pass-through, `dm.received` in Decrypt | `messages.read` | About $0.010 per message |
+| The account sends a message in an encrypted 1:1 chat | `dm.encrypted.sent` in Pass-through, `dm.sent` in Decrypt | `messages.read` | X does not bill it |
 
 The payloads are in [Webhook events](/guides/webhook-events). `comment.received` can also carry a reply to another person in a conversation the account takes part in.
 
-- **What stays silent.** The account's own posts, replies, and reposts send no event. Chats that X encrypts send none either: see [Encrypted chats](/platforms/twitter/messages#encrypted-chats).
+- **What stays silent.** The account's own posts, replies, and reposts send no event. Encrypted chats send none while the account's mode for them is Off: see [Encrypted chats](/platforms/twitter/encrypted-chats#webhook-events).
 - **DM events carry text.** The event holds the text of a message. In a 1:1 conversation, the inbox stores the message without its photo or video, and adds them the next time that conversation's messages are read from X: see [Read messages](/platforms/twitter/messages#read-messages).
 - **Reposts carry IDs only.** To see who reposted, call [`GET /v1/platforms/twitter/accounts/{account_id}/posts/{post_id}/reposted-by`](/platforms/twitter/search-and-lists#reposts).
-- **Limit.** X allows 1,500 event subscriptions for each X app on self-serve access. An account with real-time events uses up to 6.
+- **Limit.** X allows 1,500 event subscriptions for each X app on self-serve access. An account with real-time events uses up to 6, or up to 8 when its [encrypted chats](/platforms/twitter/encrypted-chats) are in Pass-through or Decrypt.
 - **Turn it off.** Send `false`. It also turns off when you disconnect the account, remove the Bearer Token, remove the saved X app or save another one, or reconnect the account through an app without a Bearer Token.
 
 Turning them on can return the [codes of every X call](/guides/errors#x-linkedin-and-youtube) and these errors:
@@ -221,7 +226,8 @@ Response (HTTP 200): the account, with `post_series_enabled` set to `true`.
   "partial_permissions": [],
   "extra_permissions": [],
   "post_series_enabled": true,
-  "realtime_events_enabled": false
+  "realtime_events_enabled": false,
+  "encrypted_chat_mode": "off"
 }
 ```
 
@@ -260,8 +266,9 @@ X bills your X developer account for each call. X sets these prices and can chan
 | Read the account's followers and followed users | $0.010 each. $0.001 when the account also owns your X app |
 | Read a DM | $0.010 per message |
 | Send a DM, or a DM to a commenter | $0.015. A DM to a commenter also bills $0.005 for reading the comment |
+| Read or send a message in an encrypted chat | X has not published these prices. See [What X charges for encrypted chats](/platforms/twitter/encrypted-chats#what-x-charges) |
 | Delete a post or a reply, hide or unhide a reply | X's pricing page does not name these calls. It lists $0.010 for "Interaction: Delete" and $0.005 for "Content: Manage" |
-| Real-time events | $0.005 per reply, mention, quote, or repost, and $0.010 per DM received |
+| Real-time events | $0.005 per reply, mention, quote, or repost, and $0.010 per DM received. A message received in an encrypted chat costs about $0.010 |
 
 The prices of search, Lists, bookmarks, trends, and the other X endpoints are next to each one in [X search, Articles, and Lists](/platforms/twitter/search-and-lists).
 
@@ -317,6 +324,7 @@ The [extra permissions](#ask-for-extra-permissions) add their own scopes, which 
 - [X publishing](/platforms/twitter/publishing): fields, media rules, threads, edits, and quirks for publishing
 - [X comments](/platforms/twitter/comments): list, reply to, hide, and delete the replies to your posts
 - [X direct messages](/platforms/twitter/messages): list conversations and send text, photos, and videos
+- [X encrypted chats](/platforms/twitter/encrypted-chats): relay or decrypt the 1:1 chats X encrypts
 - [X search, Articles, and Lists](/platforms/twitter/search-and-lists): post lookup, search, reposts, Articles, Lists, and bookmarks
 - [Use your own X app](/platforms/twitter/own-app): create the X app and save its credentials
 - [Errors](/guides/errors): every error code
