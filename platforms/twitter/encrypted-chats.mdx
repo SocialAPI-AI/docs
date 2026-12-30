@@ -142,10 +142,10 @@ curl https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7
 Send `{"mode": "off"}` to the same `PUT`, or choose **Off** in the dashboard.
 
 <Warning>
-  Going from Decrypt to Off or to Pass-through deletes from SocialAPI.ai every message it decrypted for the account, and the previews of these messages. The messages stay in X.
+  Going from Decrypt to Off or to Pass-through deletes from SocialAPI.ai every message it decrypted for the account, with its preview and files. The messages stay in X.
 </Warning>
 
-- **Conversations.** When you go to Off, a conversation that was in the inbox only because the mode listed it leaves the inbox.
+- **Conversations.** When you go to Off, a conversation that was in the inbox only because the mode listed it leaves the inbox. A conversation with messages from before X encrypted the chat stays, with these messages.
 - **The key.** When the account that owns your X app leaves Decrypt or is disconnected, SocialAPI.ai deletes its key. Every other account that used the key keeps its mode and its stored messages, and its `status` becomes `needs_owner`.
 
 ## Pass-through endpoints
@@ -299,11 +299,11 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 - **When SocialAPI.ai cannot decrypt.** On an encrypted group chat, and on every encrypted chat while `status` is not `ready`, `max_text_length` is `0`, `attachments` is `[]`, and a send returns `403 platform.twitter.chat_encrypted`. While `status` is not `ready`, a 1:1 chat stays in the conversation list, but its new messages are not in the message list and send no webhook event.
 - **Older messages.** Some messages can be read only in X: see [Which messages you can read](#which-messages-you-can-read). They are not in the message list and send no webhook event.
 - **Messages.** Each decrypted message has `encrypted` set to `true` in the message list. The field is absent on every other message. `reply_to` holds the `platform_id` of the message that a reply answers.
-- **Files you receive.** The `url` of an attachment, in the message list and in `content.media[]` of a webhook event, is `https://api.social-api.ai/v1/inbox/media/{media_id}`. Call it with your API key and the scope `dms:read` to get the decrypted file.
+- **Files you receive.** The `url` of an attachment, in the message list and in `content.media[]` of a webhook event, is `https://api.social-api.ai/v1/inbox/media/{media_id}`. Call it with your API key and the scope `dms:read` to get the decrypted file. SocialAPI.ai starts fetching the file when the message arrives. It stays available for 30 days, then returns `410`: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment).
 - **Files need the media scope.** Sending or opening a file needs X's `media.write` scope, which an account has when it was connected with the `posts.write` [permission](/guides/permissions). Without it, the call returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with `posts.write`. Text messages keep working.
 - **DM to a commenter.** [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) works, with text only, when your chat with that person is encrypted.
 - **The other person's key changed.** SocialAPI.ai tries once more. When X refuses again, the send returns `409 platform.twitter.chat_key_changed` and the message was not sent: send it again.
-- **Edits and deletes.** When X reports that a message was edited or deleted, SocialAPI.ai edits or deletes it too.
+- **Edits and deletes.** When a message is edited or deleted in X, SocialAPI.ai updates or deletes its copy once X reports the change, which can be later, and sends no webhook event for it.
 - **Read state.** Marking a conversation as read changes it in SocialAPI.ai only. The other person sees no read receipt or typing indicator from SocialAPI.ai.
 
 ### Which messages you can read
