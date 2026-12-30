@@ -42,7 +42,7 @@ In Off, SocialAPI.ai learns that a chat is encrypted only when X refuses a messa
 Each X account with X Chat has a private key, which its X Chat PIN unlocks. The key of the X account that owns your X app can open the 1:1 chats of every account connected through that app. The owner is the X account you signed in with to [create the app](/platforms/twitter/own-app#set-up-the-app).
 
 - **Off.** SocialAPI.ai has no key and asks X for no encrypted chat.
-- **Pass-through.** The key stays on your server. SocialAPI.ai relays X's encrypted data unchanged, never sees the text, and stores no message.
+- **Pass-through.** The key stays on your server. SocialAPI.ai relays X's encrypted data unchanged, never sees the text, and stores none of these messages.
 - **Decrypt on SocialAPI.** SocialAPI.ai uses the PIN once, to unlock the key of the X account that owns your X app, and does not keep the PIN. It stores that key, sealed, until you turn the mode off.
 
 ## Turn on Pass-through or Off
@@ -77,7 +77,7 @@ The request body takes these fields. The fields of the response are in [Read the
 | Field | Description |
 |---|---|
 | `mode` | Required. `passthrough` or `off`. `decrypt` and any other value return `400 validation.mode_invalid` |
-| `consent` | `true` confirms that SocialAPI.ai can handle the encrypted chats of this account. Required to leave Off: without it, the call returns `400 validation.consent_required`. Not needed to set `off`, or to go from Decrypt to Pass-through |
+| `consent` | `true` says that you allow SocialAPI.ai to handle the encrypted chats of this account. Required to leave Off: without it, the call returns `400 validation.consent_required`. Not needed to set `off`, or to go from Decrypt to Pass-through |
 
 Your connected X accounts need no new scope for text messages. In the dashboard, the same choice is under **Settings** > **Integrations** > **Twitter integration**, in the **Encrypted chats** section, with one row per X account.
 
@@ -101,10 +101,10 @@ Decrypt is turned on in the dashboard, which asks for the X Chat PIN of the X ac
 </Steps>
 
 <Warning>
-  X limits the number of wrong PIN tries, and deletes its backup of the account's X Chat key when none is left. The earlier encrypted messages that need this backup can then no longer be read. If you are not sure of the PIN, check it in X first.
+  X limits the number of wrong PIN tries, and deletes its backup of the account's X Chat key when none is left. The earlier encrypted messages that need this backup can then no longer be read. After 1 wrong try, find the right PIN before you try again: the count starts again after a correct PIN.
 </Warning>
 
-A PIN reset in X creates a new key. `status` then becomes `needs_pin`: enter the new PIN in the dashboard.
+When the X account that owns your X app resets its PIN in X, X creates a new key. The `status` of that account then becomes `needs_pin`: enter the new PIN in the dashboard.
 
 ## Read the setting
 
@@ -184,7 +184,7 @@ X's [Chat XDK](https://docs.x.com/xchat/chat-xdk/overview) decrypts and encrypts
 npm install @xdevplatform/chat-xdk-server@0.8.4
 ```
 
-It reads the last messages of a chat and answers. `X_CHAT_KEY` holds the X Chat private key of the X account that owns your X app, in base64. [Setup and identity](https://docs.x.com/xchat/chat-xdk/setup-and-identity) in X's documentation explains how to get that key and its version. `X_APP_ID` is the `client_app_id` of your app in `connected_apps`, in the answer of `/public-keys` for the connected account.
+It reads the last messages of a chat and answers. `X_CHAT_KEY` holds the X Chat private key of the X account that owns your X app: the bytes that `exportKeys` of the Chat XDK returns, in base64. `X_CHAT_KEY_VERSION` is the version of that key. [Setup and identity](https://docs.x.com/xchat/chat-xdk/setup-and-identity) in X's documentation explains how to get both. `X_APP_ID` is the `client_app_id` of your app in `connected_apps`, in the answer of `/public-keys` for the connected account.
 
 ```javascript
 import { createChat } from "@xdevplatform/chat-xdk-server";
@@ -246,7 +246,7 @@ const text = "Yes, the blue one ships today.";
 try {
   await send(text);
 } catch (error) {
-  // The other person's key changed: post a new conversation key, then send once more.
+  // A key or a connected app changed on either side: post a new conversation key, then send once more.
   if (!error.meta?.type?.endsWith("recipient-key-changed")) throw error;
   const { keyChange } = await chat.recoverSendAsync({
     conversationId: CONVERSATION_ID,
@@ -258,7 +258,7 @@ try {
 ```
 
 - **Skip what you do not know.** The type of an event is known only after you decrypt it. Besides `message`, a chat holds typing indicators, read receipts, and other types.
-- **Start a new chat.** Post the `requestBody` of `prepareConversationKeyChangeAsync` to `/conversations/{conversation_id}/keys` once, before the first message. The conversation ID of a new chat is the X user IDs of the 2 people joined by a hyphen, the smaller one first.
+- **Start a new chat.** Post the `requestBody` of `prepareConversationKeyChangeAsync` to `/conversations/{conversation_id}/keys` once, before the first message. The conversation ID of a new chat is the X user IDs of the 2 people joined by a hyphen, the smaller one first. X accepts the chat when both people have set up X Chat, and the other person follows the account, already has a chat with it, or accepted its message request.
 - **Open a chat from before the account was connected.** When another account owns your X app, post a key change in the same way, once. Your server can read the messages sent after it. When the connected account owns the app, no key change is needed.
 - **Real-time messages.** The `data.event` object of a [`dm.encrypted.received`](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent) event goes to the same call: pass its `conversation_key_change_event`, when present, and its `encoded_event` to `decryptEventsAsync`.
 - **Files.** Build the message, encrypt the file with the Chat XDK, upload it with the `/media/upload` endpoints, then send the message: see [X's media guide](https://docs.x.com/xchat/media).
@@ -268,9 +268,9 @@ try {
 An X refusal comes back in SocialAPI.ai's [error envelope](/guides/errors). When X sent a problem description, `error.meta.type`, `error.meta.title`, and `error.meta.detail` hold X's own values, unchanged.
 
 - **`platform.twitter.chat_request_refused`.** X refused the request. The HTTP status is X's own, for example `400`. Branch on the end of `error.meta.type`:
-  - `recipient-key-changed`, when you send a message: the other person's key changed. Post a new conversation key, then send the message again, once.
+  - `recipient-key-changed`, when you send a message: the key of 1 of the 2 people changed, or an app was connected to or removed from 1 of the 2 accounts. Post a new conversation key, then send the message again, once.
   - `connected-app-keys-required`, when you post a conversation key: the request lacks the copy of the key for an X app that one of the 2 people authorized. Chat XDK 0.8.4 and later adds these copies: read the public keys again, post its `requestBody` unchanged, then send the message again.
-- **Every other X error** has the code it has on all X calls, such as `401 platform.twitter.auth`, `403 platform.twitter.insufficient_scope`, or `429 platform.twitter.rate_limit`: see [X, LinkedIn, and YouTube](/guides/errors#x-linkedin-and-youtube).
+- **Every other X error** has the code it has on all X calls, such as `401 platform.twitter.auth`, `403 platform.twitter.insufficient_scope`, or `429 platform.twitter.rate_limit`: see [Platform errors](/guides/errors#platform-errors).
 
 ## Read and answer in Decrypt
 
@@ -311,7 +311,7 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 X limits which encrypted messages a connected app can open:
 
 - **The X account that owns your X app.** Its earlier encrypted messages, and every new one.
-- **Every other account.** Messages from before the account was connected through your X app can be read only in X. In a chat that already existed then, SocialAPI.ai renews the chat's key when a new message arrives. Like the earlier ones, that message can be read only in X. SocialAPI.ai can read the messages after it.
+- **Every other account.** Messages from before the account was connected through your X app can be read only in X. In a chat that already existed when the account was connected, SocialAPI.ai renews the chat's key once, at the first new message after you turn on Decrypt. That message and every earlier encrypted one can be read only in X. SocialAPI.ai can read the messages after it.
 
 ## Webhook events
 
@@ -331,7 +331,7 @@ Where [Automations](/guides/automations) run on X, they work on these chats in D
 
 ## What X charges
 
-Turning on Pass-through or Decrypt makes calls that X bills to your own X app. With real-time events on, X bills about $0.010 for each encrypted message the account receives, and does not bill those it sends. X has not published its prices for reading and sending encrypted messages: check your usage in the X Developer Console. The prices X publishes are in [What X charges](/platforms/twitter#what-x-charges).
+Turning on Pass-through or Decrypt makes calls that X bills to your own X app. With real-time events on, X bills about $0.010 for the event of each encrypted message the account receives, and does not bill the event of a message it sends. X has not published its prices for reading and sending encrypted messages: check your usage in the X Developer Console. The prices X publishes are in [What X charges](/platforms/twitter#what-x-charges).
 
 In Off, SocialAPI.ai makes no extra call to X for encrypted chats.
 
@@ -340,7 +340,7 @@ In Off, SocialAPI.ai makes no extra call to X for encrypted chats.
 | Limit | Value |
 |---|---|
 | Chats | 1:1 chats only. X opens encrypted group chats to no connected app |
-| History | The X account that owns your X app gets its earlier encrypted messages. Every other account gets messages from setup on: see [Which messages you can read](#which-messages-you-can-read) |
+| History | The X account that owns your X app gets its earlier encrypted messages. For every other account, see [Which messages you can read](#which-messages-you-can-read) |
 | Text you send in Decrypt | 3,000 characters |
 | Files you send in Decrypt | 1 per request. Photo 5 MB, GIF 15 MB, MP4 video 100 MB |
 | Size of a message at X | 20 KB for each encrypted message payload |
@@ -362,7 +362,7 @@ Check these in order when a call on an encrypted chat fails:
 5. **`409 platform.twitter.chat_off`.** You called a pass-through endpoint on an account in Off. Set the mode to Pass-through.
 6. **`403 platform.twitter.chat_encrypted`.** SocialAPI.ai cannot decrypt this chat: the mode is Off or Pass-through, the chat is a group chat, or `status` is not `ready`. [Read the setting](#read-the-setting), or answer the chat in X.
 7. **`409 platform.twitter.chat_key_changed`.** The other person's key changed and the message was not sent. Send it again.
-8. **`403 account.permission_missing`, `403 platform.twitter.insufficient_scope`.** The account lacks `messages.read` or `messages.write`, or the X connection lacks a scope. `error.meta.permission` or `error.meta.scope` names it. Reconnect the account.
+8. **`403 account.permission_missing`, `403 platform.twitter.insufficient_scope`.** The account lacks `messages.read` or `messages.write`, or the X connection lacks a scope. `error.meta.permission` or `error.meta.scope` names it. Add a missing permission as in [Permissions](/guides/permissions), or reconnect the account for a missing scope.
 9. **`platform.twitter.chat_request_refused`.** X refused a pass-through call: see [When X refuses a pass-through call](#when-x-refuses-a-pass-through-call).
 
 When no error comes back but a message is missing, check these:

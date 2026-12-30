@@ -6,7 +6,7 @@ description: Read and send X direct messages through one API, with photos, GIFs,
 
 SocialAPI.ai lists the direct message (DM) conversations of a connected X account, reads their messages, and sends text, photos, GIFs, and videos to a person or a group. X DMs use the same endpoints as every other platform with DMs. The cross-platform rules are in [Direct messages](/guides/direct-messages).
 
-A send costs 1 interaction credit. Reading, and [a DM to a commenter](#send-a-dm-to-a-commenter), cost no credits. X also bills your own X developer app $0.015 per message sent and $0.010 per message read: see [What X charges](/platforms/twitter#what-x-charges). X has no messaging window, but it delivers a DM only to a person who accepts DMs from the connected account. To get new messages as they arrive, turn on [real-time events](/platforms/twitter#real-time-events). Without them, new messages appear after a refresh: see [New messages](#new-messages).
+A send costs 1 interaction credit. Reading, and [a DM to a commenter](#send-a-dm-to-a-commenter), cost no credits. X also bills your own X developer app $0.015 per message sent and $0.010 per message read: see [What X charges](/platforms/twitter#what-x-charges). X has not published these prices for [encrypted chats](/platforms/twitter/encrypted-chats#what-x-charges). X has no messaging window, but it delivers a DM only to a person who accepts DMs from the connected account. To get new messages as they arrive, turn on [real-time events](/platforms/twitter#real-time-events). Without them, new messages appear after a refresh: see [New messages](#new-messages).
 
 ## Endpoints
 
@@ -156,8 +156,8 @@ Response (HTTP 200):
 The fields are described in [Read messages](/guides/direct-messages#read-messages). On X:
 
 - **Media.** `attachments` holds the photos, GIFs, and videos of a message. `type` is `image` for a photo and `video` for a video or a GIF, which X returns as MP4. An X post shared in a message is an attachment of `type` `file`, with the post's link in `url`. Its `attachment_type` is `share`.
-- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file. On a message with `encrypted` set to `true`, `url` is a SocialAPI.ai URL that opens with your API key: see [Read and answer in Decrypt](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
-- **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns. A message of an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) that SocialAPI.ai decrypts has its file from the start.
+- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file. On a message you receive with `encrypted` set to `true`, `url` is a SocialAPI.ai URL that opens with your API key: see [Read and answer in Decrypt](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
+- **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns. A message of an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) that SocialAPI.ai decrypts has its `attachments` from the start.
 - **`reply_to`** is `null`, except on a reply in an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt.
 - **`sender_id`** is the sender's X user ID, except on a message sent through SocialAPI.ai, where it is not an X user ID. `direction` is `outgoing` on every message the connected account wrote.
 - **`sender_name`** is the sender's X name, not the `@` username. It is empty on a message sent through SocialAPI.ai, and on one that arrived as `dm.sent`: `direction` says who wrote it.
@@ -268,7 +268,7 @@ Response (HTTP 200):
 - **Encrypted chats.** When your chat with the person is encrypted, the DM needs the account's mode to be Decrypt, with `status` `ready`: see [Encrypted chats](#encrypted-chats). Otherwise it returns `403 platform.twitter.chat_encrypted`.
 - **Who receives it.** The author of the reply, when X lets the account message them. A reply the account wrote itself returns `400 validation.recipient_invalid`. `can_private_reply` is `true` on another person's reply when the account has `messages.write` and X names the author.
 - **Permission.** The account needs `messages.write`, and the API key needs the scope `inbox:write`.
-- **Cost.** No interaction credit. X bills your X app $0.005 for reading the reply, on top of $0.015 for the DM.
+- **Cost.** No interaction credit. X bills your X app $0.005 for reading the reply, on top of $0.015 for the DM. X has not published its price for a DM in an encrypted chat.
 
 ### When X refuses a message
 
@@ -292,7 +292,7 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 |---|---|
 | Off (default) | Their new messages stay in X. A send returns `403 platform.twitter.chat_encrypted` |
 | Pass-through | Listed without their text. A send returns `403 platform.twitter.chat_encrypted`: your own server reads and answers them |
-| Decrypt on SocialAPI | Read and answered like other X DMs, with their own [text and file limits](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) |
+| Decrypt on SocialAPI | Read and answered like other X DMs, with their own [text and file limits](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) and [X prices](/platforms/twitter/encrypted-chats#what-x-charges) |
 
 - **Can you answer it?** When a conversation has `encrypted` set to `true` and SocialAPI.ai cannot decrypt it, its `capabilities` list no attachments and a `max_text_length` of `0`. Its messages from before X encrypted the chat stay in `GET /v1/inbox/conversations/{conversation_id}/messages`.
 - **Group chats.** An encrypted group chat is read and answered only in X, in every mode.
@@ -312,7 +312,7 @@ The modes, how to turn one on, and X's limits are in [X / Twitter encrypted chat
 | Format text with `text_format: "markers"` | `400 validation.text_format_unsupported` |
 | Typing indicator or seen receipt | `POST /v1/inbox/conversations/{conversation_id}/sender-action` returns `400 validation.sender_action_unsupported`. Marking a conversation as read changes it in SocialAPI.ai only |
 | Send with `message_tag` | `422 messaging.tag_not_supported` |
-| Start a conversation with a person who has not replied to a post | No inbox endpoint. With the [pass-through endpoints](/platforms/twitter/encrypted-chats#pass-through-endpoints), your own server can start an encrypted chat |
+| Start a conversation with a person who has not replied to a post | No inbox endpoint. With the [pass-through endpoints](/platforms/twitter/encrypted-chats#pass-through-endpoints), your own server can start an encrypted chat with a person X lets the account message |
 | Create a group, or change its members | No endpoint |
 | Read DMs that are more than 30 days old when SocialAPI.ai first reads the account | Never returned |
 | Answer DMs automatically | [Automations](/guides/automations) do not run on X: creating one returns `422 automation.platform_unsupported` |
