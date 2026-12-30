@@ -28,7 +28,7 @@ Every X account starts in Off. The mode of an account applies to all its encrypt
 | Who decrypts the messages | X's own apps | Your server, with X's Chat XDK | SocialAPI.ai |
 | Who holds the key that opens them | SocialAPI.ai has none | Your server | SocialAPI.ai |
 | `GET /v1/inbox/conversations` | A chat you already had in the inbox stays, without its new messages | Lists the encrypted chats, without their text | Lists the encrypted chats like other X DMs |
-| `GET /v1/inbox/conversations/{conversation_id}/messages` | Messages from before X encrypted the chat | Messages from before X encrypted the chat | The same, plus every encrypted message SocialAPI.ai can decrypt |
+| `GET /v1/inbox/conversations/{conversation_id}/messages` | Messages from before X encrypted the chat | Messages from before X encrypted the chat | The same, plus the encrypted messages in [Which messages you can read](#which-messages-you-can-read) |
 | `POST /v1/inbox/conversations/{conversation_id}/messages` | `403 platform.twitter.chat_encrypted` | `403 platform.twitter.chat_encrypted`. Send with the [pass-through endpoints](#pass-through-endpoints) | Sends the message |
 | [Webhook events](#webhook-events) | None | `dm.encrypted.received`, `dm.encrypted.sent` | `dm.received`, `dm.sent` |
 | How to turn it on | API or dashboard | API or dashboard | Dashboard |
@@ -261,16 +261,17 @@ try {
 - **Start a new chat.** Post the `requestBody` of `prepareConversationKeyChangeAsync` to `/conversations/{conversation_id}/keys` once, before the first message. The conversation ID of a new chat is the X user IDs of the 2 people joined by a hyphen, the smaller one first. X accepts the chat when both people have set up X Chat, and the other person follows the account, already has a chat with it, or accepted its message request.
 - **Open a chat from before the account was connected.** When another account owns your X app, post a key change in the same way, once. Your server can read the messages sent after it. When the connected account owns the app, no key change is needed.
 - **Real-time messages.** The `data.event` object of a [`dm.encrypted.received`](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent) event goes to the same call: pass its `conversation_key_change_event`, when present, and its `encoded_event` to `decryptEventsAsync`.
-- **Files.** Build the message, encrypt the file with the Chat XDK, upload it with the `/media/upload` endpoints, then send the message: see [X's media guide](https://docs.x.com/xchat/media).
+- **Files.** Call `/media/upload/initialize`, which returns `session_id` and `media_hash_key`. Build the message with that `media_hash_key`, encrypt the file with the Chat XDK, upload it with `append` and `finalize`, then send the message: see [X's media guide](https://docs.x.com/xchat/media).
 
 ### When X refuses a pass-through call
 
 An X refusal comes back in SocialAPI.ai's [error envelope](/guides/errors). When X sent a problem description, `error.meta.type`, `error.meta.title`, and `error.meta.detail` hold X's own values, unchanged.
 
-- **`platform.twitter.chat_request_refused`.** X refused the request. The HTTP status is X's own, for example `400`. Branch on the end of `error.meta.type`:
+- **`platform.twitter.chat_request_refused`.** Every `4xx` from X other than `401`, `429`, and a missing scope. The HTTP status is X's own, for example `400` or `404`. Branch on the end of `error.meta.type`:
   - `recipient-key-changed`, when you send a message: the key of 1 of the 2 people changed, or an app was connected to or removed from 1 of the 2 accounts. Post a new conversation key, then send the message again, once.
   - `connected-app-keys-required`, when you post a conversation key: the request lacks the copy of the key for an X app that one of the 2 people authorized. Chat XDK 0.8.4 and later adds these copies: read the public keys again, post its `requestBody` unchanged, then send the message again.
-- **Every other X error** has the code it has on all X calls, such as `401 platform.twitter.auth`, `403 platform.twitter.insufficient_scope`, or `429 platform.twitter.rate_limit`: see [Platform errors](/guides/errors#platform-errors).
+  - `conversation-key-out-of-date`, when you send a message: the chat has a newer key. Read and decrypt the events of the chat again, then encrypt the message again and send it, once.
+- **X's `401`, `429`, and `5xx`, and a missing scope** have the code they have on all X calls, such as `401 platform.twitter.auth`, `429 platform.twitter.rate_limit`, or `403 platform.twitter.insufficient_scope`: see [Platform errors](/guides/errors#platform-errors).
 
 ## Read and answer in Decrypt
 
@@ -311,7 +312,7 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 X limits which encrypted messages a connected app can open:
 
 - **The X account that owns your X app.** Every new encrypted message, and earlier ones: when SocialAPI.ai first reads a chat, it reads up to 100 of its most recent messages, with no 30-day limit.
-- **Every other account.** Messages from before the account was connected through your X app can be read only in X. In a chat that already existed when the account was connected, SocialAPI.ai renews the chat's key once, at the first new message after you turn on Decrypt. That message and every earlier encrypted one can be read only in X. SocialAPI.ai can read the messages after it.
+- **Every other account.** Messages from before the account was connected through your X app can be read only in X. In a chat that already existed when the account was connected, SocialAPI.ai renews the chat's key once after you turn on Decrypt, at the first new message it cannot decrypt. That message and every earlier encrypted one can be read only in X. SocialAPI.ai can read the messages after it.
 
 ## Webhook events
 
@@ -346,7 +347,7 @@ In Off, SocialAPI.ai makes no extra call to X for encrypted chats.
 | Size of a message at X | 20 KB for each encrypted message payload |
 | Size of a file at X | 100 MB |
 | X's send limits | 1,000 messages per 15 minutes and 50,000 per 24 hours, for each connected account and for your whole X app |
-| X's read limits | 100 requests for the events of a chat per 15 minutes and 10,000 per 24 hours for each connected account |
+| X's read limits | 100 requests to `/conversations/{conversation_id}/events` per 15 minutes and 10,000 per 24 hours, for all the chats of a connected account together |
 | User IDs in `ids` of `/public-keys` | 100 per request |
 
 Past one of X's rate limits, a call returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets.
