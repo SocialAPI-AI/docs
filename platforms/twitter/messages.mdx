@@ -156,7 +156,7 @@ Response (HTTP 200):
 The fields are described in [Read messages](/guides/direct-messages#read-messages). On X:
 
 - **Media.** `attachments` holds the photos, GIFs, and videos of a message. `type` is `image` for a photo and `video` for a video or a GIF, which X returns as MP4. An X post shared in a message is an attachment of `type` `file`, with the post's link in `url`. Its `attachment_type` is `share`.
-- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file. On a message you receive with `encrypted` set to `true`, `url` is a SocialAPI.ai URL that opens with your API key: see [Read and answer in Decrypt](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
+- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file. On a message that SocialAPI.ai decrypted, received or sent from X, `url` is a SocialAPI.ai URL that opens with your API key: see [Read and answer in Decrypt](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
 - **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns. A message of an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) that SocialAPI.ai decrypts has its `attachments` from the start.
 - **`reply_to`** is `null`, except on a reply in an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt.
 - **`sender_id`** is the sender's X user ID, except on a message sent through SocialAPI.ai, where it is not an X user ID. `direction` is `outgoing` on every message the connected account wrote.
@@ -166,7 +166,7 @@ The fields are described in [Read messages](/guides/direct-messages#read-message
 
 ## New messages
 
-With [real-time events](/platforms/twitter#real-time-events) on, each new message in a 1:1 conversation is added to the inbox and sent to your webhooks as it arrives. A message in a group conversation is sent to your webhooks without a `conversation_id`, and appears in the inbox after a refresh.
+With [real-time events](/platforms/twitter#real-time-events) on, each new message in a 1:1 conversation is added to the inbox and sent to your webhooks as it arrives. In an encrypted chat, this depends on the account's mode: see [Webhook events of encrypted chats](/platforms/twitter/encrypted-chats#webhook-events). A message in a group conversation is sent to your webhooks without a `conversation_id`, and appears in the inbox after a refresh.
 
 Without real-time events, a new conversation or message appears only after SocialAPI.ai refreshes the inbox from X. Listing conversations can start a refresh, and `sync_state` shows it. To read new X messages right away, call [`POST /v1/inbox/sync`](/guides/inbox#refresh-the-inbox-manually):
 
@@ -180,7 +180,7 @@ curl -X POST https://api.social-api.ai/v1/inbox/sync \
   }'
 ```
 
-- **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`. It then loads up to 100 messages for each of up to 20 of the most recent conversations whose messages were never loaded. X bills $0.010 for each message read.
+- **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`. It then loads up to 100 messages for each of up to 20 of the most recent conversations whose messages were never loaded. X bills $0.010 for each message read in a chat that it does not encrypt.
 - **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation. In a chat that X does not encrypt, each such sync reads up to 100 of its most recent messages from the last 30 days, also the ones you already have, so 1 sync can cost up to $1.00 at X.
 
 `GET /v1/inbox/conversations?account_id={account_id}` waits for X when SocialAPI.ai holds no conversation of the account and has not read them from X in the last hour, then returns the account's conversations. Without `account_id`, the list returns at once and can be empty: call it again. The first `GET /v1/inbox/conversations/{conversation_id}/messages` on a conversation waits for X and returns up to `limit` of its most recent messages. Its older messages appear in later calls.
@@ -292,7 +292,7 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 |---|---|
 | Off (default) | Their new messages stay in X. A send returns `403 platform.twitter.chat_encrypted` |
 | Pass-through | Listed without their text. A send returns `403 platform.twitter.chat_encrypted`: your own server reads and answers them |
-| Decrypt on SocialAPI | Read and answered like other X DMs, with their own [text and file limits](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) and [X prices](/platforms/twitter/encrypted-chats#what-x-charges) |
+| Decrypt on SocialAPI | Read and answered like other X DMs, with their own [text, file, and rate limits](/platforms/twitter/encrypted-chats#limits) and [X prices](/platforms/twitter/encrypted-chats#what-x-charges) |
 
 - **Can you answer it?** When a conversation has `encrypted` set to `true` and SocialAPI.ai cannot decrypt it, its `capabilities` list no attachments and a `max_text_length` of `0`. Its messages from before X encrypted the chat stay in `GET /v1/inbox/conversations/{conversation_id}/messages`.
 - **Group chats.** An encrypted group chat is read and answered only in X, in every mode.
@@ -328,8 +328,8 @@ The modes, how to turn one on, and X's limits are in [X / Twitter encrypted chat
 | Message text | 10,000 characters. 3,000 in an [encrypted chat](/platforms/twitter/encrypted-chats#limits) |
 | Text through the MCP tools `social_api_send_dm` and `social_api_private_reply_to_comment` | 1,000 bytes |
 | Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB and 140 seconds (10 minutes with X Premium or Premium+). In an [encrypted chat](/platforms/twitter/encrypted-chats#limits), 1 per request and video 100 MB |
-| X's DM read limit | 15 requests per 15 minutes for each connected account |
-| X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours, and limits an X account to 500 sent DMs per day across every app |
+| X's DM read limit | 15 requests per 15 minutes for each connected account. Encrypted chats have [their own limits](/platforms/twitter/encrypted-chats#limits) |
+| X's DM send limits | 15 per 15 minutes and 1,440 per 24 hours for each connected account. X also lists a per-app limit of 1,440 per 24 hours, and limits an X account to 500 sent DMs per day across every app. Encrypted chats have [their own limits](/platforms/twitter/encrypted-chats#limits) |
 | X credits and spending cap | Your X app out of credits, or at its spending limit, returns `402 platform.twitter.usage_capped` on a send. Add credits in the X Developer Console |
 
 Past one of X's rate limits, a send returns `429 platform.twitter.rate_limit`, with a `Retry-After` header when X reports when the limit resets. When X is temporarily unavailable, a send returns `503 platform.twitter.unavailable`: retry later. See [Rate limits](/guides/rate-limits).
@@ -367,7 +367,7 @@ The X connection needs `dm.read` to read DMs and `dm.write` to send them, and `m
 
 ## Events
 
-With `realtime_events_enabled` on, an X account sends `dm.received` for each message it receives and `dm.sent` for each message it sends, from SocialAPI.ai or from X. The switch is off by default. X bills $0.010 per `dm.received` and does not bill `dm.sent`: see [Real-time events](/platforms/twitter#real-time-events). On X, SocialAPI.ai does not report whether a message was delivered or read, so there are no `dm.status.*` events. An encrypted 1:1 chat sends events in Pass-through and Decrypt, and none in Off: see [Encrypted chats](/platforms/twitter/encrypted-chats#webhook-events). The payloads are in [Webhook events](/guides/webhook-events#dm-received).
+With `realtime_events_enabled` on, an X account sends `dm.received` for each message it receives and `dm.sent` for each message it sends, from SocialAPI.ai or from X, in chats that X does not encrypt. The switch is off by default. X bills $0.010 per `dm.received` and does not bill `dm.sent`: see [Real-time events](/platforms/twitter#real-time-events). On X, SocialAPI.ai does not report whether a message was delivered or read, so there are no `dm.status.*` events. An encrypted 1:1 chat sends events in Pass-through and Decrypt, and none in Off: see [Encrypted chats](/platforms/twitter/encrypted-chats#webhook-events). The payloads are in [Webhook events](/guides/webhook-events#dm-received).
 
 ## Use from an AI agent
 
