@@ -114,7 +114,7 @@ Response (HTTP 200):
 - **`participant_id`** is the X user ID of the member who sent the most recent message by anyone other than the connected account, as of when the conversation first appeared, and `participant_name` and `participant_picture` are that person's X name and profile picture. In a 1:1 conversation where only the connected account has written, `participant_id` is the other person's ID. `participant_name` and `participant_picture` are empty until that person writes, or until a message the account sends in X arrives as a [real-time event](/platforms/twitter#real-time-events). In a group conversation where no other member had written when it first appeared, `participant_id` is empty. In a group, `participant_name` and `participant_picture` later change to those of the member, other than the connected account, who wrote last, and `participant_id` stays the same. To know who wrote a message, read its `direction` and `sender_id`: see [Read messages](#read-messages).
 - **`unread_count`** goes up by 1 for each message received in a 1:1 conversation as a [real-time event](/platforms/twitter#real-time-events). It does not count group messages. `POST /v1/inbox/conversations/{conversation_id}/read` sets it back to `0`. Without real-time events it stays `0`.
 - **`encrypted`** is `true` when X encrypts the chat. In the mode Off, it becomes `true` only once X refuses a message you send: see [Encrypted chats](#encrypted-chats).
-- **30-day history.** X returns only the last 30 days of DMs. A conversation or message that is already more than 30 days old when SocialAPI.ai first reads the account never appears.
+- **30-day history.** X returns only the last 30 days of DMs. A conversation or message that is already more than 30 days old when SocialAPI.ai first reads the account never appears. Encrypted chats in Decrypt have [their own history](/platforms/twitter/encrypted-chats#which-messages-you-can-read).
 - **First list after connecting.** The list starts with the conversations in the account's 100 most recent DMs. An older conversation appears when someone sends a new message in it.
 
 ## Read messages
@@ -162,7 +162,7 @@ The fields are described in [Read messages](/guides/direct-messages#read-message
 - **`sender_id`** is the sender's X user ID, except on a message sent through SocialAPI.ai, where it is not an X user ID. `direction` is `outgoing` on every message the connected account wrote.
 - **`sender_name`** is the sender's X name, not the `@` username. It is empty on a message sent through SocialAPI.ai, and on one that arrived as `dm.sent`: `direction` says who wrote it.
 - **Delivery status.** On X, SocialAPI.ai does not report whether a message was delivered or read. A message sent through SocialAPI.ai has the `status` `pending`. In a 1:1 conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a 1:1 conversation, and no `status` otherwise.
-- **History.** When SocialAPI.ai first reads a conversation, its history starts with its 100 most recent messages from the last 30 days.
+- **History.** When SocialAPI.ai first reads a conversation, its history starts with its 100 most recent messages from the last 30 days. An encrypted chat in Decrypt has [its own history](/platforms/twitter/encrypted-chats#which-messages-you-can-read).
 
 ## New messages
 
@@ -181,7 +181,7 @@ curl -X POST https://api.social-api.ai/v1/inbox/sync \
 ```
 
 - **With `account_id` only**, the sync refreshes the conversation list: new conversations, and each conversation's `last_message` and `last_message_at`. It then loads up to 100 messages for each of up to 20 of the most recent conversations whose messages were never loaded. X bills $0.010 for each message read.
-- **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation. Each such sync reads up to 100 of its most recent messages from the last 30 days, also the ones you already have, so 1 sync can cost up to $1.00 at X.
+- **With `conversation_id` too**, the sync refreshes that conversation's messages. After you read a conversation's messages once, new messages in it appear in `GET /v1/inbox/conversations/{conversation_id}/messages` after a sync of that conversation. In a chat that X does not encrypt, each such sync reads up to 100 of its most recent messages from the last 30 days, also the ones you already have, so 1 sync can cost up to $1.00 at X.
 
 `GET /v1/inbox/conversations?account_id={account_id}` waits for X when SocialAPI.ai holds no conversation of the account and has not read them from X in the last hour, then returns the account's conversations. Without `account_id`, the list returns at once and can be empty: call it again. The first `GET /v1/inbox/conversations/{conversation_id}/messages` on a conversation waits for X and returns up to `limit` of its most recent messages. Its older messages appear in later calls.
 
@@ -194,7 +194,7 @@ Poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then list again. A sta
 | Field | On X |
 |---|---|
 | `account_id` | Required. The connected account that sends the message |
-| `text` | The message text, up to 10,000 characters. Required unless you send an attachment. A request with no `text`, no attachments, and no interactive content returns `400 validation.field_required`. Text made only of spaces returns `400 validation.text_required` |
+| `text` | The message text, up to 10,000 characters, or 3,000 in an [encrypted chat](/platforms/twitter/encrypted-chats#limits). Required unless you send an attachment. A request with no `text`, no attachments, and no interactive content returns `400 validation.field_required`. Text made only of spaces returns `400 validation.text_required` |
 | `attachments` | Photos, GIFs, and videos: see [Send photos, GIFs, and videos](#send-photos-gifs-and-videos) |
 | `quick_replies`, `buttons`, `cards`, `list_sections` | Ignored. X sends the `text` alone. Without `text`, the call returns `400 validation.text_required` |
 | `message_tag` | Not supported. Any value returns `422 messaging.tag_not_supported`, and nothing is sent |
@@ -231,10 +231,10 @@ The response has the same shape as for a text message.
 |---|---|---|
 | Photo | JPEG, PNG, WebP | 5 MB |
 | GIF | GIF | 15 MB |
-| Video | MP4, at most 140 seconds, or 10 minutes on an account with X Premium or Premium+ | 512 MB |
+| Video | MP4, at most 140 seconds, or 10 minutes on an account with X Premium or Premium+ | 512 MB, or 100 MB in an [encrypted chat](/platforms/twitter/encrypted-chats#limits) |
 
 - **Text and files together.** `text` goes out first, as its own message. To put text in the same message as the file, use `caption`.
-- **One file per message.** X takes 1 file in each message. Send at most 10 entries in `attachments`: they go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent. `error.meta.failed_index` is the message that failed, counted from 0, and `text` is message 0 when you send it.
+- **One file per message.** X takes 1 file in each message. In an [encrypted chat](/platforms/twitter/encrypted-chats#limits), send 1 entry in `attachments`. In every other chat, send at most 10 entries in `attachments`: they go out as separate messages, in order. The call costs 1 interaction credit, and X bills each message. When one of them fails after others were sent, `error.meta.sent_count` says how many were sent. `error.meta.failed_index` is the message that failed, counted from 0, and `text` is message 0 when you send it.
 - **Files X does not take.** Audio, documents, other formats, and larger files return `400 validation.attachment_unsupported`.
 - **A file that cannot be downloaded** returns `422 platform.twitter.attachment_failed`. Check that the URL is public and that its server sends a `Content-Length` header. Without that header the file always fails: [upload it](/guides/media) and send it as `media_id`.
 - **Slow files.** When sending a file takes more than 80 seconds, X's processing included, the call returns `503 platform.twitter.media_processing_timeout` and that message is not sent. Send it again, or use a smaller file. When X cannot process the file, the call returns `503 platform.twitter.media_processing_failed`: use another file.
@@ -314,7 +314,7 @@ The modes, how to turn one on, and X's limits are in [X / Twitter encrypted chat
 | Send with `message_tag` | `422 messaging.tag_not_supported` |
 | Start a conversation with a person who has not replied to a post | No inbox endpoint. With the [pass-through endpoints](/platforms/twitter/encrypted-chats#pass-through-endpoints), your own server can start an encrypted chat with a person X lets the account message |
 | Create a group, or change its members | No endpoint |
-| Read DMs that are more than 30 days old when SocialAPI.ai first reads the account | Never returned |
+| Read DMs that are more than 30 days old when SocialAPI.ai first reads the account | Never returned, except in an encrypted chat in Decrypt: see [Which messages you can read](/platforms/twitter/encrypted-chats#which-messages-you-can-read) |
 | Answer DMs automatically | [Automations](/guides/automations) do not run on X: creating one returns `422 automation.platform_unsupported` |
 
 ## Limits
@@ -323,8 +323,8 @@ The modes, how to turn one on, and X's limits are in [X / Twitter encrypted chat
 |---|---|
 | Conversations per page | Default 25, up to 100 |
 | Messages per page | Default 25, up to 200 |
-| DM history | DMs already more than 30 days old when SocialAPI.ai first reads the account never appear |
-| Messages per conversation | History starts with the 100 most recent, from the last 30 days |
+| DM history | DMs already more than 30 days old when SocialAPI.ai first reads the account never appear. For encrypted chats, see [Which messages you can read](/platforms/twitter/encrypted-chats#which-messages-you-can-read) |
+| Messages per conversation | History starts with the 100 most recent, from the last 30 days. For encrypted chats, see [Which messages you can read](/platforms/twitter/encrypted-chats#which-messages-you-can-read) |
 | Message text | 10,000 characters. 3,000 in an [encrypted chat](/platforms/twitter/encrypted-chats#limits) |
 | Text through the MCP tools `social_api_send_dm` and `social_api_private_reply_to_comment` | 1,000 bytes |
 | Files | 1 per message. Photo 5 MB, GIF 15 MB, video 512 MB and 140 seconds (10 minutes with X Premium or Premium+). In an [encrypted chat](/platforms/twitter/encrypted-chats#limits), 1 per request and video 100 MB |
@@ -353,7 +353,7 @@ Check these in order when an X DM call fails:
 11. **`402 platform.twitter.usage_capped`.** Your X app is out of credits or at its spending limit.
 12. **`429 validation.interaction_limit_exhausted`, `429 platform.twitter.rate_limit`.** `validation.interaction_limit_exhausted`: your plan's interaction allowance is used up until the next billing period. Upgrade the plan to send now. `platform.twitter.rate_limit`: X's own limit. Wait for the `Retry-After` header when it is present.
 
-When a conversation or a message is missing, check that it was less than 30 days old when SocialAPI.ai first read the account, then start a sync as in [New messages](#new-messages). When the sync ends as `failed`, read its `error`, and wait 1 hour before you start it again: see [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
+When a conversation or a message is missing, check that it was less than 30 days old when SocialAPI.ai first read the account, or, in an encrypted chat, that it is one [you can read](/platforms/twitter/encrypted-chats#which-messages-you-can-read), then start a sync as in [New messages](#new-messages). When the sync ends as `failed`, read its `error`, and wait 1 hour before you start it again: see [Refresh the inbox manually](/guides/inbox#refresh-the-inbox-manually). The full catalog is in [Errors](/guides/errors#inbox-comments-messages-and-reviews).
 
 ## Scopes
 

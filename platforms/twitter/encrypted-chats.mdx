@@ -142,7 +142,7 @@ curl https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7
 Send `{"mode": "off"}` to the same `PUT`, or choose **Off** in the dashboard.
 
 <Warning>
-  Going from Decrypt to Off or to Pass-through deletes from SocialAPI.ai every message it decrypted for the account, with its preview and files. The messages stay in X.
+  Going from Decrypt to Off or to Pass-through deletes from SocialAPI.ai every message it decrypted or sent in the account's encrypted chats, with its preview and files. The messages stay in X.
 </Warning>
 
 - **Conversations.** When you go to Off, a conversation that was in the inbox only because the mode listed it leaves the inbox. A conversation with messages from before X encrypted the chat stays, with these messages.
@@ -298,7 +298,7 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 
 - **When SocialAPI.ai cannot decrypt.** On an encrypted group chat, and on every encrypted chat while `status` is not `ready`, `max_text_length` is `0`, `attachments` is `[]`, and a send returns `403 platform.twitter.chat_encrypted`. While `status` is not `ready`, a 1:1 chat stays in the conversation list, but its new messages are not in the message list and send no webhook event.
 - **Older messages.** Some messages can be read only in X: see [Which messages you can read](#which-messages-you-can-read). They are not in the message list and send no webhook event.
-- **Messages.** Each decrypted message has `encrypted` set to `true` in the message list. The field is absent on every other message. `reply_to` holds the `platform_id` of the message that a reply answers.
+- **Messages.** Each message that SocialAPI.ai decrypts or sends in an encrypted chat has `encrypted` set to `true`, in the message list and on its webhook event. The field is absent on every other message. `reply_to` holds the `platform_id` of the message that a reply answers.
 - **Files you receive.** The `url` of an attachment, in the message list and in `content.media[]` of a webhook event, is `https://api.social-api.ai/v1/inbox/media/{media_id}`. Call it with your API key and the scope `dms:read` to get the decrypted file. SocialAPI.ai starts fetching the file when the message arrives. It stays available for 30 days, then returns `410`: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment).
 - **Files need the media scope.** Sending or opening a file needs X's `media.write` scope, which an account has when it was connected with the `posts.write` [permission](/guides/permissions). Without it, the call returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with `posts.write`. Text messages keep working.
 - **DM to a commenter.** [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) works, with text only, when your chat with that person is encrypted.
@@ -310,7 +310,7 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 
 X limits which encrypted messages a connected app can open:
 
-- **The X account that owns your X app.** Its earlier encrypted messages, and every new one.
+- **The X account that owns your X app.** Every new encrypted message, and earlier ones: when SocialAPI.ai first reads a chat, it reads up to 100 of its most recent messages, with no 30-day limit.
 - **Every other account.** Messages from before the account was connected through your X app can be read only in X. In a chat that already existed when the account was connected, SocialAPI.ai renews the chat's key once, at the first new message after you turn on Decrypt. That message and every earlier encrypted one can be read only in X. SocialAPI.ai can read the messages after it.
 
 ## Webhook events
@@ -340,9 +340,9 @@ In Off, SocialAPI.ai makes no extra call to X for encrypted chats.
 | Limit | Value |
 |---|---|
 | Chats | 1:1 chats only. X opens encrypted group chats to no connected app |
-| History | The X account that owns your X app gets its earlier encrypted messages. For every other account, see [Which messages you can read](#which-messages-you-can-read) |
-| Text you send in Decrypt | 3,000 characters |
-| Files you send in Decrypt | 1 per request. Photo 5 MB, GIF 15 MB, MP4 video 100 MB |
+| History | The X account that owns your X app gets up to 100 of the most recent messages of each chat, with no 30-day limit. For every other account, see [Which messages you can read](#which-messages-you-can-read) |
+| Text you send in Decrypt | 3,000 characters, and less when the encrypted message would pass X's 20 KB. Over that, the send returns `400 platform.twitter.dm_text_too_long` and sends nothing |
+| Files you send in Decrypt | 1 per request: more return `400 validation.attachment_unsupported` and send nothing. Photo 5 MB, GIF 15 MB, MP4 video 100 MB |
 | Size of a message at X | 20 KB for each encrypted message payload |
 | Size of a file at X | 100 MB |
 | X's send limits | 1,000 messages per 15 minutes and 50,000 per 24 hours, for each connected account and for your whole X app |
@@ -362,8 +362,9 @@ Check these in order when a call on an encrypted chat fails:
 5. **`409 platform.twitter.chat_off`.** You called a pass-through endpoint on an account in Off. Set the mode to Pass-through.
 6. **`403 platform.twitter.chat_encrypted`.** SocialAPI.ai cannot decrypt this chat: the mode is Off or Pass-through, the chat is a group chat, or `status` is not `ready`. [Read the setting](#read-the-setting), or answer the chat in X.
 7. **`409 platform.twitter.chat_key_changed`.** The other person's key changed and the message was not sent. Send it again.
-8. **`403 account.permission_missing`, `403 platform.twitter.insufficient_scope`.** The account lacks `messages.read` or `messages.write`, or the X connection lacks a scope. `error.meta.permission` or `error.meta.scope` names it. Add a missing permission as in [Permissions](/guides/permissions), or reconnect the account for a missing scope.
-9. **`platform.twitter.chat_request_refused`.** X refused a pass-through call: see [When X refuses a pass-through call](#when-x-refuses-a-pass-through-call).
+8. **`400 platform.twitter.dm_text_too_long`, `400 validation.attachment_unsupported`.** The text is too long for an encrypted chat, or the request has more than 1 attachment or a file X does not take: see [Limits](#limits).
+9. **`403 account.permission_missing`, `403 platform.twitter.insufficient_scope`.** The account lacks `messages.read` or `messages.write`, or the X connection lacks a scope. `error.meta.permission` or `error.meta.scope` names it. Add a missing permission as in [Permissions](/guides/permissions), or reconnect the account for a missing scope.
+10. **`platform.twitter.chat_request_refused`.** X refused a pass-through call: see [When X refuses a pass-through call](#when-x-refuses-a-pass-through-call).
 
 When no error comes back but a message is missing, check these:
 
