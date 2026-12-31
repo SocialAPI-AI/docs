@@ -57,7 +57,7 @@ SocialAPI.ai sends new inbound items to your server as [webhook events](/guides/
 | Area | Events |
 |---|---|
 | Comments | `comment.received` |
-| Direct messages | `dm.received`, `dm.sent`, `dm.deleted`, `dm.referral`, `dm.postback`, and `dm.status.sent`, `dm.status.delivered`, `dm.status.read`, `dm.status.failed` |
+| Direct messages | `dm.received`, `dm.sent`, `dm.encrypted.received`, `dm.encrypted.sent`, `dm.deleted`, `dm.referral`, `dm.postback`, and `dm.status.sent`, `dm.status.delivered`, `dm.status.read`, `dm.status.failed` |
 | Reviews | `review.received`, `review.updated` |
 | Mentions | `mention.received` |
 
@@ -147,11 +147,11 @@ AI agents use `social_api_list_saved_replies`, `social_api_create_saved_reply`, 
 
 ## Fetch an inbound attachment
 
-`GET /v1/inbox/media/{media_id}` returns the bytes of an attachment that arrived with a WhatsApp or Telegram message, or that you sent from your media library. On every other platform, the attachment URL on a received message is the platform's own URL: you fetch it directly, and it expires when the platform says. X can refuse to open the URL of a DM file without the X user's login: see [Read X messages](/platforms/twitter/messages#read-messages). A [scoped API key](/guides/scoped-keys) needs `dms:read` to call `GET /v1/inbox/media/{media_id}`.
+`GET /v1/inbox/media/{media_id}` returns the bytes of an attachment that arrived with a WhatsApp or Telegram message, that belongs to a message SocialAPI.ai decrypted or sent in an [encrypted X chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt), or that you sent from your media library. In every other case, the attachment URL on a received message is the platform's own URL: you fetch it directly, and it expires when the platform says. X can refuse to open the URL of a DM file without the X user's login: see [Read X messages](/platforms/twitter/messages#read-messages). A [scoped API key](/guides/scoped-keys) needs `dms:read` to call `GET /v1/inbox/media/{media_id}`.
 
-WhatsApp and Telegram files can be downloaded only with the connected account's own credentials, which your API key cannot present. For those two platforms, `attachments[].url` and `attachment_url` on the message and `content.media[].url` on the `dm.received` event are a SocialAPI.ai URL of the form `https://api.social-api.ai/v1/inbox/media/{media_id}`. SocialAPI.ai starts fetching the file when the message arrives. It stays available for 30 days, then returns `410`.
+WhatsApp and Telegram files can be downloaded only with the connected account's own credentials, which your API key cannot present. For those two platforms, and for an X message that SocialAPI.ai decrypted or sent in an encrypted chat, `attachments[].url` and `attachment_url` on the message and `content.media[].url` on the `dm.received` event, and on the `dm.sent` event of that X chat, are a SocialAPI.ai URL of the form `https://api.social-api.ai/v1/inbox/media/{media_id}`. SocialAPI.ai starts fetching the file when the message arrives. It stays available for 30 days, then returns `410`.
 
-An attachment you send with `source_type: "media_id"` gets the same kind of URL on every platform that takes attachments: `attachments[].url` and `attachment_url` on the sent message are `https://api.social-api.ai/v1/inbox/media/{media_id}`, available for 30 days after the send, even if you later delete the file from your media library. An attachment sent with `source_type: "url"` keeps the URL you sent.
+An attachment you send with `source_type: "media_id"` gets the same kind of URL on every platform that takes attachments: `attachments[].url` and `attachment_url` on the sent message are `https://api.social-api.ai/v1/inbox/media/{media_id}`, available for 30 days after the send, even if you later delete the file from your media library. An attachment sent with `source_type: "url"` keeps the URL you sent, except in an [encrypted X chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt: there it also gets a SocialAPI.ai URL, and the URL you sent is not returned.
 
 ```bash
 curl "https://api.social-api.ai/v1/inbox/media/7f3c1e2a-9b4d-4e5f-8a6b-1c2d3e4f5a6b" \
@@ -162,7 +162,8 @@ curl "https://api.social-api.ai/v1/inbox/media/7f3c1e2a-9b4d-4e5f-8a6b-1c2d3e4f5
 | Status | Meaning |
 |---|---|
 | `200` | The attachment bytes, with `Content-Type` set to the original media type |
-| `404` | The media ID is unknown, belongs to another SocialAPI.ai account, or belongs to a connected account outside the brands of your [brand-restricted key](/guides/scoped-keys#brand-restrictions) |
+| `403` | With `platform.twitter.insufficient_scope`, the X account lacks the scope for files: see [Files need the media scope](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) |
+| `404` | The media ID is unknown, was deleted when the X account [left Decrypt](/platforms/twitter/encrypted-chats#turn-a-mode-off), belongs to another SocialAPI.ai account, or belongs to a connected account outside the brands of your [brand-restricted key](/guides/scoped-keys#brand-restrictions) |
 | `410` | The file is gone for good: it expired, or the platform reported the source unrecoverable. Stop retrying |
 | `503` | With `http.503`, the file is not ready yet. When SocialAPI.ai is still fetching it, the response has no `Retry-After`: send the request again. When too many requests are waiting for files, the response carries `Retry-After: 1`: retry after 1 second. Keep retrying until you get `200` or `410`: this is not a failure |
 
