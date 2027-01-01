@@ -276,7 +276,7 @@ A figure SocialAPI.ai has no reading for is absent, never `0`. A `0` is a count 
 | `history_not_allowed` | Pinterest does not allow keeping follower counts | Read today's count live: see [Pinterest](#pinterest-followers) |
 | `opt_in_required` | An X account with follower history off | [Turn on follower history](#turn-on-follower-history-for-x) |
 | `permission_missing` | The person who connected the account did not grant the platform permission that covers follower data, or the platform refused the read | Reconnect the account and have the person accept every permission: see [Insights that need a permission](#insights-that-need-a-permission) |
-| `no_reading_yet` | The account has no reading in the range, for example because it was connected after `to`, or connected today and not read yet | Read a range that ends later. Counts are recorded once a day |
+| `no_reading_yet` | The account has no reading in the range, for example because it was connected after `to`, or connected today and not read yet | Wait for the next daily reading, then read again. Counts are recorded once a day |
 
 ### Read a total across a brand
 
@@ -296,7 +296,7 @@ Compare `change_accounts`, `gained_accounts`, and `lost_accounts` with the rows 
 | [Facebook](/platforms/facebook#daily-insights) Page | `page_follows` | Up to 2 years of past counts | `page_daily_follows` | `page_daily_unfollows_unique` |
 | [Instagram](/platforms/instagram#daily-insights) | `instagram_followers_count` | When you connect the account | `instagram_follower_count` | None |
 | [Threads](/platforms/threads#daily-insights) | `threads_followers_count` | When you connect the account | None | None |
-| [TikTok](/platforms/tiktok#daily-insights) | `followers_count` | When you connect the account | `tiktok_daily_new_followers` | `tiktok_daily_lost_followers` |
+| [TikTok](/platforms/tiktok#daily-insights) | `followers_count` | When you connect the account | `tiktok_daily_new_followers`, TikTok Business Accounts | `tiktok_daily_lost_followers`, TikTok Business Accounts |
 | [YouTube](/platforms/youtube#daily-insights) | `subscriber_count`, rounded from 1,000 subscribers | When you connect the channel | `youtube_subscribers_gained` | `youtube_subscribers_lost` |
 | [LinkedIn](/platforms/linkedin#daily-insights) | `linkedin_follower_count` | When you connect the account | `linkedin_organic_follower_gain` plus `linkedin_paid_follower_gain`, company Pages | None |
 | [X / Twitter](/platforms/twitter) | `followers_count` | When you [turn on follower history](#turn-on-follower-history-for-x) | None | None |
@@ -306,7 +306,7 @@ Compare `change_accounts`, `gained_accounts`, and `lost_accounts` with the rows 
 | Telegram, WhatsApp, Google Business Profile | None | No history | None | None |
 
 - **Recorded once a day.** SocialAPI.ai records each account's follower count once a day. Facebook Pages also come with up to 2 years of past counts, within your plan's [history depth](#history-depth).
-- **Gained and lost need insights.** On Instagram, Facebook, TikTok, YouTube, and LinkedIn, `gained` and `lost` come from daily insights, which need the platform's insights permission: see [Insights that need a permission](#insights-that-need-a-permission). Without it, the row keeps its `followers` and `change` and has no `gained` or `lost`.
+- **Gained and lost need insights.** On Instagram, Facebook, TikTok, YouTube, and LinkedIn, `gained` and `lost` come from daily insights, which need the platform's insights permission: see [Insights that need a permission](#insights-that-need-a-permission). Without it, the row keeps its `followers` and `change` and has no `gained` or `lost`. On TikTok, `gained` and `lost` exist for TikTok Business Accounts only.
 - **YouTube** rounds subscriber counts from 1,000 subscribers, for example to 4,500, so `change` can be `0` while `gained` is not. Rows from YouTube at 1,000 subscribers or more carry `rounded: true`.
 - **Instagram** reports new followers per day in `instagram_follower_count` and no unfollows, so Instagram rows have `gained` and no `lost`.
 
@@ -342,9 +342,9 @@ Response (HTTP 200): the account, with `follower_history_enabled` set to `true`.
 ```
 
 - **History starts the day you turn it on.** While it is on, SocialAPI.ai reads the account's follower count once a day, and the count appears in `GET /v1/analytics/followers` and as `followers_count` in `GET /v1/accounts/{account_id}/analytics`.
-- **Turn it off** with `false`. SocialAPI.ai then makes no follower read on X for the account, and X bills nothing for it. The readings already recorded stay.
+- **Turn it off** with `false`. SocialAPI.ai then makes no follower read on X for the account, and X bills no follower reading for it. The readings already recorded stay.
 - **Independent of post history.** `follower_history_enabled` and [`post_series_enabled`](/platforms/twitter#turn-on-post-history) are separate switches: turning on one leaves the other as it is. Follower history needs no Bearer Token and no other setup.
-- **X only.** `GET /v1/accounts` returns `follower_history_enabled` on X accounts only. Turning it on for an account on another platform returns `400 validation.follower_history_unsupported`, and the value stays `false`: the other platforms need no setting.
+- **X only.** `GET /v1/accounts` returns `follower_history_enabled` on X accounts only. Turning it on for an account on another platform returns `400 validation.follower_history_unsupported`, and nothing changes: the other platforms need no setting.
 - **Scope and MCP.** The key needs the `accounts:manage` scope. The MCP tool `social_api_update_account_permissions` changes the same setting.
 
 ### Pinterest followers
@@ -357,6 +357,7 @@ Pinterest does not allow keeping follower counts, so Pinterest accounts have no 
 - **Excluded accounts:** an account whose `analytics.read` permission you turned off is left out of every figure and counted in `accounts_excluded`. An account that has the permission but lacks the platform's grant is not excluded: it has a row with `unavailable_reason: permission_missing`.
 - **Brand-restricted keys:** a [brand-restricted key](/guides/scoped-keys) sees its own brands only. An `account_id` or `brand_id` outside them returns `404`.
 - **Scope:** the key needs `accounts:read`.
+- **Events:** follower readings send no webhook event. Read the endpoint when you need the figures.
 
 ## Find the best times to post
 
