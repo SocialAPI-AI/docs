@@ -152,7 +152,7 @@ A `tz` that is not an IANA time zone name returns `400 validation.tz_invalid`, a
 | `brand_id` | Narrows the result to one brand |
 | `platform` | Narrows the result to one platform, such as `instagram` |
 
-The endpoint takes no `tz`: each reading belongs to the day on which the platform counted it. Your plan's [history depth](#history-depth) moves `from` as on the other analytics reads.
+The endpoint takes no `tz`: each reading keeps the day it has in [daily history](#read-daily-history). Follower counts are UTC days, except on Facebook Pages, which are cut on Pacific time. `gained` and `lost` follow the `day_tz` of the platform's daily figures. Your plan's [history depth](#history-depth) moves `from` as on the other analytics reads.
 
 This request reads a brand's followers over 3 days:
 
@@ -168,6 +168,7 @@ Response (HTTP 200):
   "data": {
     "from": "2026-12-01",
     "to": "2026-12-03",
+    "day_tz": "mixed",
     "totals": {
       "followers": 25190,
       "change": 140,
@@ -188,8 +189,9 @@ Response (HTTP 200):
         "account_id": "acc_01HZ9X4T6B8C2D5F7G9H1J3K",
         "platform": "facebook",
         "name": "Acme Corp",
-        "page_id": "104857392011234",
+        "page_id": "sapi_page_01HZ9X5V7C9D3E6G8H1J4K2M",
         "metric": "page_follows",
+        "day_tz": "America/Los_Angeles",
         "followers": 12480,
         "followers_day": "2026-12-03",
         "change": 80,
@@ -203,6 +205,7 @@ Response (HTTP 200):
         "platform": "instagram",
         "name": "Acme Corp",
         "metric": "instagram_followers_count",
+        "day_tz": "UTC",
         "followers": 8210,
         "followers_day": "2026-12-03",
         "change": 60,
@@ -215,6 +218,7 @@ Response (HTTP 200):
         "platform": "youtube",
         "name": "Acme Corp",
         "metric": "subscriber_count",
+        "day_tz": "UTC",
         "followers": 4500,
         "followers_day": "2026-12-03",
         "change": 0,
@@ -229,6 +233,7 @@ Response (HTTP 200):
         "platform": "twitter",
         "name": "Acme Corp",
         "metric": "followers_count",
+        "day_tz": "UTC",
         "unavailable_reason": "opt_in_required"
       }
     ],
@@ -242,23 +247,25 @@ In this example, the YouTube channel's first reading in the range is on 2026-12-
 
 ### Follower fields
 
-`by_account` has one row per connected account. An account whose followers belong to its Pages, a Facebook account or a LinkedIn account with company Pages, has one row per Page instead. Rows are sorted by `followers`, highest first, and rows without a figure come last.
+`by_account` has one row per connected account. A Facebook account, and an Instagram account connected through Facebook Login, have one row per Page of the account instead, each with its figure or its `unavailable_reason`. Such an account with no Page has one account row with `unavailable_reason: no_reading_yet`. On LinkedIn, a company Page (`connection_type: organization`) and a member profile are separate accounts, so each has one row without `page_id`. Rows are sorted by `followers`, highest first, and rows without a figure come last.
 
 | Field | Description |
 |---|---|
 | `from`, `to` | The range SocialAPI.ai used, after the defaults and your plan's history depth |
 | `by_account[].account_id`, `platform`, `name` | The connected account, its platform, and the display name of the account or Page |
-| `by_account[].page_id` | The platform ID of the Page the row counts. Absent on a row that counts the account itself |
+| `by_account[].page_id` | The Page of the account the row counts: the `id` from `GET /v1/accounts/{account_id}/pages`, never the platform's Page ID. Pass it as `page_id` to `GET /v1/accounts/{account_id}/analytics` for the Page's daily history. Absent on a row that counts the account itself |
+| `by_account[].day_tz` | The time zone the row's follower count is cut on: `UTC`, or an IANA time zone such as `America/Los_Angeles` for a Facebook Page |
 | `by_account[].metric` | The [daily history](#read-daily-history) metric the count comes from, such as `page_follows`, `instagram_followers_count`, or `subscriber_count`. Read it with `GET /v1/accounts/{account_id}/analytics` for every reading |
 | `by_account[].followers` | The latest follower count in the range. Absent when the row has no reading in the range |
 | `by_account[].followers_day` | The day of that reading. Absent with `followers` |
 | `by_account[].change` | The latest reading minus the first reading in the range. Absent when the row has fewer than 2 readings in the range |
 | `by_account[].change_from` | The day of the first reading that `change` starts from. Later than `from` when the account's readings start inside the range |
 | `by_account[].change_percent` | `change` as a percentage of the first reading, rounded to 1 decimal: `0.6` is 0.6%. Absent with `change`, and when the first reading is `0` |
-| `by_account[].gained`, `lost` | The followers gained and lost in the range, the sum of the platform's own daily figures. Each is absent on a platform that does not report it: see [Follower growth by platform](#follower-growth-by-platform) |
+| `by_account[].gained`, `lost` | The followers gained and lost in the range, the sum of the platform's own daily figures. Each is absent when the platform gave no daily figure for the row in the range, which is always the case on a platform that does not report it: see [Follower growth by platform](#follower-growth-by-platform) |
 | `by_account[].rounded` | `true` when the platform rounds the count: YouTube rounds subscriber counts from 1,000. Absent otherwise |
 | `by_account[].unavailable_reason` | Why the row has no `followers`. Present only when `followers` is absent: see [Why a count is missing](#why-a-count-is-missing) |
 | `totals` | The rows added up. See [Read a total across a brand](#read-a-total-across-a-brand) |
+| `day_tz` | The time zone `by_day` is cut on: the zone every row in the total shares, or `mixed` when rows cut days differently, such as a Facebook Page beside an Instagram account |
 | `by_day[].day`, `by_day[].followers` | A day of the range, oldest first, and the sum of that day's readings |
 | `by_day[].accounts` | How many rows that day's `followers` adds up |
 | `coverage` | How many rows the response has (`subjects_total`) and how many of them have a reading in the range (`subjects_counted`), on `days_counted` of the range's `days_total` days. `history_cut_before` is set as on the other analytics reads: see [Coverage](#coverage) |
@@ -286,6 +293,7 @@ A figure SocialAPI.ai has no reading for is absent, never `0`. A `0` is a count 
 - **`totals.change`:** the sum of the rows that have a `change`. `change_accounts` says how many rows that is, and `change_percent` is `totals.change` as a percentage of those rows' first readings added up. `change` is absent when no row has one, and `change_percent` is absent when `change` is absent or the first readings add up to `0`.
 - **`totals.gained`, `totals.lost`:** the sums of the rows that report each one. `gained_accounts` and `lost_accounts` say how many rows each sum covers. Each is absent when no row reports it.
 - **`by_day`:** each day adds up the rows that have a reading that day. A row whose first reading comes inside the range joins on that day: `accounts` goes up, and nothing is assumed for the days before. A day on which a row that already had a reading in the range has none is left out of `by_day`, so a missing reading never shows as a drop.
+- **`day_tz`:** `mixed` when platforms cut days differently, as in a brand's [daily history](#account-brand-and-post-reads). A day of `by_day` then adds up readings whose days start at different hours, for example midnight UTC and midnight Pacific time.
 
 Compare `change_accounts`, `gained_accounts`, and `lost_accounts` with the rows in `by_account` before you compare 2 totals. On platforms with no past counts, the history of an account starts when you connect it, so a brand's `by_day` can rise on the day an account joins.
 
@@ -298,7 +306,7 @@ Compare `change_accounts`, `gained_accounts`, and `lost_accounts` with the rows 
 | [Threads](/platforms/threads#daily-insights) | `threads_followers_count` | When you connect the account | None | None |
 | [TikTok](/platforms/tiktok#daily-insights) | `followers_count` | When you connect the account | `tiktok_daily_new_followers`, TikTok Business Accounts | `tiktok_daily_lost_followers`, TikTok Business Accounts |
 | [YouTube](/platforms/youtube#daily-insights) | `subscriber_count`, rounded from 1,000 subscribers | When you connect the channel | `youtube_subscribers_gained` | `youtube_subscribers_lost` |
-| [LinkedIn](/platforms/linkedin#daily-insights) | `linkedin_follower_count` | When you connect the account | `linkedin_organic_follower_gain` plus `linkedin_paid_follower_gain`, company Pages | None |
+| [LinkedIn](/platforms/linkedin#daily-insights) | `linkedin_follower_count`, for a company Page and a member profile | When you connect the account | `linkedin_organic_follower_gain` plus `linkedin_paid_follower_gain`, company Pages only | None |
 | [X / Twitter](/platforms/twitter) | `followers_count` | When you [turn on follower history](#turn-on-follower-history-for-x) | None | None |
 | [Bluesky](/platforms/bluesky) | `followers_count` | When you connect the account | None | None |
 | [Zalo](/platforms/zalo) | `followers_count` | When you connect the account | None | None |
@@ -306,7 +314,7 @@ Compare `change_accounts`, `gained_accounts`, and `lost_accounts` with the rows 
 | Telegram, WhatsApp, Google Business Profile | None | No history | None | None |
 
 - **Recorded once a day.** SocialAPI.ai records each account's follower count once a day. Facebook Pages also come with up to 2 years of past counts, within your plan's [history depth](#history-depth).
-- **Gained and lost need insights.** On Instagram, Facebook, TikTok, YouTube, and LinkedIn, `gained` and `lost` come from daily insights, which need the platform's insights permission: see [Insights that need a permission](#insights-that-need-a-permission). Without it, the row keeps its `followers` and `change` and has no `gained` or `lost`. On TikTok, `gained` and `lost` exist for TikTok Business Accounts only.
+- **Gained and lost need insights.** On Instagram, Facebook, TikTok, YouTube, and LinkedIn, `gained` and `lost` come from daily insights, which need the platform's insights permission: see [Insights that need a permission](#insights-that-need-a-permission). Without it, the row keeps its `followers` and `change` and has no `gained` or `lost`. On TikTok, `gained` and `lost` exist for TikTok Business Accounts only. A LinkedIn member profile has `followers` and `change` only.
 - **YouTube** rounds subscriber counts from 1,000 subscribers, for example to 4,500, so `change` can be `0` while `gained` is not. Rows from YouTube at 1,000 subscribers or more carry `rounded: true`.
 - **Instagram** reports new followers per day in `instagram_follower_count` and no unfollows, so Instagram rows have `gained` and no `lost`.
 
