@@ -295,7 +295,7 @@ What differs per platform:
 | WhatsApp | `type` is `dm`. `author.id` is the sender's phone number, or their business-scoped user ID (for example `CO.1648230076976170`) when the sender uses a WhatsApp username and hides their number. `author.name` is the contact name WhatsApp reports, or the username when there is no name. `metadata` holds `platform_id` and `phone_number_id`. A tap on a reply button or list item also sets `metadata.interactive_type` and `metadata.payload` |
 | Telegram | `type` is `dm`. `metadata` holds `platform_id` and `chat_id` |
 | Zalo | `author.id` only. No `conversation_id` and no `platform_id` |
-| X | `content.text` only: a photo or a video in the message is not in `data`, except in an encrypted chat. `author` holds `id`, `name`, `username`, and `avatar_url`, and `recipient` is absent. No `conversation_id` on a message in a group conversation. An encrypted 1:1 chat sends this event when the account's mode is Decrypt. `content.text` then holds the decrypted text, `content.media` holds the photo, GIF, or video, `encrypted` is `true`, and `raw_payload` holds X's encrypted event. See [Encrypted chats](/platforms/twitter/encrypted-chats#webhook-events) |
+| X | `content.text` only: a photo or a video in the message is not in `data`, except in an encrypted chat. `author` holds `id`, `name`, `username`, and `avatar_url`, and `recipient` is absent. No `conversation_id` on a message in a group conversation. An encrypted 1:1 chat sends this event when the account's mode is Decrypt. `content.text` then holds the decrypted text, `content.media` holds the photo, GIF, or video, and a shared X post as a `file` with the post's link, `author` holds `id` and `name` only, `encrypted` is `true`, and `raw_payload` holds X's encrypted event. See [Encrypted chats](/platforms/twitter/encrypted-chats#webhook-events) |
 
 On Telegram, WhatsApp, Instagram, Facebook, and in an encrypted X chat, a message that replies to an earlier one carries `reply_to`, for example `"reply_to": { "platform_id": "20" }`, with the replied-to message's `platform_id`. `reply_to` is absent when the message is not a reply.
 
@@ -331,7 +331,7 @@ On WhatsApp there is no message echo. The event fires at most once per message, 
 }
 ```
 
-On X, the event fires for every DM the account sends, from SocialAPI.ai or from X. In an encrypted 1:1 chat it fires when the account's mode is [Decrypt](/platforms/twitter/encrypted-chats#webhook-events), with `encrypted` set to `true`. An encrypted group chat sends no event. `content` holds the text only, except in an encrypted chat, where `content.media` holds the photo, GIF, or video.
+On X, the event fires for every DM the account sends, from SocialAPI.ai or from X. In an encrypted 1:1 chat it fires when the account's mode is [Decrypt](/platforms/twitter/encrypted-chats#webhook-events), with `encrypted` set to `true`. An encrypted group chat sends no event. `content` holds the text only, except in an encrypted chat, where `content.media` holds the photo, GIF, or video, and a shared X post as a `file` with the post's link.
 
 On Instagram, Facebook, and WhatsApp, `dm.status.sent` fires alongside `dm.sent` for the same message.
 
@@ -380,7 +380,7 @@ On Instagram, Facebook, and WhatsApp, `dm.status.sent` fires alongside `dm.sent`
 | `platform_conversation_id` | X's conversation ID, which the [pass-through endpoints](/platforms/twitter/encrypted-chats#pass-through-endpoints) take |
 | `event` | X's event, unchanged. `encoded_event` is the encrypted message and `conversation_key_change_event`, when present, is the key change it depends on. Decrypt both with X's Chat XDK: see [Read and answer a chat from your server](/platforms/twitter/encrypted-chats#read-and-answer-a-chat-from-your-server) |
 
-A message request is the exception: X does not encrypt it, and `data.event.is_message_request` is `true`. Read its text by passing `encoded_event` to the Chat XDK, as for the other events. As long as X also reports message requests as ordinary DMs, the same message also arrives as `dm.received` when the account received it, or as `dm.sent` when the account sent it. The `platform_id` of that `dm.received` or `dm.sent` event equals `data.event.id`. In Decrypt, a message request arrives once, without `encrypted`: as `dm.received` when the account received it, and as `dm.sent` when the account sent it.
+A message request is the exception: X does not encrypt it, and `data.event.is_message_request` is `true`. Read its text by passing `encoded_event` to the Chat XDK, as for the other events. The same message can also arrive as `dm.received` when the account received it, or as `dm.sent` when the account sent it, while X also reports message requests as ordinary DMs. The `platform_id` of that `dm.received` or `dm.sent` event equals `data.event.id`. In Decrypt, a message request arrives once, without `encrypted`: as `dm.received` when the account received it, and as `dm.sent` when the account sent it.
 
 The strings that end in `...` are shortened here. `data` has no `id`, so deduplicate on `data.event.id`. The payload has no `raw_payload`, and these events start no [Automation](/guides/automations).
 
