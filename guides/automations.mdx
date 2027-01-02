@@ -304,7 +304,7 @@ Every trigger, filter, content kind, and action is listed, also the unavailable 
 | `needs_setup` | A setting of the account has to be turned on first | On X, turn on the account's [real-time events](/platforms/twitter#real-time-events) |
 | `not_enabled` | Automations on this platform are not open to you yet | Nothing: see [When a platform is not open to you yet](#when-a-platform-is-not-open-to-you-yet) |
 
-`note` names a condition the platform sets on an available action. An action carries one note at most:
+`note` names a condition the platform sets on an action. It can also appear on an unavailable action, such as `like_comment` with `facebook_login_only` on an Instagram Login account. An action carries one note at most:
 
 | `note` | Meaning |
 |---|---|
@@ -732,7 +732,7 @@ Response (HTTP 200):
 
 `author_username` is the username, or the name shown on the profile on a platform without usernames. For a DM, the `author` filter compares the same name.
 
-On X, where comment reads are billed to your own X app, the preview reads nothing from X: it covers only the comments already in your inbox, and `posts_not_read` stays empty. Reading comments can refresh the inbox's own copy of them, as any comment read does.
+On X, where comment reads are billed to your own X app, the preview reads nothing from X: it covers only the comments already in your inbox, and `posts_not_read` stays empty. The inbox holds the comments that `comment.received` events and your own comment list calls brought in.
 
 The draft is validated like a create and is refused with the same errors. A scoped key needs `automations:read`, plus `inbox:read` for a comment trigger or `dms:read` for a dm trigger. It does not need the scopes of the draft's actions. A post in `post_ids` that no longer exists returns `404`, and a platform rate limit returns `429`: try again after the `Retry-After` header.
 
@@ -1022,6 +1022,7 @@ stateDiagram-v2
   previewing --> ready: comments read and planned
   ready --> applying: POST /apply
   ready --> expired: not applied in time
+  previewing --> expired: LinkedIn, not ready within 24 hours
   applying --> done: every planned comment finished
   previewing --> stopped: POST /stop
   ready --> stopped: POST /stop
@@ -1167,7 +1168,7 @@ curl -X POST https://api.social-api.ai/v1/automations/aut_01J9ZA1B2C3D4E5F6G7H8J
 
 Response (HTTP 200): the Scan, with `status` `applying`.
 
-- **Applied actions follow the rules of live actions**, at the Scan's own lower pace and after every live action, and cost what the same API calls cost. One difference: each applied action, a public reply or a like included, waits its turn for up to 24 hours instead of being skipped for lack of room. A Scan goes slower than live comments and can take hours on a large post. Follow its progress in `done_count`.
+- **Applied actions follow the rules of live actions**, at the Scan's own lower pace and after every live action, and cost what the same API calls cost. One difference: each applied action, a public reply or a like included, waits its turn for up to 24 hours after the Scan reaches the comment, instead of being skipped for lack of room. A Scan goes slower than live comments and can take hours on a large post. Follow its progress in `done_count`.
 - **Each applied comment gets a Firing** with `source` `scan` and the Scan's `scan_id`. List them with `GET /v1/automations/{automation_id}/firings?source=scan`.
 - **When the platform's room for the day is used up**, an applying Scan waits until the room returns, then goes on.
 - **Changing the `start` step or deleting the Automation stops an applying Scan**, with `stop_reason` `automation_changed`. Pausing the Automation does not stop it.
