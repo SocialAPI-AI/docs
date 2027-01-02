@@ -1,17 +1,18 @@
 ---
 title: Analytics
-description: Summarise how your posts performed across accounts, chart followers, reach, audience demographics, and inbox metrics day by day, follow each post for its first 30 days, find the best times to post, and fetch live post metrics.
+description: Track follower growth, summarise how your posts performed, chart daily history, find the best times to post, and read live post metrics.
 ---
 
-Analytics in SocialAPI.ai has 4 parts: an overview of how your posts performed across accounts, daily history for accounts, brands, and posts, the best times to post for an account, and live reads that return a platform's current figures.
+Analytics in SocialAPI.ai has 5 parts: an overview of how your posts performed across accounts, follower growth across accounts and brands, daily history for accounts, brands, and posts, the best times to post for an account, and live reads that return a platform's current figures.
 
-Analytics requests cost no credits. An account needs the `analytics.read` [permission](/guides/permissions) for the overview, its history, its best times, its live post metrics, and its platform insights, and the `posts.read` permission for `POST /v1/accounts/{account_id}/sync`. How far back the overview, history, and best times go depends on your plan: see [History depth](#history-depth).
+Analytics requests cost no credits. An account needs the `analytics.read` [permission](/guides/permissions) for the overview, follower growth, its history, its best times, its live post metrics, and its platform insights, and the `posts.read` permission for `POST /v1/accounts/{account_id}/sync`. How far back the overview, follower growth, history, and best times go depends on your plan: see [History depth](#history-depth).
 
 ## Endpoints
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/v1/analytics/overview` | How the posts published in a range performed, across accounts |
+| `GET` | `/v1/analytics/followers` | Follower counts, change, and followers gained and lost in a range, per account and across accounts |
 | `GET` | `/v1/accounts/{account_id}/analytics` | Daily history for one connected account: followers, insights, demographics, and inbox metrics |
 | `GET` | `/v1/accounts/{account_id}/analytics/best-times` | The weekdays and hours one account's posts did best in |
 | `GET` | `/v1/brands/{brand_id}/analytics` | Daily history for a brand, summed across its accounts |
@@ -23,7 +24,7 @@ Analytics requests cost no credits. An account needs the `analytics.read` [permi
 
 ## History depth
 
-Your plan sets how many days back the overview, daily history, and best times go, today (UTC) included:
+Your plan sets how many days back the overview, follower growth, daily history, and best times go, today (UTC) included:
 
 | Plan | History depth |
 |---|---|
@@ -138,6 +139,232 @@ Response (HTTP 200), with `top_posts` and `activity` trimmed to one entry:
 - **Brand-restricted keys:** a [brand-restricted key](/guides/scoped-keys) sees its own brands only. An `account_id` or `brand_id` outside them returns `404`.
 
 A `tz` that is not an IANA time zone name returns `400 validation.tz_invalid`, and an unknown `sort` returns `400 validation.sort_invalid`. The range rules are those of daily history: `400 validation.from_invalid`, `validation.to_invalid`, `validation.range_inverted`, or `validation.range_too_wide` past 400 days. An unknown account returns `404 account.not_found` and an unknown brand returns `404 resource.not_found`.
+
+## Read follower growth
+
+`GET /v1/analytics/followers` returns the follower count of each account in a date range, how much it changed, and the followers gained and lost each platform reports. It covers every account your key can read, or one account, brand, or platform, and adds the accounts up so you can chart a brand's followers. Every figure is a reading SocialAPI.ai recorded: the call never waits for a platform, and it costs no credits.
+
+| Parameter | Description |
+|---|---|
+| `from` | First day, `YYYY-MM-DD`, inclusive. Default: 29 days before `to`, so the default window is 30 days |
+| `to` | Last day, `YYYY-MM-DD`, inclusive. Default: today (UTC) |
+| `account_id` | Narrows the result to one connected account |
+| `brand_id` | Narrows the result to one brand |
+| `platform` | Narrows the result to one platform, such as `instagram` |
+
+The endpoint takes no `tz`: each reading keeps the day it has in [daily history](#read-daily-history). Follower counts are UTC days, except on Facebook Pages, which are cut on Pacific time. `gained` and `lost` follow the `day_tz` of the platform's daily figures. Your plan's [history depth](#history-depth) moves `from` as on the other analytics reads.
+
+This request reads a brand's followers over 3 days:
+
+```bash
+curl "https://api.social-api.ai/v1/analytics/followers?brand_id=1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f&from=2026-12-01&to=2026-12-03" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "data": {
+    "from": "2026-12-01",
+    "to": "2026-12-03",
+    "day_tz": "mixed",
+    "totals": {
+      "followers": 25190,
+      "change": 140,
+      "change_percent": 0.6,
+      "change_accounts": 3,
+      "gained": 182,
+      "lost": 21,
+      "gained_accounts": 3,
+      "lost_accounts": 2
+    },
+    "by_day": [
+      { "day": "2026-12-01", "followers": 20550, "accounts": 2 },
+      { "day": "2026-12-02", "followers": 25110, "accounts": 3 },
+      { "day": "2026-12-03", "followers": 25190, "accounts": 3 }
+    ],
+    "by_account": [
+      {
+        "account_id": "acc_01HZ9X4T6B8C2D5F7G9H1J3K",
+        "platform": "facebook",
+        "name": "Acme Corp",
+        "page_id": "sapi_page_01HZ9X5V7C9D3E6G8H1J4K2M",
+        "metric": "page_follows",
+        "day_tz": "America/Los_Angeles",
+        "followers": 12480,
+        "followers_day": "2026-12-03",
+        "change": 80,
+        "change_from": "2026-12-01",
+        "change_percent": 0.6,
+        "gained": 97,
+        "lost": 15
+      },
+      {
+        "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+        "platform": "instagram",
+        "name": "Acme Corp",
+        "metric": "instagram_followers_count",
+        "day_tz": "UTC",
+        "followers": 8210,
+        "followers_day": "2026-12-03",
+        "change": 60,
+        "change_from": "2026-12-01",
+        "change_percent": 0.7,
+        "gained": 71
+      },
+      {
+        "account_id": "acc_01HZ9X5V7C9D3E6G8H0J2K4M",
+        "platform": "youtube",
+        "name": "Acme Corp",
+        "metric": "subscriber_count",
+        "day_tz": "UTC",
+        "followers": 4500,
+        "followers_day": "2026-12-03",
+        "change": 0,
+        "change_from": "2026-12-02",
+        "change_percent": 0,
+        "gained": 14,
+        "lost": 6,
+        "rounded": true
+      },
+      {
+        "account_id": "acc_01HZ9X6W8D0E4F7H9J1K3M5N",
+        "platform": "twitter",
+        "name": "Acme Corp",
+        "metric": "followers_count",
+        "unavailable_reason": "opt_in_required"
+      }
+    ],
+    "coverage": { "subjects_total": 4, "subjects_counted": 3, "days_total": 3, "days_counted": 3 },
+    "accounts_excluded": 0
+  }
+}
+```
+
+In this example, the Instagram account is connected with Instagram Login, so its row has no `page_id`. The YouTube channel's first reading in the range is on 2026-12-02, so it joins `by_day` that day and its `change_from` is `2026-12-02`. The X account has no count until you [turn on follower history](#turn-on-follower-history-for-x).
+
+### Follower fields
+
+`by_account` has one row per connected account in scope, except the accounts counted in `accounts_excluded`. Ad accounts (Meta Ads, Google Ads, TikTok Ads) have no row: their figures are in the [Ads endpoints](/guides/ads/overview). A Facebook account, and an Instagram account connected through Facebook Login, have one row per Page of the account instead, each with its figure or its `unavailable_reason`. Such an account with no Page has one account row with `unavailable_reason: no_reading_yet`. On LinkedIn, a company Page (`connection_type: "organization"`) and a member profile are separate accounts, so each has one row without `page_id`. Rows are sorted by `followers`, highest first, and rows without a figure come last.
+
+| Field | Description |
+|---|---|
+| `from`, `to` | The range SocialAPI.ai used, after the defaults and your plan's history depth |
+| `by_account[].account_id`, `platform`, `name` | The connected account, its platform, and the display name of the account or Page |
+| `by_account[].page_id` | The Page of the account the row counts: the `id` from `GET /v1/accounts/{account_id}/pages`, never the platform's Page ID. Pass it as `page_id` to `GET /v1/accounts/{account_id}/analytics` for the Page's daily history. Absent on a row that counts the account itself |
+| `by_account[].day_tz` | The time zone the row's follower count is cut on: `UTC`, or an IANA time zone such as `America/Los_Angeles` for a Facebook Page. Present only when the row has `followers` |
+| `by_account[].metric` | The [daily history](#read-daily-history) metric the count comes from, such as `page_follows`, `instagram_followers_count`, or `subscriber_count`. Read it with `GET /v1/accounts/{account_id}/analytics` for every reading. Present when the platform has a follower count SocialAPI.ai reads, including on a row that has no reading yet. Absent on rows with `not_supported` or `history_not_allowed` |
+| `by_account[].followers` | The latest follower count in the range. Absent when the row has no reading in the range |
+| `by_account[].followers_day` | The day of that reading. Absent with `followers` |
+| `by_account[].change` | The latest reading minus the first reading in the range. Absent when the row has fewer than 2 readings in the range |
+| `by_account[].change_from` | The day of the first reading that `change` starts from. Later than `from` when the account's readings start inside the range. Absent with `change` |
+| `by_account[].change_percent` | `change` as a percentage of the first reading, rounded to 1 decimal: `0.6` is 0.6%. Absent with `change`, and when the first reading is `0` |
+| `by_account[].gained`, `lost` | The followers gained and lost in the range, the sum of the platform's own daily figures. Each is absent when the platform gave no daily figure for the row in the range, which is always the case on a platform that does not report it: see [Follower growth by platform](#follower-growth-by-platform) |
+| `by_account[].rounded` | `true` when the platform rounds the count: YouTube rounds subscriber counts from 1,000. Absent otherwise |
+| `by_account[].unavailable_reason` | Why the row has no `followers`. Present only when `followers` is absent: see [Why a count is missing](#why-a-count-is-missing) |
+| `totals` | The rows added up. See [Read a total across a brand](#read-a-total-across-a-brand) |
+| `day_tz` | The time zone `by_day` is cut on: the zone every row in the total shares, or `mixed` when rows cut days differently, such as a Facebook Page beside an Instagram account. Absent when `by_day` is empty |
+| `by_day[].day`, `by_day[].followers` | A day of the range, oldest first, and the sum of that day's readings |
+| `by_day[].accounts` | How many rows that day's `followers` adds up |
+| `coverage` | How many rows the response has (`subjects_total`) and how many of them have a reading in the range (`subjects_counted`), on `days_counted` of the range's `days_total` days. `history_cut_before` is set as on the other analytics reads: see [Coverage](#coverage) |
+| `accounts_excluded` | How many accounts in scope were left out because you turned off their `analytics.read` [permission](/guides/permissions) |
+
+A figure SocialAPI.ai has no reading for is absent, never `0`. A `0` is a count the platform reported.
+
+`gained` and `lost` are the platform's own figures. They come from other counts than the follower count, so `gained` minus `lost` does not always equal `change`: read `change` for growth, and `gained` and `lost` for what moved inside it. A platform that reports no unfollows has no `lost`, and SocialAPI.ai does not derive one from the counts.
+
+### Why a count is missing
+
+| `unavailable_reason` | Meaning | What to do |
+|---|---|---|
+| `not_supported` | The platform gives no follower count: Telegram, WhatsApp, Google Business Profile, App Store Connect, and any other platform that [Follower growth by platform](#follower-growth-by-platform) does not list | Nothing. The row stays without a count |
+| `history_not_allowed` | Pinterest does not allow keeping follower counts | Read today's count live: see [Pinterest](#pinterest-followers) |
+| `opt_in_required` | An X account with follower history off | [Turn on follower history](#turn-on-follower-history-for-x) |
+| `permission_missing` | The person who connected the account did not grant the platform permission that covers follower data, or the platform refused the read | Reconnect the account and have the person accept every permission: see [Insights that need a permission](#insights-that-need-a-permission) and the Scopes section of the platform's page, such as [LinkedIn scopes](/platforms/linkedin#scopes) |
+| `no_reading_yet` | The platform has a follower count, the account has no reading in the range, and no other reason applies. For example, the account was connected after `to` on a platform without past counts, or connected today and not read yet | Wait for the next daily reading, then read again. Counts are recorded once a day. A Facebook account, or an Instagram account connected through Facebook Login, that has no Page gets no reading: add a Page to it first, see [Choose Facebook Pages](/guides/connect-accounts#choose-facebook-pages) |
+
+### Read a total across a brand
+
+`totals` adds up the rows that have a figure, so a brand's followers are `totals.followers`.
+
+- **`totals.followers`:** the sum of each row's latest reading in the range.
+- **`totals.change`:** the sum of the rows that have a `change`. `change_accounts` says how many rows that is, and `change_percent` is `totals.change` as a percentage of those rows' first readings added up. `change` is absent when no row has one, and `change_percent` is absent when `change` is absent or the first readings add up to `0`.
+- **`totals.gained`, `totals.lost`:** the sums of the rows that report each one. `gained_accounts` and `lost_accounts` say how many rows each sum covers. Each is absent when no row reports it.
+- **`by_day`:** each day adds up the rows that have a reading that day. A row whose first reading comes inside the range joins on that day: `accounts` goes up, and nothing is assumed for the days before. A day on which a row that already had a reading in the range has none is left out of `by_day`, so a missing reading never shows as a drop.
+- **`day_tz`:** `mixed` when platforms cut days differently, as in a brand's [daily history](#account-brand-and-post-reads). A day of `by_day` then adds up readings whose days start at different hours, for example midnight UTC and midnight Pacific time.
+
+Compare `change_accounts`, `gained_accounts`, and `lost_accounts` with the rows in `by_account` before you compare 2 totals. On platforms with no past counts, the history of an account starts when you connect it (on X, when you turn on follower history), so a brand's `by_day` can rise on the day an account joins.
+
+### Follower growth by platform
+
+| Platform | Follower count (`metric`) | History starts | Gained | Lost |
+|---|---|---|---|---|
+| [Facebook](/platforms/facebook#daily-insights) Page | `page_follows` | Up to 2 years of past counts | `page_daily_follows` | `page_daily_unfollows_unique` |
+| [Instagram](/platforms/instagram#daily-insights) | `instagram_followers_count` | When you connect the account | `instagram_follower_count` | None |
+| [Threads](/platforms/threads#daily-insights) | `threads_followers_count` | When you connect the account | None | None |
+| [TikTok](/platforms/tiktok#daily-insights) | `followers_count` | When you connect the account | `tiktok_daily_new_followers`, TikTok Business Accounts only | `tiktok_daily_lost_followers`, TikTok Business Accounts only |
+| [YouTube](/platforms/youtube#daily-insights) | `subscriber_count`, rounded from 1,000 subscribers | When you connect the channel | `youtube_subscribers_gained` | `youtube_subscribers_lost` |
+| [LinkedIn](/platforms/linkedin#daily-insights) | `linkedin_follower_count`, for a company Page and a member profile | When you connect the account | `linkedin_organic_follower_gain` plus `linkedin_paid_follower_gain`, company Pages only | None |
+| [X / Twitter](/platforms/twitter) | `followers_count` | When you [turn on follower history](#turn-on-follower-history-for-x) | None | None |
+| [Bluesky](/platforms/bluesky) | `followers_count` | When you connect the account | None | None |
+| [Zalo](/platforms/zalo) | `followers_count` | When you connect the account | None | None |
+| [Pinterest](/platforms/pinterest) | Today's count only, in the live account summary | No history | None | None |
+| Telegram, WhatsApp, Google Business Profile, App Store Connect | None | No history | None | None |
+
+- **Recorded once a day.** SocialAPI.ai records the follower count once a day for each account on a platform with a `metric` in the table (on X, while follower history is on), as long as the account has the `analytics.read` [permission](/guides/permissions). Facebook Pages also come with up to 2 years of past counts, within your plan's [history depth](#history-depth).
+- **Gained and lost need insights.** On Instagram, Facebook, TikTok, YouTube, and LinkedIn, `gained` and `lost` come from daily insights, which need the platform's insights permission: see [Insights that need a permission](#insights-that-need-a-permission) (TikTok: `user.insights`). Without it, the row keeps its `followers` and `change` and has no `gained` or `lost`. For a TikTok account, `gained` and `lost` are present when TikTok reports followers gained or lost in the range. TikTok reports them for TikTok Business Accounts only. On Instagram, `gained` needs at least 100 followers. On YouTube, `gained` and `lost` come from YouTube Analytics data, which is being made available progressively: see [Insights that need a permission](#insights-that-need-a-permission). A LinkedIn member profile has `followers` and `change` only.
+- **YouTube** rounds subscriber counts from 1,000 subscribers, for example to 4,500, so `change` can be `0` while `gained` is not. Rows from YouTube at 1,000 subscribers or more carry `rounded: true`.
+- **Instagram** reports new followers per day in `instagram_follower_count` and no unfollows, so Instagram rows have `gained` and no `lost`. Instagram gives new followers for accounts with at least 100 followers only, and from 30 days before you connect the account, so a smaller account has no `gained` even with every permission.
+
+### Turn on follower history for X
+
+X follower history is off by default, because X bills each daily reading to your own X app: about $0.01 a day, $0.30 a month per account. Turn it on per account with `follower_history_enabled`:
+
+```bash
+curl -X PATCH https://api.social-api.ai/v1/accounts/acc_01HZ9X6W8D0E4F7H9J1K3M5N \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"follower_history_enabled": true}'
+```
+
+Response (HTTP 200): the account, with `follower_history_enabled` set to `true`.
+
+```json
+{
+  "id": "acc_01HZ9X6W8D0E4F7H9J1K3M5N",
+  "platform": "twitter",
+  "name": "Acme Corp",
+  "username": "acmecorp",
+  "brand_id": "1c9f6f0e-2b3a-4c5d-8e7f-0a1b2c3d4e5f",
+  "status": "active",
+  "permissions": null,
+  "effective_permissions": ["posts.read", "posts.write", "comments.read", "comments.write", "messages.read", "messages.write", "analytics.read"],
+  "partial_permissions": [],
+  "extra_permissions": [],
+  "post_series_enabled": false,
+  "realtime_events_enabled": false,
+  "follower_history_enabled": true
+}
+```
+
+- **History starts the day you turn it on.** While it is on and the account has the `analytics.read` [permission](/guides/permissions), SocialAPI.ai reads the account's follower count once a day, and the count appears in `GET /v1/analytics/followers` and as `followers_count` in `GET /v1/accounts/{account_id}/analytics`.
+- **Turn it off** with `false`. SocialAPI.ai then makes no follower read on X for the account, and X bills no follower reading for it. The readings already recorded stay.
+- **Independent of post history.** `follower_history_enabled` and [`post_series_enabled`](/platforms/twitter#turn-on-post-history) are separate switches: turning on one leaves the other as it is. Follower history needs no saved X app Bearer Token, unlike [real-time events](/platforms/twitter#real-time-events), and no other setup.
+- **X only.** `GET /v1/accounts` returns `follower_history_enabled` on X accounts only. Turning it on for an account on another platform returns `400 validation.follower_history_unsupported`, and nothing changes: the other platforms need no setting.
+- **Scope and MCP.** The key needs the `accounts:manage` scope. The MCP tool `social_api_update_account_permissions` changes the same setting.
+
+### Pinterest followers
+
+Pinterest does not allow keeping follower counts, so Pinterest accounts have no follower history, and their rows carry `unavailable_reason: history_not_allowed`. Read today's count from the [Pinterest account summary](/platforms/pinterest#account-summary).
+
+### Follower errors and access
+
+- **Errors:** the parameters are checked as on the [overview](#read-an-overview): `400 validation.from_invalid`, `validation.to_invalid`, `validation.range_inverted`, or `validation.range_too_wide` past 400 days. An unknown account returns `404 account.not_found` and an unknown brand returns `404 resource.not_found`.
+- **Excluded accounts:** an account whose `analytics.read` permission you turned off is left out of every figure and counted in `accounts_excluded`. An account that has the permission but lacks the platform's grant is not excluded: it has a row with `unavailable_reason: permission_missing`.
+- **Brand-restricted keys:** a [brand-restricted key](/guides/scoped-keys) sees its own brands only. An `account_id` outside them returns `404 account.not_found`, and a `brand_id` outside them returns `404 resource.not_found`, as for an unknown account or brand.
+- **Scope:** the key needs `accounts:read`.
+- **Events:** follower readings send no webhook event. Read the endpoint when you need the figures.
 
 ## Find the best times to post
 
@@ -269,7 +496,7 @@ A range longer than 400 days returns `400 validation.range_too_wide`. A `from` o
 
 - **A missing permission on the platform.** See [Insights that need a permission](#insights-that-need-a-permission).
 - **Figures the platform has not published yet.** Platforms publish a day's insights 1 to 6 days late, so the last days of a range fill in later.
-- **A day before the account's first point.** Follower counts start when you connect the account. Daily insights can go back further: see [Metrics](#metrics).
+- **A day before the account's first point.** Follower counts start when you connect the account, except on Facebook Pages, which come with up to 2 years of past counts, and on X, where they start when you turn on follower history. Daily insights can go back further: see [Metrics](#metrics).
 
 Also read `subjects_counted` on each point before you chart a sum. A day on which fewer accounts have a figure adds up lower, which is a gap and not a decline.
 
@@ -307,7 +534,7 @@ Each platform's metrics keep the platform's own names, with a prefix such as `in
 
 | Platform | Followers | Daily insights | Demographics | Post insights | Earliest day |
 |---|---|---|---|---|---|
-| [Instagram](/platforms/instagram#daily-insights) | `instagram_followers_count`, `following_count` | Reach, views, interactions, accounts engaged, net follows, profile link taps | Followers by country, city, age, gender | Views, reach, interactions, saves, follows, profile visits, Reel watch time, story insights | 90 days before you connect the account |
+| [Instagram](/platforms/instagram#daily-insights) | `instagram_followers_count`, `following_count` | Reach, views, interactions, accounts engaged, new followers (from 30 days before you connect the account), net follows, profile link taps | Followers by country, city, age, gender | Views, reach, interactions, saves, follows, profile visits, Reel watch time, story insights | 90 days before you connect the account |
 | [Facebook](/platforms/facebook#daily-insights) | `page_follows` | Views, unique viewers, engagements, video views, new follows and unfollows | Followers by country and city | Views, unique viewers, clicks, reactions by type, Reel and video watch time | 2 years back |
 | [Threads](/platforms/threads#daily-insights) | `threads_followers_count` | Views, likes, replies, reposts, quotes, clicks | Followers by country, city, age, gender | Views, likes, replies, reposts, quotes, shares | 2 years back |
 | [LinkedIn](/platforms/linkedin#daily-insights) | `linkedin_follower_count` | Page views, unique visitors, organic and paid follower gains (company Page) | Followers by country, metro area, seniority, industry, function (company Page) | Impressions, members reached, clicks, reactions by type | 12 months back |
@@ -315,13 +542,14 @@ Each platform's metrics keep the platform's own names, with a prefix such as `in
 | [TikTok](/platforms/tiktok#daily-insights) | `followers_count`, `following_count` | Video views, profile views, engaged audience, new and lost followers, link and contact clicks | Audience by age, gender, country, city, and active hours | Views, reach, favorites, watch time, completion rate, retention, new followers, profile views, clicks, traffic sources, viewers by gender, country, and city | 60 days back |
 | [Google Business Profile](/platforms/google#daily-history) | None | Impressions, calls, website clicks, direction requests, bookings, orders | None | None | As far back as Google serves, about 18 months |
 | Bluesky | `followers_count`, `following_count` | None | None | None | The day you connect the account |
+| [X / Twitter](#turn-on-follower-history-for-x) | `followers_count` | None | None | None | The day you turn on follower history |
 | Zalo | `followers_count` | None | None | None | The day you connect the account |
 
 YouTube Analytics data and Instagram story insights are being made available progressively: see [Insights that need a permission](#insights-that-need-a-permission).
 
-"Earliest day" is for daily insights, and your plan's [history depth](#history-depth) applies on top of it. Follower counts and demographics start when you connect the account. X, Pinterest, WhatsApp, and Telegram accounts have no follower or insight history.
+"Earliest day" is for daily insights, and your plan's [history depth](#history-depth) applies on top of it. Follower counts start when you connect the account, except on Facebook Pages, which come with up to 2 years of past counts. Demographics start when you connect the account. Pinterest, WhatsApp, and Telegram accounts have no follower or insight history. X accounts have follower history from the day you [turn it on](#turn-on-follower-history-for-x), and no insight history.
 
-A brand with accounts on several platforms returns one follower series per metric name. Add the latest `value` of each series for a brand-wide total.
+A brand with accounts on more than one platform returns one follower series per metric name. For a brand-wide total and its change, read [follower growth](#read-follower-growth), which adds the accounts up for you.
 
 ### Post history
 
@@ -553,12 +781,12 @@ These endpoints return live figures from one platform. For the same figures day 
 
 | Scope | Grants |
 |---|---|
-| `accounts:read` | `GET /v1/accounts/{account_id}/analytics` and `GET /v1/brands/{brand_id}/analytics`, the platform account summaries, LinkedIn insights, Threads insights, and Threads profile lookups |
+| `accounts:read` | `GET /v1/analytics/followers`, `GET /v1/accounts/{account_id}/analytics`, and `GET /v1/brands/{brand_id}/analytics`, the platform account summaries, LinkedIn insights, Threads insights, and Threads profile lookups |
 | `posts:read` | `GET /v1/analytics/overview`, `GET /v1/accounts/{account_id}/analytics/best-times`, `GET /v1/posts/{post_id}/analytics`, `GET /v1/posts/{post_id}/metrics`, and `GET /v1/posts/metrics` |
-| `accounts:manage` | `POST /v1/accounts/{account_id}/sync`, and turning post history on for an X account with `PATCH /v1/accounts/{account_id}` |
+| `accounts:manage` | `POST /v1/accounts/{account_id}/sync`, and turning post history and follower history on or off for an X account with `PATCH /v1/accounts/{account_id}` |
 | `analytics:read` | The events log and exports, not history. Refused to brand-restricted keys |
 
-A brand-restricted key can read the overview, history, and best times for its own brands only. See [Scoped API keys](/guides/scoped-keys).
+A brand-restricted key can read the overview, follower growth, history, and best times for its own brands only. See [Scoped API keys](/guides/scoped-keys).
 
 ## Exports
 
@@ -569,6 +797,7 @@ Analytics exports build a report of an account's videos and their metrics. Expor
 | Tool | What it does |
 |---|---|
 | `social_api_get_analytics_overview` | Summarises how the posts published in a range performed |
+| `social_api_get_followers_analytics` | Reads follower counts, change, and followers gained and lost in a range, per account and across accounts. Takes `account_id`, `brand_id`, `platform`, `from`, and `to` |
 | `social_api_get_account_analytics` | Reads an account's daily history: followers, insights, demographics, and inbox metrics |
 | `social_api_get_account_best_times` | Finds the weekdays and hours an account's posts did best in |
 | `social_api_get_brand_analytics` | Reads a brand's daily history |
