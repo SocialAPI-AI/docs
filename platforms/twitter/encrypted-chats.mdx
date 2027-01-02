@@ -4,7 +4,7 @@ sidebarTitle: "Encrypted chats"
 description: "Handle X's encrypted 1:1 chats through SocialAPI.ai: leave them in X, relay the encrypted data to your own server, or read and answer them in the inbox."
 ---
 
-An encrypted chat is a chat on X whose messages X encrypts end to end. X encrypts 1:1 chats between accounts that have both set up X Chat, and more chats change over from 1 January 2027. For each connected X account, you choose 1 of 3 modes for these 1:1 chats: Off, Pass-through, or Decrypt on SocialAPI.
+An encrypted chat is a chat on X whose messages X encrypts end to end. Since 1 January 2027, X encrypts the 1:1 chats between accounts that have both set up X Chat. For each connected X account, you choose 1 of 3 modes for these 1:1 chats: Off, Pass-through, or Decrypt on SocialAPI.
 
 The mode changes nothing for other X direct messages (DMs), with 1 exception: in Pass-through, a message request also arrives as `dm.encrypted.received`, or as `dm.encrypted.sent` when the account sends it (see [Webhook events](#webhook-events)). The other DMs are described in [X / Twitter direct messages](/platforms/twitter/messages). Encrypted group chats can be read and answered only in X, in every mode.
 
@@ -160,6 +160,7 @@ Send `{"mode": "off"}` to the same `PUT`, or choose **Off** in the dashboard.
 </Warning>
 
 - **Conversations.** When you go to Off, a conversation that was in the inbox only because the mode listed it leaves the inbox. A conversation with messages from before X encrypted the chat stays, with these messages.
+- **Webhook deliveries.** When the account leaves Decrypt, its earlier `dm.received` and `dm.sent` deliveries lose their text: reading or retrying one returns the event without it, and a delivery not yet sent is not sent.
 - **The key.** When the account that owns your X app leaves Decrypt or is disconnected, SocialAPI.ai deletes its key. Every other account that used the key keeps its mode and its stored messages, and its `status` becomes `needs_owner`.
 
 ## Pass-through endpoints
@@ -275,7 +276,7 @@ try {
 - **Start a new chat.** Post the `requestBody` of `prepareConversationKeyChangeAsync` to `/conversations/{conversation_id}/keys` once, before the first message. The conversation ID of a new chat is the X user IDs of the 2 people joined by a hyphen, the smaller one first. X accepts the chat when both people have set up X Chat, and the other person follows the account, already has a chat with it, or accepted its message request.
 - **Open a chat that X encrypted before the account was connected.** When another account owns your X app, post a key change in the same way, once. Your server can read the messages sent after it. When the connected account owns the app, no key change is needed.
 - **Real-time messages.** The `data.event` object of a [`dm.encrypted.received`](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent) event goes to the same call: pass its `conversation_key_change_event`, when present, and its `encoded_event` to `decryptEventsAsync`.
-- **Files.** Call `/media/upload/initialize`, which returns `session_id` and `media_hash_key`. Build the message with that `media_hash_key`, encrypt the file with the Chat XDK, upload it with `append` and `finalize`, then send the message: see [X's media guide](https://docs.x.com/xchat/media). An `append` request that is too large returns `413`: send the file in several parts, each with its own `segment_index`, from `0` to `999`. A download from `/media/{conversation_id}/{media_hash_key}` of a file too large for one answer returns `platform.twitter.chat_request_refused` with the status `413`, every time.
+- **Files.** Call `/media/upload/initialize`, which returns `session_id` and `media_hash_key`. Build the message with that `media_hash_key`, encrypt the file with the Chat XDK, upload it with `append` and `finalize`, then send the message: see [X's media guide](https://docs.x.com/xchat/media). An `append` request that is too large returns `413`: send the file in more parts, each with its own `segment_index`, from `0` to `999`. A download from `/media/{conversation_id}/{media_hash_key}` of a file too large for one answer returns `platform.twitter.chat_request_refused` with the status `413`, every time.
 
 ### When X refuses a pass-through call
 
@@ -308,7 +309,7 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 | `max_text_length` | `3000` | `10000` |
 | `max_attachments` | `1` | `10` |
 | `attachments` | JPEG, PNG, or WebP photo up to 5 MB, GIF up to 15 MB, MP4 video up to 100 MB | JPEG, PNG, or WebP photo up to 5 MB, GIF up to 15 MB, MP4 video up to 512 MB |
-| `reply_to` | `true`: `reply_to_message_id` quotes the message with this `platform_id` | `false` |
+| `reply_to` | `true`: `reply_to_message_id` quotes the message with this `platform_id`. When the chat holds no message that SocialAPI.ai decrypted or sent with that `platform_id`, the message is sent without a quote | `false` |
 | `reactions` | `false` | `false` |
 
 - **When SocialAPI.ai cannot decrypt.** On an encrypted group chat, and on every encrypted chat while `status` is not `ready`, `max_text_length` is `0`, `attachments` is `[]`, and a send returns `403 platform.twitter.chat_encrypted`. While `status` is not `ready`, a 1:1 chat stays in the conversation list, but its new messages are not in the message list and send no webhook event.
