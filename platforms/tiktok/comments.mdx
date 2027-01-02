@@ -77,7 +77,7 @@ Response (HTTP 200):
 
 ## List the comments on a post
 
-`GET /v1/inbox/comments/{post_id}` lists the comments on one post, in TikTok's order. `account_id` is required.
+`GET /v1/inbox/comments/{post_id}` lists the comments on one post, newest first. `account_id` is required. Beyond the first 500 comments of a post, TikTok can return a comment twice: when you page through every comment, key them by `id`.
 
 ```bash
 curl "https://api.social-api.ai/v1/inbox/comments/7431982715038469413?account_id=acc_01HZ9X3Q4R5M6N7P8V2K0W1J&limit=30" \
@@ -168,7 +168,7 @@ A comment hidden in the TikTok app, a reply you hid, and a comment hidden with `
 
 ## List the replies to a comment
 
-`GET /v1/inbox/comments/{post_id}/{comment_id}/replies` lists the replies to one comment, in the same shape as comments. `{comment_id}` is the comment's `id` or full `platform_id`.
+`GET /v1/inbox/comments/{post_id}/{comment_id}/replies` lists the replies to one comment, newest first, in the same shape as comments. `{comment_id}` is the comment's `id` or full `platform_id`.
 
 ```bash
 curl "https://api.social-api.ai/v1/inbox/comments/7431982715038469413/sapi_cmt_K7QW3NRT8HXZ5MBV2YDLC9FJPAE4SG6U/replies?account_id=acc_01HZ9X3Q4R5M6N7P8V2K0W1J" \
@@ -294,7 +294,7 @@ curl -X POST https://api.social-api.ai/v1/inbox/comments/7431982715038469413/sap
 ## What you cannot do on TikTok
 
 - **Private replies.** SocialAPI.ai does not send private replies on TikTok: the call returns `501 resource.not_supported`. Reply publicly instead.
-- **Images.** SocialAPI.ai sends replies as text only, and listed comments carry only their text, not an attached image.
+- **Images.** SocialAPI.ai sends replies as text only. A listed comment carries its text, and its `content_kinds` says `image` when it has one, but the list does not carry the image itself.
 - **Editing a comment.** SocialAPI.ai has no endpoint for it. Delete the comment and post a new one.
 - **Deleting another person's comment.** TikTok refuses the call. Hide the comment instead.
 - **Hiding the connected account's own comment.** TikTok refuses the call. Delete the comment instead.
@@ -307,13 +307,17 @@ SocialAPI.ai sends `comment.received` when another person comments on, or replie
 
 - **IDs.** `id` is the comment's `sapi_cmt_` ID, the same `id` that `GET /v1/inbox/comments/{post_id}` returns. `platform_post_id` is the TikTok video ID. `post_id` and `permalink` are not set, and `metadata` is `null`.
 - **Author.** `author.id` is TikTok's unique identifier for the person. `author.name`, `author.username`, and `author.avatar_url` come from the comment.
-- **Content.** `content.text` is the comment text.
+- **Content.** `content.text` is the comment text, and `content.media` holds the comment's image when it has one. `content_kinds` lists the kinds of content: `image` and `any_media` for an image, and `link`, `mention`, `emoji_only`, and `no_text` from the text.
 - **Raw payload.** `raw_payload` holds TikTok's notification.
 - **Timing.** `comment.received` can arrive up to 5 minutes after the comment is posted, because TikTok reports new comments to apps with that delay.
 - **Not sent.** Comments written by the connected account, deletions, and changes to a comment's visibility. A comment deleted within 5 minutes of being posted can produce no event. Read `GET /v1/inbox/comments/{post_id}` to catch comments the events missed.
 - **The same TikTok account connected more than once.** When more than one connected account holds the same TikTok account, each one with the `comments.read` permission receives its own event. An account without `comments.read` receives none.
 
 The payload and the other platforms are in [`comment.received`](/guides/webhook-events#comment-received).
+
+## Automations
+
+An [Automation](/guides/automations) answers new comments on the account's posts with a public reply, hides them, likes them, or all three. It reacts when TikTok's report of the comment arrives, the same delay as `comment.received`. TikTok lets an account hide other people's comments only, so a hide on the account's own comment is skipped with `not_supported`. A creator connection has no Automations. What Automations do on TikTok is in [TikTok API](/platforms/tiktok#automations).
 
 ## Limits
 
@@ -370,6 +374,7 @@ On TikTok's consent screen, the connected account grants `comment.list` for read
 - [TikTok API](/platforms/tiktok): capabilities, connection types, mentions, and scopes for TikTok
 - [TikTok publishing](/platforms/tiktok/publishing): publish the videos and photo posts that receive these comments
 - [Comments](/guides/comments): the shared comment endpoints and fields on every platform
+- [Automations](/guides/automations): reply to, hide, and like comments with rules you set once
 - [Webhook events](/guides/webhook-events#comment-received): the `comment.received` payload
 - [Account permissions](/guides/permissions): `comments.read` and `comments.write`
 - [Plans and usage](/guides/plans#what-counts-as-a-post-or-interaction): what costs an interaction credit
