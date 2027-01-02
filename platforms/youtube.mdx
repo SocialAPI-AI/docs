@@ -31,7 +31,7 @@ An unsupported call returns `501 resource.not_supported`. An attachment on a com
 | Delete a video | Yes | Removes the video from YouTube |
 | List posts | Yes | Every video in the channel's uploads, including videos uploaded outside SocialAPI.ai |
 | List comments and replies | Yes | Comments are read per video |
-| Reply to a comment | Yes | Up to 5 replies and top-level comments per channel per day (midnight to midnight Pacific Time), through the reply endpoint and the `social_api_reply_to_comment` MCP tool combined. See [YouTube comments](/platforms/youtube/comments) |
+| Reply to a comment | Yes | Up to 5 replies and top-level comments per channel per day (midnight to midnight Pacific Time), through the reply endpoint, the `social_api_reply_to_comment` MCP tool, and Automations' `reply_comment` combined. See [YouTube comments](/platforms/youtube/comments) |
 | Post a top-level comment | Yes | Omit `comment_id` when you reply |
 | Hide, unhide a comment | Yes | Hiding sets the comment to `rejected`. Unhide works on a `held_for_review` comment. Do not use it on a `rejected` comment: YouTube does not move a `rejected` comment back to `published`. See [Hide and unhide a comment](/platforms/youtube/comments#hide-and-unhide-a-comment) |
 | Hold a comment for review, ban its author | Yes | `POST /v1/platforms/youtube/comments/{comment_id}/moderate` |
@@ -42,7 +42,7 @@ An unsupported call returns `501 resource.not_supported`. An attachment on a com
 | DMs | No | `501 resource.not_supported` |
 | Mentions | No | `501 resource.not_supported` |
 | Reviews | No | `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
-| Automations | No | A YouTube account returns `422 automation.platform_unsupported` |
+| Automations | Partial | Comment trigger, within a few minutes: `reply_comment` (a few a day per channel) and `hide_comment` (a few a day across your YouTube channels). No `delete_comment` and no DM trigger. See [Automations](#automations) |
 | Channel summary | Yes | Subscribers, views, and video count |
 | Analytics | Yes | Live post metrics (`likes`, `comments`, `views`, `extra.views`), a live channel summary, and, day by day, subscribers, views, watch time, engagement, demographics, traffic sources, and audience retention. See [Daily insights](#daily-insights) |
 | Webhook events | Partial | Post and account events only. YouTube sends no comment events |
@@ -163,6 +163,18 @@ Google lists every value in [YouTube Analytics dimensions](https://developers.go
 
 SocialAPI.ai lists comments and replies on the channel's videos, replies to comments, posts top-level comments, hides, moderates, edits, and deletes comments, with YouTube's own filters for comments held for review or likely spam. Endpoints, fields, limits, and errors are in [YouTube comments](/platforms/youtube/comments).
 
+## Automations
+
+An [Automation](/guides/automations) on a YouTube channel answers new comments on its videos with `reply_comment` and `hide_comment`, and filters them with `keyword`, `author`, `comment_level`, and `content` (media kinds `image` and `any_media`, plus the text kinds). YouTube sends no comment events, so an Automation reacts within a few minutes of the comment, not at once, and the comments it reacts to send no webhook events. YouTube has no DM trigger and no buttons. A [Scan](/guides/automations#scan-the-comments-already-on-a-post) runs on YouTube videos. Automations on a platform can be [not open to your account yet](/guides/automations#when-a-platform-is-not-open-to-you-yet): creating one then returns `403 automation.platform_not_enabled`. Read [the capabilities](/guides/automations#read-the-capabilities-first) with the account's `account_id` before you create one.
+
+YouTube's own limits apply:
+
+- **A few a day.** YouTube's quota lets an Automation reply to only a few comments a day per channel, and hide only a few comments a day across your YouTube channels. `reply_comment` carries the note `daily_limit` in the capabilities. When the day's room is used, actions are skipped with `platform_limit` until midnight Pacific time, when YouTube's daily quota resets. Each reply an Automation posts counts toward the channel's daily replies, together with the replies you send through the API and the MCP tool, so a busy Automation leaves fewer for your own calls, and the reverse. The channel's count is in `daily_replies_limit` and `daily_replies_remaining` of `GET /v1/accounts/{account_id}/limits`: see [YouTube comments](/platforms/youtube/comments#reply-or-post-a-top-level-comment). Each hide counts toward your SocialAPI.ai account's daily limit for hiding and moderating YouTube comments in the same way.
+- **No `reply_comment` in a Scan.** A Scan plans the public replies as `skipped` with `platform_limit`, and still carries out its hides.
+- **No `delete_comment`.** YouTube lets only a comment's author delete it, so the action is unavailable with `platform_unsupported`.
+
+See [Platforms](/guides/automations#platforms) for every platform.
+
 ## Webhook events
 
 YouTube sends nothing to SocialAPI.ai, so it emits no comment events: read comments with the endpoints in [YouTube comments](/platforms/youtube/comments). Every `post.*` event in [Webhook events](/guides/webhook-events#posts) is emitted for videos you publish through SocialAPI.ai. You also receive `account.connected` when you connect a channel, `account.disconnected` when SocialAPI.ai flags the channel, and `account.updated` when the account loses [permissions](/guides/permissions) you did not remove yourself. See [Webhook events](/guides/webhook-events).
@@ -196,6 +208,8 @@ SocialAPI.ai's Google app uses these scopes. You apply for no Google app review.
 A call the granted scope does not permit returns `403 platform.youtube.insufficientPermissions`. Reconnect the account to grant it again.
 
 ## Related
+
+- [Automations](/guides/automations): reply to and hide YouTube comments with rules you set once
 
 - [YouTube publishing](/platforms/youtube/publishing): fields, scheduling, and quirks for publishing videos
 - [YouTube comments](/platforms/youtube/comments): list, reply to, moderate, edit, and delete video comments

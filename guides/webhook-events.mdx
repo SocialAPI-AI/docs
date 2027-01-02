@@ -250,6 +250,10 @@ The example is the Instagram comment shown in the [envelope](#event-envelope). T
 
 `post_id` is set on Instagram, Facebook, and X when the post was published through SocialAPI.ai.
 
+`content_kinds` lists what the comment carries, with the values of the Automation [`content` filter](/guides/automations#content): the media kinds the platform names (`image`, `gif`, `sticker`, `video`, `audio`, `file`, and `any_media` for any of them) and the text kinds `link`, `mention`, `emoji_only`, and `no_text`. It is omitted when none applies.
+
+On Facebook, Threads, TikTok, and X, `content.media` lists the comment's photo, GIF, or video when the platform names it, each with `url` and `type`. An Instagram comment event names no media. On Threads, the reply event does not tell a GIF reply from a text reply, so a GIF reply arrives with no `content.media` and no media kind. The Threads comment list does name the GIF, so an Automation [preview](/guides/automations#preview-a-draft) and a [Scan](/guides/automations#scan-the-comments-already-on-a-post) see a GIF reply as media, and a live event does not.
+
 ## Direct messages
 
 Direct message events share the [interaction payload](#interaction-payload). A DM event carries the SocialAPI.ai `conversation_id` and the `platform_id` of the message, except on Zalo, which carries neither, except in an X group conversation, which carries no `conversation_id`, and except `dm.referral`, which has no `platform_id`. Join `platform_id` to the `platform_id` of a row from `GET /v1/inbox/conversations/{conversation_id}/messages`. Do not join on `id`: the message endpoint returns its own record ID, which differs from the event's interaction ID.
@@ -258,7 +262,7 @@ Direct message events share the [interaction payload](#interaction-payload). A D
 
 Fires when a person sends a message to a connected account.
 
-**Emitted for:** Instagram, Facebook, WhatsApp, Telegram, Zalo, and X with [real-time events](/platforms/twitter#real-time-events) on. Zalo delivers text messages only.
+**Emitted for:** Instagram, Facebook, WhatsApp, Telegram, Zalo, and X with [real-time events](/platforms/twitter#real-time-events) on. On WhatsApp and Zalo, a tap on an Automation's button raises `dm.postback`, not `dm.received`.
 
 ```json
 {
@@ -300,6 +304,8 @@ What differs per platform:
 On Telegram, WhatsApp, Instagram, and Facebook a message that replies to an earlier one carries `reply_to`, for example `"reply_to": { "platform_id": "20" }`, with the replied-to message's `platform_id`. `reply_to` is absent when the message is not a reply.
 
 An emoji reaction the person adds sends no event on any platform. On Instagram, Facebook, and WhatsApp, read the person's reaction in the [`reactions`](/guides/direct-messages#reactions-on-a-message) of the message.
+
+`content_kinds` lists what the message carries, with the values of the Automation [`content` filter](/guides/automations#content). It is omitted when none applies.
 
 ### `dm.sent`
 
@@ -374,9 +380,9 @@ A person who opens the conversation from an ad and sends a message produces `dm.
 
 ### `dm.postback`
 
-Fires when a person taps a quick reply or a `postback` button in a DM. `metadata.payload` is the payload you set when you sent the button and `metadata.title` is the button's title. When the tap arrives through an ig.me link or an icebreaker, `metadata.referral` is also set. URL buttons open the link in the person's browser and raise no event.
+Fires when a person taps a quick reply or a `postback` button in a DM. `metadata.payload` is the payload you set when you sent the button and `metadata.title` is the button's title. On Zalo, `metadata.title` is absent. When the tap arrives through an ig.me link or an icebreaker, `metadata.referral` is also set. URL buttons open the link in the person's browser and raise no event.
 
-**Emitted for:** Instagram and Facebook. WhatsApp sends a tap as `dm.received` with `metadata.interactive_type` and `metadata.payload`.
+**Emitted for:** Instagram and Facebook. On WhatsApp and Zalo, only for a tap on an Automation's button. WhatsApp sends a tap on a button you sent as `dm.received` with `metadata.interactive_type` and `metadata.payload`. Zalo sends it as `dm.received`, with the `payload` as the message text.
 
 ```json
 {
@@ -957,6 +963,7 @@ Comments, direct messages, and mentions share one `data` shape. Fields marked op
 | `platform_id` | Optional. The platform's message ID of a DM. Not set on `dm.referral` and on Zalo |
 | `story` | Optional. Instagram only: the story the person responded to, with `id`, `media_url`, and `expires_at`. Without `content.text` or `metadata.attachments`, the person reposted or otherwise acted on the story without writing a message |
 | `reply_to` | Optional. The earlier message a DM replies to, as `{ "platform_id": "..." }` |
+| `content_kinds` | Optional. On `comment.received` and `dm.received`: what the comment or message carries, as in the Automation [`content` filter](/guides/automations#content), for example `["image", "any_media"]` or `["link"]`. Omitted when none applies |
 
 | Event | `type` value |
 |---|---|
@@ -970,7 +977,7 @@ Match on `event`, not on `type`.
 
 ## Use events with Automations
 
-Every inbound Instagram and Facebook event goes both to the webhook endpoints subscribed to it and to your [Automations](/guides/automations). An Automation removes nothing from your webhook stream. A comment or DM that an Automation answers still arrives as `comment.received` or `dm.received`, and if your own handler also replies, the person gets both replies. No webhook event reports an Automation run: read an Automation's Firings instead.
+Every inbound comment and DM event goes both to the webhook endpoints subscribed to it and to your [Automations](/guides/automations). An Automation removes nothing from your webhook stream. A comment or DM that an Automation answers still arrives as `comment.received` or `dm.received`, and if your own handler also replies, the person gets both replies. On YouTube, LinkedIn, and Bluesky, which send SocialAPI.ai no comment or DM events, Automations still react within a few minutes, and the comments and messages they react to send no webhook event. No webhook event reports an Automation run: read an Automation's Firings instead.
 
 ## Related
 

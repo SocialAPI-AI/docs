@@ -44,7 +44,7 @@ An unsupported call returns `501 resource.not_supported` unless the table names 
 | Mentions | Yes | Posts that mention the account. See [Mentions](#mentions) |
 | Reply to a mention | Yes | |
 | Reviews | No | X has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
-| Automations | No | `422 automation.platform_unsupported` |
+| Automations | Conditional | Comment and DM triggers once [real-time events](#real-time-events) are on: public replies, DMs, mark read, archive. No Scan. See [Automations](#automations) |
 | Analytics | Partial | Live post metrics: Yes, see [Post metrics](#post-metrics). Post history: once you [turn it on](#turn-on-post-history). Inbox metrics: Partial, see [Inbox metrics](/guides/analytics#inbox-metrics). Follower history and live account summary: No. See [Analytics](/guides/analytics) |
 | Webhook events | Conditional | Replies, mentions, quotes, reposts, and DMs once you [turn on real-time events](#real-time-events). Always: `account.connected`, `account.disconnected` with `reason` `access_revoked` when X says that the account's access is no longer valid, `account.updated` when the account loses [permissions](/guides/permissions) you did not remove yourself, the `post.*` events, and `mention.received` when you list mentions ([Mentions you list](/guides/webhook-events#mentions-you-list)) |
 
@@ -130,6 +130,18 @@ SocialAPI.ai lists an X account's DM conversations, reads their messages with ph
 - **Only new mentions.** Send `since_id` with the `id` of a mention (`sapi_mnt_...`) or an X post ID to get only the mentions newer than it. It overrides `since`. Any other value returns `400 validation.field_invalid`.
 - **Reply.** Send the mention's `id`, or the X post ID, as `media_id`. A reply costs 1 interaction credit.
 - **X's price.** X bills $0.005 per mention read, or $0.001 when the connected account also owns your X app, and can also bill $0.010 for each author. The smallest read X offers is 5 mentions, so a `limit` below 5 can still bill 5.
+
+## Automations
+
+An [Automation](/guides/automations) on an X account answers replies to the account's posts and DMs in real time, within seconds of their arrival. The comment trigger posts a public reply. The DM trigger sends a DM, marks the conversation read, and archives it.
+
+- **Real-time events first.** Both triggers need the account's [real-time events](#real-time-events). While they are off, [the capabilities](/guides/automations#read-the-capabilities-first) show the triggers with the reason `needs_setup`, and creating an Automation returns `422 validation.trigger_unsupported`.
+- **X's automation rules** do not allow automated likes or automated hiding of replies. `like_comment`, `hide_comment`, and `private_reply` are unavailable on X with the reason `platform_policy`.
+- **DMs** go out only to a person who accepts DMs from the account: `send_dm` carries the note `inside_reply_window`.
+- **No Scan.** X bills every comment read to your own X app, and a Scan reads every comment of its posts, so a Scan returns `422 automation.scan_unavailable`. A [preview](/guides/automations#preview-a-draft) reads nothing from X: it covers the replies already in your inbox.
+- **Content kinds.** On replies, the `content` filter reads `image`, `gif`, `video`, and `any_media`, plus the text kinds (`link`, `mention`, `emoji_only`, `no_text`). The DM event X sends names no attachment, so on DMs only the text kinds work. DMs carry no buttons.
+
+Each DM an Automation sends is billed by X to your X app like any other: see [What X charges](#what-x-charges). Automations on X can be not open to your SocialAPI.ai account yet: see [When a platform is not open to you yet](/guides/automations#when-a-platform-is-not-open-to-you-yet). The full table of platforms is in [Automations](/guides/automations#platforms).
 
 ## Real-time events
 
@@ -317,6 +329,7 @@ The [extra permissions](#ask-for-extra-permissions) add their own scopes, which 
 - [X publishing](/platforms/twitter/publishing): fields, media rules, threads, edits, and quirks for publishing
 - [X comments](/platforms/twitter/comments): list, reply to, hide, and delete the replies to your posts
 - [X direct messages](/platforms/twitter/messages): list conversations and send text, photos, and videos
+- [Automations](/guides/automations): answer replies and DMs with rules you set once
 - [X search, Articles, and Lists](/platforms/twitter/search-and-lists): post lookup, search, reposts, Articles, Lists, and bookmarks
 - [Use your own X app](/platforms/twitter/own-app): create the X app and save its credentials
 - [Errors](/guides/errors): every error code

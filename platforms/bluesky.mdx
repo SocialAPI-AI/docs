@@ -18,7 +18,7 @@ SocialAPI.ai connects a Bluesky account with an app password. It publishes posts
 
 ## Capabilities
 
-An unsupported call returns `501 resource.not_supported` unless the table names another error. On a DM, an attachment returns `400 validation.attachment_unsupported`, `text_format: "markers"` returns `400 validation.text_format_unsupported`, and unsending a message you sent returns `400 validation.unsend_unsupported`. An attachment on a comment reply also returns `400 validation.attachment_unsupported`. The `capabilities` object on a Bluesky comment does not show which replies you can hide or delete: [Bluesky comments](/platforms/bluesky/comments) states the rules.
+An unsupported call returns `501 resource.not_supported` unless the table names another error. On a DM, an attachment returns `400 validation.attachment_unsupported`, `text_format: "markers"` returns `400 validation.text_format_unsupported`, and unsending a message you sent returns `400 validation.unsend_unsupported`. An attachment on a comment reply also returns `400 validation.attachment_unsupported`. The `capabilities` object on a Bluesky comment shows which replies you can hide, delete, and like: see [Bluesky comments](/platforms/bluesky/comments).
 
 | Feature | Status | Condition |
 |---|---|---|
@@ -30,11 +30,11 @@ An unsupported call returns `501 resource.not_supported` unless the table names 
 | Update a published post | No | `PATCH /v1/posts/{post_id}` returns `409 post.state_invalid` for a published post. Delete the post and publish a new one |
 | Delete a published post | Yes | |
 | List posts | Yes | |
-| List comments and replies | Yes | Replies up to 6 levels below the post, as one flat list with no cursor. See [Bluesky comments](/platforms/bluesky/comments) |
+| List comments and replies | Yes | Every level of replies below the post in one flat list, newest first, each with its `parent_id`. See [Bluesky comments](/platforms/bluesky/comments) |
 | Reply to a comment | Yes | |
 | Hide, unhide a comment | Conditional | Only replies on a thread you started. At most 300 hidden replies per thread |
 | Delete a comment | Conditional | Only your own replies. A reply from another account cannot be deleted: hide it |
-| Like a comment | No | `501 resource.not_supported`. `can_like` is `false` on every comment |
+| Like a comment | Yes | Like and unlike any reply. See [Like and unlike a reply](/platforms/bluesky/comments#like-and-unlike-a-reply) |
 | Private reply to a comment | No | `501 resource.not_supported`. Bluesky has no comment-to-DM path |
 | Mentions | Yes | Posts that mention the account |
 | Reply to a mention | Yes | |
@@ -45,7 +45,7 @@ An unsupported call returns `501 resource.not_supported` unless the table names 
 | Typing indicators | No | `400 validation.sender_action_unsupported` |
 | Attachments in DMs | No | `400 validation.attachment_unsupported` |
 | Reviews | No | Bluesky has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
-| Automations | No | Automations run on Instagram and Facebook accounts only. `422 automation.platform_unsupported` |
+| Automations | Partial | Comment and DM triggers, within a few minutes: `hide_comment` under the account's own posts, and `mark_read` and `archive_conversation` on DMs. No public replies, likes, or DMs. See [Automations](#automations) |
 | Platform quota | Yes | `GET /v1/accounts/{account_id}/limits` returns SocialAPI.ai's posting caps (`posts_*` keys) and Bluesky's fixed write budgets, `write_points_per_hour` and `write_points_per_day`, not the points left: see [Rate limits](/guides/rate-limits#read-a-platforms-remaining-quota) |
 | Webhook events | Partial | No comment or DM events. `mention.received` only when you list mentions. See [Webhook events](#webhook-events) |
 
@@ -121,6 +121,18 @@ SocialAPI.ai lists, reads, and sends Bluesky direct messages (DMs), text only, w
 
 `GET /v1/accounts/{account_id}/mentions` returns the posts that mention the account, from Bluesky's mention notifications. It covers the whole account, not one post. You answer a mention with a reply to that post. See [Mentions](/guides/mentions).
 
+## Automations
+
+An [Automation](/guides/automations) on a Bluesky account hides new replies in threads the account started (`hide_comment`), and marks new DMs read or archives their conversation (`mark_read`, `archive_conversation`). Filters are `keyword`, `author`, `comment_level` (comments), and `content`: media kinds `image`, `gif`, `video`, and `any_media` on comments, and the text kinds only on DMs. Bluesky sends no comment or DM events, so an Automation reacts within a few minutes, not at once, and the replies and messages it reacts to send no webhook events. Bluesky takes no buttons. A [Scan](/guides/automations#scan-the-comments-already-on-a-post) runs on Bluesky posts. Automations on a platform can be [not open to your account yet](/guides/automations#when-a-platform-is-not-open-to-you-yet): creating one then returns `403 automation.platform_not_enabled`. Read [the capabilities](/guides/automations#read-the-capabilities-first) with the account's `account_id` before you create one.
+
+Bluesky's own rules apply:
+
+- **Own threads only.** `hide_comment` carries the note `own_threads_only`: it works under the account's own posts.
+- **300 hidden replies per thread.** A thread holds at most 300 hidden replies, Bluesky's own limit. A hide past it is skipped with `platform_limit`.
+- **No automated replies, likes, or DMs.** Bluesky's developer guidelines count automated replies, likes, and messages that notify a person as spam, so `reply_comment`, `like_comment`, and `send_dm` are unavailable with `platform_policy`.
+
+See [Platforms](/guides/automations#platforms) for every platform.
+
 ## Webhook events
 
 Bluesky sends SocialAPI.ai no notification of its own, so there is no `comment.received` or `dm.received` event: read comments and DMs with the inbox endpoints. Listing mentions with `GET /v1/accounts/{account_id}/mentions` sends a `mention.received` event for the listed items: see [Mentions you list](/guides/webhook-events#mentions-you-list). Bluesky does emit the `post.*` events for posts you publish through SocialAPI.ai, `account.connected` when you connect the account, `account.disconnected` when SocialAPI.ai flags the account for reconnection, and `account.updated` when the account loses [permissions](/guides/permissions) you did not remove yourself. See [Webhook events](/guides/webhook-events).
@@ -144,6 +156,7 @@ Bluesky has no OAuth scopes. An app password gives SocialAPI.ai the access of th
 
 ## Related
 
+- [Automations](/guides/automations): hide replies and tidy DMs on Bluesky with rules you set once
 - [Bluesky publishing](/platforms/bluesky/publishing): text, images, video, scheduling, and deleting posts
 - [Bluesky comments](/platforms/bluesky/comments): reading, replying to, hiding, and deleting replies
 - [Bluesky direct messages](/platforms/bluesky/messages): reading and sending DMs

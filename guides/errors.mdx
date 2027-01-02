@@ -337,15 +337,36 @@ WhatsApp messaging errors are in [WhatsApp](#whatsapp). Telegram's are in [Teleg
 
 ## Automations
 
-Returned by `POST /v1/automations` and `PATCH /v1/automations/{automation_id}`. The rules behind each code are in [Automations](/guides/automations).
+Returned by the routes under `/v1/automations`. The rules behind each code are in [Automations](/guides/automations).
 
 | HTTP | Code | When it occurs |
 |---|---|---|
 | 409 | `automation.limit_reached` | The account already has 50 Automations. `error.meta.max` is `50` |
-| 422 | `automation.platform_unsupported` | The account is not an Instagram or Facebook account |
-| 404 | `resource.not_found` | No Automation with this ID is visible to your key (`error.meta.resource` is `automation`) |
+| 422 | `automation.platform_unsupported` | The account's platform has no Automations: see [Platforms](/guides/automations#platforms) |
+| 403 | `automation.platform_not_enabled` | Automations on the account's platform are [not open to you yet](/guides/automations#when-a-platform-is-not-open-to-you-yet). Returned by create, update, preview, and starting a Scan |
+| 403 | `automation.scan_not_enabled` | The Scan is not open to you yet. Returned by every Scan route |
+| 422 | `automation.scan_unavailable` | A Scan was started on a platform whose capabilities say `scan: false` (X), or on a dm Automation |
+| 409 | `automation.scan_count_changed` | `expected_count` on apply differs from the Scan's `planned_count`. Read the Scan again |
+| 409 | `automation.scan_not_ready` | Apply on a Scan that is not `ready`, or undo on a Scan that is not `done` or `stopped` |
+| 409 | `automation.scan_expired` | The Scan was not applied in time. Start a new Scan |
+| 409 | `automation.scan_automation_changed` | The Automation's `start` step changed since the Scan's preview. Start a new Scan |
+| 409 | `automation.scan_already_applying` | Another Scan of the same account is applying |
+| 409 | `automation.nothing_to_undo` | The run hid no comment, or the comment was already shown again |
+| 404 | `resource.not_found` | No Automation, run, or Scan with this ID is visible to your key (`error.meta.resource` names the type) |
 | 404 | `account.not_found` | `account_id` is not an active account your key can reach |
-| 403 | `auth.insufficient_scope` | The key lacks `automations:write`, or the scope one of the actions needs (`inbox:write` or `dms:send`). `meta.required_scope` names it |
+| 403 | `auth.insufficient_scope` | The key lacks a scope the route needs, or the scope one of the actions needs (`inbox:write`, `dms:send`, or `dms:read`). `meta.required_scope` names it. See [Scopes](/guides/automations#scopes) |
+
+A definition the account's platform does not allow returns `422` with one of these codes. `error.meta.field` points at the offending field, and `error.meta.reason` carries the [reason](/guides/automations#read-the-capabilities-first): `platform_unsupported`, `platform_policy`, or `needs_setup`.
+
+| Code | When it occurs |
+|---|---|
+| `validation.trigger_unsupported` | The platform has no such trigger, or it needs setup first (on X, [real-time events](/platforms/twitter#real-time-events)) |
+| `validation.filter_unsupported` | The platform or trigger has no such filter: `follows_account` outside Instagram (a `follow_gate` on Facebook too), or `comment_level` on a dm Automation |
+| `validation.content_kind_unsupported` | A `content` filter names a kind the platform does not report |
+| `validation.action_unsupported` | The platform does not allow the action for this account |
+| `validation.buttons_unsupported` | The platform does not take this button type |
+| `validation.once_per_person_unsupported` | `once_per_person` on a platform that does not allow it (LinkedIn) |
+| `validation.action_conflict` | `delete_comment` shares a step with `hide_comment`, `reply_comment`, or `like_comment` |
 
 A definition that breaks a rule returns `400` with one of these codes, and `error.meta.field` points at the offending field (for example `steps[1].buttons`).
 
@@ -353,26 +374,31 @@ A definition that breaks a rule returns `400` with one of these codes, and `erro
 |---|---|
 | `validation.field_required` | `account_id` is missing on create |
 | `validation.name_invalid` | `name` is empty or longer than 100 characters |
-| `validation.status_invalid` | `status` is not `active` or `paused` |
+| `validation.status_invalid` | `status` is not `active` or `paused`. On the Firing list and Scan items, the `status` query has an unknown value |
 | `validation.trigger_invalid` | `trigger` is not `comment` or `dm` |
-| `validation.post_ids_invalid` | `post_ids` on a `dm` Automation, more than 100 IDs, or an ID that is empty or over 100 characters |
+| `validation.post_ids_invalid` | `post_ids` on a `dm` Automation, more than 100 IDs, or an ID that is empty or over 100 characters. On a Scan, `post_ids` is empty or holds more than 20 posts |
 | `validation.steps_invalid` | Fewer than 1 or more than 10 steps |
 | `validation.step_key_invalid` | A step key is duplicated or not 1 to 32 characters of `a-z`, `0-9` and `_`, or no step is keyed `start` |
 | `validation.step_ref_invalid` | A `next_step` or `fallthrough_step` names a step that does not exist, or a button on a comment Automation leads back to `start` |
 | `validation.fallthrough_invalid` | `start` has a `fallthrough_step` |
 | `validation.fallthrough_cycle` | `fallthrough_step` links form a cycle |
-| `validation.filter_invalid` | Unknown filter type, more than 10 filters on a step, or `follows_account` on `start` or with a `keyword` |
-| `validation.filter_unsupported` | `follows_account` (or a `follow_gate`) on a Facebook account |
+| `validation.filter_invalid` | Unknown filter type, more than 10 filters on a step, a filter carrying another type's body, `follows_account` on `start`, or `content` or `comment_level` on a step after `start` |
 | `validation.keywords_invalid` | A keyword filter has no keywords or more than 50, or a keyword is empty or over 100 characters |
 | `validation.match_invalid` | `match` is not `contains` or `exact` |
+| `validation.mode_invalid` | `mode` is not `any` or `all` |
+| `validation.content_invalid` | A `content` filter has no kinds, or an unknown kind |
+| `validation.comment_level_invalid` | `level` is not `top_level` or `reply` |
+| `validation.author_invalid` | An `author` filter has no usernames or more than 200, or a username is empty or over 100 characters |
 | `validation.actions_invalid` | A step has no actions |
-| `validation.action_invalid` | Unknown action type |
-| `validation.action_not_allowed` | The action is not available on that step: steps after `start` accept only `send_dm`, and each trigger has its own allowed actions |
+| `validation.action_invalid` | Unknown action type. On the Firing list and Scan items, the `action` query has an unknown value |
+| `validation.action_not_allowed` | The action is not available on that step: steps after `start` accept only `send_dm` on a comment Automation, and each trigger has its own allowed actions |
 | `validation.action_duplicate` | The same action type appears twice on a step |
 | `validation.texts_invalid` | An action has no texts or more than 10, a text is empty or over 1,000 characters, or over 640 characters on a `private_reply` or `send_dm` whose step has buttons |
 | `validation.buttons_invalid` | More than 3 buttons, buttons on a step without a `private_reply` or `send_dm`, a title that is missing or over 20 characters, a `url` button without an `http` or `https` URL, a `postback` button without `next_step`, a button carrying the other type's field, or an unknown button type |
 | `validation.permission_missing` | The trigger or an action needs a [permission](/guides/permissions#automations) the account does not have. `error.meta.permission` names it |
 | `validation.follow_gate_invalid` | `follow_gate` sent together with `steps`, or with the `dm` trigger |
+| `validation.source_invalid` | The `source` query of the Firing list is not `live` or `scan` |
+| `validation.limit_invalid` | The `limit` of a preview is not 1 to 200 |
 
 An action that fails when an Automation runs is not returned as an error. It is recorded on the run with the same code the API call would have returned: see [Firings](/guides/automations#firings). An action that is `waiting` or `skipped` has no error code: see [When an action waits or was skipped](/guides/automations#when-an-action-waits-or-was-skipped).
 
@@ -462,7 +488,7 @@ These codes come from the endpoints under `/v1/accounts/{account_id}/ads`, which
 | 400 | `validation.targeting_unsupported` | Meta Ads: an ad set has `keywords` or `topics`, which Meta does not take |
 | 400 | `validation.option_unsupported` | Meta Ads: `options` has a key that is not one of the [keys Meta Ads takes](/platforms/meta-ads#options) |
 | 400 | `validation.option_reserved` | TikTok Ads: `options` names a [reserved key](/platforms/tiktok-ads#options) |
-| 400 | `validation.cursor_invalid` | Meta Ads: `cursor` on the list of lead forms is not valid for this ad account. Start again from the first page |
+| 400 | `validation.cursor_invalid` | Meta Ads: `cursor` on the list of lead forms is not valid for this ad account. Bluesky: `cursor` on the list of comments is not a `next_cursor` the list returned. Start again from the first page |
 | 400 | `validation.date_invalid` | Insights `since` or `until` is missing or is not `YYYY-MM-DD`, or `until` is before `since` |
 | 400, 422 | `validation.report_too_large` | An insights report has over 10,000 rows on Meta Ads (HTTP 400) or over 5,000 rows on TikTok Ads (HTTP 422) |
 | 400 | `validation.members_invalid` | An audience request has no members or more than 10,000 |
