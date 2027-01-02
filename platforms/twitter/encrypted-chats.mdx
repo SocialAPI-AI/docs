@@ -56,7 +56,7 @@ The last message of an encrypted 1:1 chat depends on whether SocialAPI.ai can re
 Each X account with X Chat has a private key, which its X Chat PIN unlocks. The key of the X account that owns your X app can open the 1:1 chats of every account connected through that app, except the messages that can be read only in X: see [Which messages you can read](#which-messages-you-can-read). The owner is the X account you signed in with to [create the app](/platforms/twitter/own-app#set-up-the-app).
 
 - **Off.** SocialAPI.ai has no key and asks X for no encrypted chat.
-- **Pass-through.** The key stays on your server. SocialAPI.ai relays X's encrypted data unchanged, never sees the text, and stores none of these messages.
+- **Pass-through.** The key stays on your server. SocialAPI.ai relays X's encrypted data unchanged, never sees the text, and stores none of these messages in the inbox. The encrypted event of a `dm.encrypted.*` delivery stays in the [webhook delivery log](/guides/webhooks), like every delivery.
 - **Decrypt on SocialAPI.** SocialAPI.ai uses the PIN once, to unlock the key of the X account that owns your X app, and does not keep the PIN. It stores that key, encrypted, until the account leaves Decrypt or is disconnected.
 
 ## Set the mode to Pass-through or Off
@@ -115,7 +115,7 @@ Decrypt is turned on in the dashboard, which asks for the X Chat PIN of the X ac
 </Steps>
 
 <Warning>
-  X limits the number of wrong PIN tries, and deletes its backup of the account's X Chat key when none is left. The earlier encrypted messages that need this backup can then no longer be read. After 1 wrong try, find the right PIN before you try again: the count starts again after a correct PIN.
+  X limits the number of wrong PIN tries, and deletes its backup of the account's X Chat key when none is left. The earlier encrypted messages that need this backup can then no longer be read. After 1 wrong try, find the right PIN before you try again.
 </Warning>
 
 When the X account that owns your X app resets its PIN in X, X creates a new key. The `status` of that account then becomes `needs_pin`: enter the new PIN in the dashboard.
@@ -138,7 +138,7 @@ curl https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7
 | `available` | `true` when your SocialAPI.ai account can use encrypted chats. When `false`, `mode` is `off`, and setting a mode or calling a pass-through endpoint returns `403 platform.twitter.chat_not_enabled`. To get access, email [support@social-api.ai](mailto:support@social-api.ai). |
 | `decrypt_available` | `true` when Decrypt can be turned on |
 | `guesses_remaining` | How many PIN tries X says are left, after a wrong PIN. `null` otherwise |
-| `dependent_accounts` | On the account that owns your X app, how many accounts decrypt with its key. `0` on every other account |
+| `dependent_accounts` | On the account that owns your X app, while it is in Decrypt, how many accounts decrypt with its key. `0` otherwise |
 | `detail` | When `status` is `x_refused`, X's short reason, or a note that X did not answer. Empty otherwise |
 
 | `status` | Meaning | What to do |
@@ -159,7 +159,7 @@ Send `{"mode": "off"}` to the same `PUT`, or choose **Off** in the dashboard.
   Going from Decrypt to Off or to Pass-through deletes from SocialAPI.ai every message it decrypted or sent in the account's encrypted chats, with its preview and files. The messages stay in X.
 </Warning>
 
-- **Conversations.** When you go to Off, a conversation that was in the inbox only because the mode listed it leaves the inbox. A conversation with messages from before X encrypted the chat stays, with these messages.
+- **Conversations.** When you go to Off, or from Decrypt to Pass-through, a conversation that was in the inbox only because the mode listed it, and holds no other message, leaves the inbox. A conversation with messages from before X encrypted the chat stays, with these messages.
 - **Webhook deliveries.** When the account leaves Decrypt, its earlier `dm.received` and `dm.sent` deliveries of encrypted chats, those with `encrypted` set to `true`, lose their text: reading or retrying one returns the event without it, and one not yet sent is not sent. Deliveries of other X DMs are unchanged.
 - **The key.** When the account that owns your X app leaves Decrypt or is disconnected, SocialAPI.ai deletes its key. Every other account that used the key keeps its mode and its stored messages, and its `status` becomes `needs_owner`.
 
@@ -278,7 +278,7 @@ try {
 - **Start a new chat.** Post the `requestBody` of `prepareConversationKeyChangeAsync` to `/conversations/{conversation_id}/keys` once, before the first message. The conversation ID of a new chat is the X user IDs of the 2 people joined by a hyphen, the smaller one first. X accepts the chat when both people have set up X Chat, and the other person follows the account, already has a chat with it, or accepted its message request.
 - **Open a chat that X encrypted before the account was connected.** When another account owns your X app, post a key change in the same way, once. Your server can read the messages sent after it. When the connected account owns the app, no key change is needed.
 - **Real-time messages.** The `data.event` object of a [`dm.encrypted.received`](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent) event goes to the same call: pass its `conversation_key_change_event`, when present, and its `encoded_event` to `decryptEventsAsync`.
-- **Files.** Call `/media/upload/initialize`, which returns `session_id` and `media_hash_key`. Build the message with that `media_hash_key`, encrypt the file with the Chat XDK, upload it with `append` and `finalize`, then send the message: see [X's media guide](https://docs.x.com/xchat/media). An `append` request that is too large returns `413 http.413`: send the file in more parts, each with its own `segment_index`, from `0` to `999`. A download from `/media/{conversation_id}/{media_hash_key}` of a file too large for one answer returns `platform.twitter.chat_request_refused` with the status `413`, every time.
+- **Files.** Call `/media/upload/initialize`, which returns `session_id` and `media_hash_key`. Build the message with that `media_hash_key`, encrypt the file with the Chat XDK, upload it with `append` and `finalize`, then send the message: see [X's media guide](https://docs.x.com/xchat/media). One request holds up to 52 MB: a larger `append` request returns `413 http.413`. Send the file in more parts, each with its own `segment_index`, from `0` to `999`. A download from `/media/{conversation_id}/{media_hash_key}` of a file too large for one answer returns `platform.twitter.chat_request_refused` with the status `413`, every time.
 
 ### When X refuses a pass-through call
 
