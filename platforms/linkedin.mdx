@@ -34,7 +34,7 @@ An unsupported call returns `501 resource.not_supported`. An attachment on a com
 | DMs | No | `501 resource.not_supported` |
 | Mentions | Conditional | Company Page only: `GET /v1/accounts/{account_id}/mentions` returns posts and comments that mention the Page from the last 60 days, and `POST /v1/accounts/{account_id}/mentions/reply` answers them as the Page. A member profile returns `501 resource.not_supported` |
 | Reviews | No | LinkedIn has no reviews. `GET /v1/inbox/reviews/{account_id}` returns `422 account.platform_unsupported` |
-| Automations | No | `422 automation.platform_unsupported` |
+| Automations | Conditional | Company Pages only: comment trigger, within a few minutes, with `delete_comment` and `like_comment`. No `reply_comment`, no `once_per_person`, no DM trigger. See [Automations](#automations) |
 | Webhook events | Partial | `account.connected`, `account.updated`, the `post.*` events, and on a company Page `account.disconnected` and `mention.received` |
 
 The cross-platform matrix is on [Platforms](/platforms/overview).
@@ -211,6 +211,18 @@ In a follower breakdown, the `dimension` is LinkedIn's URN for the value, such a
 - **How far back:** LinkedIn serves 12 months of Page views and follower gains, and your plan's [history depth](/guides/analytics#history-depth) applies on top of it.
 - **Permissions:** on a company Page, the person who connected it must be an admin of the Page, and `linkedin_post_reactions_by_type` needs `r_organization_social_feed`. On a member profile, post insights need `r_member_postAnalytics`. Reconnect the account to grant a missing scope. Until then, these metrics have no series and the others keep working.
 
+## Automations
+
+An [Automation](/guides/automations) on a LinkedIn company Page deletes or likes new comments on the Page's posts, and filters them with `keyword`, `author`, `comment_level`, and `content` (media kinds `image` and `any_media`, plus the text kinds). LinkedIn sends no comment events, so an Automation reacts within a few minutes of the comment, not at once, and the comments it reacts to send no webhook events. A member profile has no comment trigger, and LinkedIn has no DM trigger. A [Scan](/guides/automations#scan-the-comments-already-on-a-post) runs on a Page's posts. Automations on a platform can be [not open to your account yet](/guides/automations#when-a-platform-is-not-open-to-you-yet): creating one then returns `403 automation.platform_not_enabled`. Read [the capabilities](/guides/automations#read-the-capabilities-first) with the account's `account_id` before you create one.
+
+LinkedIn's own rules apply:
+
+- **No automated replies.** LinkedIn's API terms do not allow automated posting, so `reply_comment` is unavailable with `platform_policy`.
+- **No member data kept.** LinkedIn's terms do not allow keeping member data: `once_per_person` is unavailable (`422 validation.once_per_person_unsupported`), Firings carry no `author_username`, `text`, or `person_id`, and Scan items carry no author or text.
+- **Short-lived Scans and Firings.** A ready Scan can be applied until 24 hours after it was created, not 7 days as on other platforms. Firings are kept for 48 hours, not 30 days.
+
+See [Platforms](/guides/automations#platforms) for every platform.
+
 ## Webhook events
 
 | Event | When it fires |
@@ -259,6 +271,7 @@ Company Page scopes:
 
 ## Related
 
+- [Automations](/guides/automations): delete and like comments on a LinkedIn Page with rules you set once
 - [LinkedIn publishing](/platforms/linkedin/publishing): fields, media rules, text formatting, and quirks for publishing
 - [LinkedIn comments](/platforms/linkedin/comments): list, reply to, like, and delete comments on company Page and member profile posts
 - [Connect accounts](/guides/connect-accounts): the shared connect flow and the profile or Page choice

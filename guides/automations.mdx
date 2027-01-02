@@ -1,30 +1,40 @@
 ---
 title: Automations
-description: Answer matching comments and DMs on Instagram and Facebook with rules you set once through the API, with no code running on your side.
+description: Reply to, hide, delete, and like comments and answer DMs on Instagram, Facebook, TikTok, YouTube, X, and more with rules you set once through the API.
 ---
 
-An Automation is a rule on one Instagram or Facebook account. When a comment or a DM on that account matches the rule's filters, SocialAPI.ai carries out its actions itself: a private reply with a link, a public reply, a hidden comment, a DM. You configure it once through the API or an AI agent, and there is no server, webhook handler, or queue to run on your side.
+An Automation is a rule on one connected account: Instagram, Facebook, Threads, TikTok, X, YouTube, LinkedIn, Bluesky, WhatsApp, Telegram, or Zalo. When a comment or a DM on that account matches the rule's filters, SocialAPI.ai carries out its actions itself: a private reply with a link, a public reply, a hidden, deleted, or liked comment, a DM, a conversation marked read or archived. You configure it once through the API or an AI agent, and there is no server, webhook handler, or queue to run on your side.
 
-The classic use is comment-to-DM: someone comments "link" on a post and gets the link in their DMs. With buttons and steps, the same rule can offer a small menu or ask people to follow the account before they get the link.
+The classic use is comment-to-DM: someone comments "link" on a post and gets the link in their DMs. The same rules moderate comments: hide comments that carry a link, delete spam, like every comment on a launch post. A [Scan](#scan-the-comments-already-on-a-post) runs an Automation over the comments already on a post, with a preview before anything changes.
 
-Each Automation action costs what the same API call costs, and the same platform rules apply: the [messaging window](/guides/direct-messages#the-messaging-window) and one [private reply](/guides/comments#send-a-private-reply) per comment.
+Each action costs what the same API call costs, and the platform's own rules apply: what each platform allows is in [Platforms](#platforms), and an account reads its own in [the capabilities](#read-the-capabilities-first).
 
 ## Endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
+| `GET` | `/v1/automations/capabilities` | What Automations can do on each platform, or on one account with `account_id` |
+| `POST` | `/v1/automations/preview` | Try a draft on recent comments or messages, without sending anything |
 | `POST` | `/v1/automations` | Create an Automation |
 | `GET` | `/v1/automations` | List your Automations, newest first. Filter to one account with `account_id` |
 | `GET` | `/v1/automations/{automation_id}` | Get one Automation with its counters |
 | `PATCH` | `/v1/automations/{automation_id}` | Update the fields you send, or pause and resume |
 | `DELETE` | `/v1/automations/{automation_id}` | Delete an Automation and its run history |
-| `GET` | `/v1/automations/{automation_id}/firings` | List the Automation's runs from the last 30 days |
+| `GET` | `/v1/automations/{automation_id}/firings` | List the Automation's runs from the last 30 days (48 hours on LinkedIn) |
+| `POST` | `/v1/automations/{automation_id}/firings/{firing_id}/undo` | Show again the comment a run hid |
+| `POST` | `/v1/automations/{automation_id}/scans` | Start a Scan of the comments already on 1 to 20 posts |
+| `GET` | `/v1/automations/{automation_id}/scans` | List the Automation's Scans, newest first |
+| `GET` | `/v1/automations/{automation_id}/scans/{scan_id}` | Get one Scan with its counts |
+| `GET` | `/v1/automations/{automation_id}/scans/{scan_id}/items` | List the comments of a Scan and what is planned or done for each |
+| `POST` | `/v1/automations/{automation_id}/scans/{scan_id}/apply` | Carry out what a ready Scan planned |
+| `POST` | `/v1/automations/{automation_id}/scans/{scan_id}/stop` | Stop a Scan |
+| `POST` | `/v1/automations/{automation_id}/scans/{scan_id}/undo` | Show again every comment a Scan hid |
 
-Configuring Automations is free. Only the actions they carry out can cost credits.
+Configuring an Automation, previewing a draft, and starting a Scan cost no credits. Only the actions Automations carry out can cost credits.
 
 ## Your first Automation
 
-This Automation sends a private reply with a link to anyone who comments "link" on any post of an Instagram account. A private reply is free.
+This Automation sends a private reply with a link to anyone who comments "link" on any post of an Instagram account. A private reply costs no credits.
 
 ```bash
 curl -X POST https://api.social-api.ai/v1/automations \
@@ -108,6 +118,208 @@ curl -X PATCH https://api.social-api.ai/v1/automations/aut_01J9Z8Y7X6W5V4T3S2R1Q
   -d '{ "status": "paused" }'
 ```
 
+### Create an Automation paused
+
+Send `"status": "paused"` on create to save an Automation without starting it. `status` is `active` (the default) or `paused`. A paused Automation is checked like any other on create, and it fires nothing until a `PATCH` sets `status` to `active`. What the API checks when an Automation is switched on, such as the [account's permissions](#limits-and-safety) and the [key's scopes](#scopes), it checks again at that `PATCH`. The response carries the stored `status`.
+
+Create paused when you want to [Scan](#scan-the-comments-already-on-a-post) the comments already on a post before the Automation answers new ones, or when a person must approve the Automation before it runs.
+
+## Platforms
+
+Automations run on the platforms in this table. Each platform allows its own triggers and actions, and SocialAPI.ai refuses a definition that uses anything its platform does not allow, with `422` and the reason. The `platform` value is the one on the [connected account](/guides/connect-accounts).
+
+| Platform (`platform`) | Comment trigger | Comment actions | DM trigger | DM actions | Scan |
+|---|---|---|---|---|---|
+| [Instagram](/platforms/instagram#automations) (`instagram`) | Real time | `hide_comment`, `reply_comment`, `private_reply` (within 7 days of the comment), `delete_comment`, `like_comment` (accounts connected with Facebook Login) | Real time | `send_dm`, `mark_read`, `archive_conversation` | Yes |
+| [Facebook](/platforms/facebook#automations) (`facebook`) | Real time | `hide_comment`, `reply_comment`, `private_reply` (within 7 days of the comment), `delete_comment`, `like_comment` | Real time | `send_dm`, `mark_read`, `archive_conversation` | Yes |
+| [Threads](/platforms/threads#automations) (`threads`) | Real time | `reply_comment`, `hide_comment` (top-level replies only) | No | None | Yes |
+| [TikTok](/platforms/tiktok#automations) (`tiktok`) | Delayed | `reply_comment`, `hide_comment` (other people's comments only), `like_comment` | No | None | Yes |
+| [X / Twitter](/platforms/twitter#automations) (`twitter`) | Real time, once [real-time events](/platforms/twitter#real-time-events) are on | `reply_comment` | Real time, once real-time events are on | `send_dm` (while X lets you answer the person), `mark_read`, `archive_conversation` | No |
+| [YouTube](/platforms/youtube#automations) (`youtube`) | Within a few minutes | `reply_comment` (a few a day per channel), `hide_comment` (a few a day across your YouTube channels) | No | None | Yes |
+| [LinkedIn](/platforms/linkedin#automations) (`linkedin`) | Within a few minutes, on LinkedIn Pages | `delete_comment`, `like_comment` | No | None | Yes |
+| [Bluesky](/platforms/bluesky#automations) (`bluesky`) | Within a few minutes | `hide_comment` (under the account's own posts) | Within a few minutes | `mark_read`, `archive_conversation` | Yes |
+| [WhatsApp](/platforms/whatsapp#automations) (`whatsapp`) | No | None | Real time | `send_dm` (inside WhatsApp's 24-hour window), `mark_read`, `archive_conversation` | No |
+| [Telegram](/platforms/telegram#automations) (`telegram`) | No | None | Real time | `send_dm`, `mark_read`, `archive_conversation` | No |
+| [Zalo](/platforms/zalo#automations) (`zalo`) | No | None | Real time | `send_dm` (while Zalo lets you answer the person), `mark_read`, `archive_conversation` | No |
+
+**Real time** means the Automation reacts within seconds of the comment or message. **Delayed** means the platform reports new comments to SocialAPI.ai with a delay, so the Automation reacts when the platform's report arrives. **Within a few minutes** means the Automation reacts within a few minutes, not at once.
+
+Filters, content kinds, and buttons per platform:
+
+| Platform | Media kinds on comments | Media kinds on DMs | Buttons | `follows_account` | `once_per_person` |
+|---|---|---|---|---|---|
+| Instagram | None | `image`, `video`, `audio`, `file`, `any_media` | `url`, `postback` | Yes, after `start` | Yes |
+| Facebook | `image`, `video`, `any_media` | Every media kind | `url`, `postback` | No | Yes |
+| Threads | `image`, `video`, `audio`, `any_media` | No DM trigger | No | No | Yes |
+| TikTok | `image`, `any_media` | No DM trigger | No | No | Yes |
+| X / Twitter | `image`, `gif`, `video`, `any_media` | None | No | No | Yes |
+| YouTube | `image`, `any_media` | No DM trigger | No | No | Yes |
+| LinkedIn | `image`, `any_media` | No DM trigger | No | No | No |
+| Bluesky | `image`, `gif`, `video`, `any_media` | None | No | No | Yes |
+| WhatsApp | No comment trigger | Every media kind except `gif` | `postback` | No | Yes |
+| Telegram | No comment trigger | Every media kind | `url` | No | Yes |
+| Zalo | No comment trigger | Every media kind | `url`, `postback` | No | Yes |
+
+The text kinds `link`, `mention`, `emoji_only`, and `no_text`, and the `keyword` and `author` filters, work on every platform. `comment_level` works with every comment trigger. See [Filters](#filters).
+
+What the platforms' own rules exclude:
+
+- **X**'s automation rules do not allow automated likes or automated hiding of replies. On X, `hide_comment`, `private_reply`, and `like_comment` are unavailable with the reason `platform_policy`. X bills every comment read to your own X app, and a Scan reads every comment of its posts, so X has no Scan.
+- **LinkedIn**'s API terms do not allow automated posting, so `reply_comment` is unavailable there with `platform_policy`. LinkedIn's terms do not allow keeping member data either: on LinkedIn, `once_per_person` is unavailable, and Firings and Scan items carry no author or text. A LinkedIn profile has no comment trigger. Connect the LinkedIn Page to automate its comments.
+- **Bluesky**'s developer guidelines count automated replies, likes, and messages that notify a person as spam, so `reply_comment`, `like_comment`, and `send_dm` are unavailable there with `platform_policy`.
+- **YouTube** lets only a comment's author delete it, so `delete_comment` is unavailable on YouTube.
+
+Each platform page has a short section on what Automations do there and that platform's own limits.
+
+### When a platform is not open to you yet
+
+Automations on a platform, and the Scan, open to each SocialAPI.ai account in turn. Until a platform is open to you, creating an Automation on one of its accounts returns `403 automation.platform_not_enabled`. So does an update that changes `steps`, `post_ids`, or `once_per_person`, or sets `status` to `active`, and so do a preview and a new Scan. Renaming, pausing, and deleting an Automation always work. Until the Scan is open to you, every Scan route returns `403 automation.scan_not_enabled`. [The capabilities](#read-the-capabilities-first) show it: `enabled` is `false` for such a platform and its triggers carry the reason `not_enabled`, and `scan` is `false` while the Scan is not open to you.
+
+### Read the capabilities first
+
+`GET /v1/automations/capabilities` lists every trigger, filter, content kind, action, and button, and says for each one whether an Automation can use it. Read it before you create an Automation: a definition that uses an unavailable entry is refused. Without `account_id`, the answer has one item per platform. With `account_id`, it has one item for that account, which takes into account how the account is connected (Instagram Login or Facebook Login), whether its real-time events are on (X), whether it is a LinkedIn Page or profile, and what is open to you.
+
+```bash
+curl "https://api.social-api.ai/v1/automations/capabilities?account_id=acc_01HZ9X3Q4R5M6N7P8V2K0W1J" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200), for a Threads account:
+
+```json
+{
+  "data": [
+    {
+      "platform": "threads",
+      "enabled": true,
+      "scan": true,
+      "once_per_person": true,
+      "triggers": [
+        {
+          "type": "comment",
+          "available": true,
+          "delivery": "realtime",
+          "filters": [
+            { "type": "keyword", "available": true },
+            {
+              "type": "content",
+              "available": true,
+              "kinds": [
+                { "kind": "image", "available": true },
+                { "kind": "gif", "available": false, "reason": "platform_unsupported" },
+                { "kind": "sticker", "available": false, "reason": "platform_unsupported" },
+                { "kind": "video", "available": true },
+                { "kind": "audio", "available": true },
+                { "kind": "file", "available": false, "reason": "platform_unsupported" },
+                { "kind": "any_media", "available": true },
+                { "kind": "link", "available": true },
+                { "kind": "mention", "available": true },
+                { "kind": "emoji_only", "available": true },
+                { "kind": "no_text", "available": true }
+              ]
+            },
+            { "type": "comment_level", "available": true },
+            { "type": "author", "available": true },
+            { "type": "follows_account", "available": false, "reason": "platform_unsupported" }
+          ],
+          "actions": [
+            { "type": "like_comment", "available": false, "reason": "platform_unsupported", "reversible": true },
+            { "type": "hide_comment", "available": true, "reversible": true, "note": "top_level_only" },
+            { "type": "reply_comment", "available": true, "reversible": false },
+            { "type": "private_reply", "available": false, "reason": "platform_unsupported", "reversible": false },
+            { "type": "send_dm", "available": false, "reason": "platform_unsupported", "reversible": false },
+            { "type": "mark_read", "available": false, "reason": "platform_unsupported", "reversible": true },
+            { "type": "archive_conversation", "available": false, "reason": "platform_unsupported", "reversible": true },
+            { "type": "delete_comment", "available": false, "reason": "platform_unsupported", "reversible": false }
+          ],
+          "buttons": { "url": false, "postback": false }
+        },
+        {
+          "type": "dm",
+          "available": false,
+          "reason": "platform_unsupported",
+          "filters": [
+            { "type": "keyword", "available": false, "reason": "platform_unsupported" },
+            {
+              "type": "content",
+              "available": false,
+              "reason": "platform_unsupported",
+              "kinds": [
+                { "kind": "image", "available": false, "reason": "platform_unsupported" },
+                { "kind": "gif", "available": false, "reason": "platform_unsupported" },
+                { "kind": "sticker", "available": false, "reason": "platform_unsupported" },
+                { "kind": "video", "available": false, "reason": "platform_unsupported" },
+                { "kind": "audio", "available": false, "reason": "platform_unsupported" },
+                { "kind": "file", "available": false, "reason": "platform_unsupported" },
+                { "kind": "any_media", "available": false, "reason": "platform_unsupported" },
+                { "kind": "link", "available": false, "reason": "platform_unsupported" },
+                { "kind": "mention", "available": false, "reason": "platform_unsupported" },
+                { "kind": "emoji_only", "available": false, "reason": "platform_unsupported" },
+                { "kind": "no_text", "available": false, "reason": "platform_unsupported" }
+              ]
+            },
+            { "type": "comment_level", "available": false, "reason": "platform_unsupported" },
+            { "type": "author", "available": false, "reason": "platform_unsupported" },
+            { "type": "follows_account", "available": false, "reason": "platform_unsupported" }
+          ],
+          "actions": [
+            { "type": "like_comment", "available": false, "reason": "platform_unsupported", "reversible": true },
+            { "type": "hide_comment", "available": false, "reason": "platform_unsupported", "reversible": true },
+            { "type": "reply_comment", "available": false, "reason": "platform_unsupported", "reversible": false },
+            { "type": "private_reply", "available": false, "reason": "platform_unsupported", "reversible": false },
+            { "type": "send_dm", "available": false, "reason": "platform_unsupported", "reversible": false },
+            { "type": "mark_read", "available": false, "reason": "platform_unsupported", "reversible": true },
+            { "type": "archive_conversation", "available": false, "reason": "platform_unsupported", "reversible": true },
+            { "type": "delete_comment", "available": false, "reason": "platform_unsupported", "reversible": false }
+          ],
+          "buttons": { "url": false, "postback": false }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Every trigger, filter, content kind, and action is listed, also the unavailable ones, so a client can show them greyed out.
+
+| Field | Description |
+|---|---|
+| `platform` | The platform |
+| `enabled` | `false` when Automations on this platform are [not open to you yet](#when-a-platform-is-not-open-to-you-yet) |
+| `scan` | `true` when you can run a [Scan](#scan-the-comments-already-on-a-post) on this platform: Automations on the platform and the Scan are open to you, the platform has the comment trigger, and its comment reads are not billed to your own app |
+| `once_per_person` | `true` when `once_per_person` can be set |
+| `triggers[].type` | `comment` or `dm` |
+| `triggers[].available`, `triggers[].reason` | Whether the trigger can be used, and why not |
+| `triggers[].delivery` | `realtime`, `delayed`, or `polled` (reacts within a few minutes). Omitted when the platform does not have the trigger |
+| `triggers[].filters[]` | `type`, `available`, `reason`, and for `content` also `kinds[]`, each with `kind`, `available`, and `reason` |
+| `triggers[].actions[]` | `type`, `available`, `reason`, `reversible`, and `note` |
+| `triggers[].buttons` | `url` and `postback`: which buttons a `private_reply` or `send_dm` can carry |
+
+`reason` is present only on an unavailable entry:
+
+| `reason` | Meaning | What to do |
+|---|---|---|
+| `platform_unsupported` | The platform does not have it | Nothing: use another action or filter |
+| `platform_policy` | The platform's own written rules do not allow it | Nothing: the platform's rules decide |
+| `needs_setup` | A setting of the account has to be turned on first | On X, turn on the account's [real-time events](/platforms/twitter#real-time-events) |
+| `not_enabled` | Automations on this platform are not open to you yet | Nothing: see [When a platform is not open to you yet](#when-a-platform-is-not-open-to-you-yet) |
+
+`note` names a condition the platform sets on an action. It can also appear on an unavailable action, such as `like_comment` with `facebook_login_only` on an Instagram Login account. An action carries one note at most:
+
+| `note` | Meaning |
+|---|---|
+| `top_level_only` | Not on replies to comments (Threads `hide_comment`) |
+| `others_only` | Not on the account's own comments (TikTok `hide_comment`) |
+| `own_threads_only` | Only under the account's own posts (Bluesky `hide_comment`) |
+| `facebook_login_only` | Only on an Instagram account connected with Facebook Login (Instagram `like_comment`). On an account connected with Instagram Login, the action is unavailable |
+| `within_7_days` | Only within 7 days of the comment (`private_reply` on Instagram and Facebook) |
+| `inside_reply_window` | Only while the platform lets the account answer the person (`send_dm` on X, WhatsApp, and Zalo) |
+| `daily_limit` | The platform's quota allows only a few a day (YouTube `reply_comment`). A Scan does not run such an action |
+
+`reversible` is `true` for `hide_comment`, `like_comment`, `mark_read`, and `archive_conversation`, and `false` for the others. SocialAPI.ai undoes a hide for you: see [Undo a hide](#undo-a-hide).
+
+An action whose condition is not met on one comment, for example a Threads hide on a reply, is skipped on that comment with `not_supported`.
+
 ## How an Automation runs
 
 When a comment or DM arrives on the account, every active Automation with a matching trigger is checked on its own:
@@ -115,17 +327,19 @@ When a comment or DM arrives on the account, every active Automation with a matc
 1. Comments and messages from the account itself are skipped.
 2. For a comment trigger with `post_ids`, the comment must be on one of those posts.
 3. The `start` step's filters must all pass. If they do not, nothing happens and no run is recorded.
-4. Unless `once_per_person` or the [hourly cap on dm Automations](#limits-and-safety) stops it, the run is recorded as a [Firing](#firings) and the `start` step's actions are carried out.
-5. A public reply, private reply, or DM held back by a sending limit waits for its turn or is skipped: see [How sending is paced](#how-sending-is-paced). The Firing records which.
+4. Unless `once_per_person` stops it, or the person has written to a dm Automation [many times in a short time](#limits-and-safety), the run is recorded as a [Firing](#firings) and the `start` step's actions are carried out in [their fixed order](#actions).
+5. An action held back by the pace of sending waits for its turn or is skipped: see [How sending is paced](#how-sending-is-paced). The Firing records which.
 
-If 2 or more Automations match the same event, each one runs, with no priority between them. One comment still gets at most 1 public reply and 1 private reply from your Automations. SocialAPI.ai skips the second Automation's public reply ([`already_replied`](#public-replies)), and the second private reply fails, because Meta allows one per comment. Give each kind of comment to one Automation, for example with different keywords or `post_ids`.
+If 2 or more Automations match the same event, each one runs, with no priority between them. One comment still gets at most 1 public reply from your Automations: SocialAPI.ai skips the second Automation's public reply with `already_replied`. On Instagram and Facebook, the second private reply fails, because Meta allows one per comment. Give each kind of comment to one Automation, for example with different keywords or `post_ids`.
 
 ## Triggers
 
 | Trigger | Fires on | Actions allowed on the start step |
 |---|---|---|
-| `comment` | A new comment on any post of the account, or on the posts listed in `post_ids` | `hide_comment`, `reply_comment`, `private_reply` |
-| `dm` | A new DM to the account, the same messages your webhooks receive as [`dm.received`](/guides/webhook-events#dm-received) | `send_dm` |
+| `comment` | A new comment on any post of the account, or on the posts listed in `post_ids`. Replies to comments count | `like_comment`, `hide_comment`, `reply_comment`, `private_reply`, `delete_comment` |
+| `dm` | A new DM to the account | `send_dm`, `mark_read`, `archive_conversation` |
+
+Which of these actions an account has depends on its [platform](#platforms).
 
 Fields that shape the trigger:
 
@@ -133,11 +347,13 @@ Fields that shape the trigger:
 |---|---|
 | `trigger` | `comment` or `dm`. Fixed at creation |
 | `post_ids` | Comment trigger only. Up to 100 platform post IDs, each 1 to 100 characters, the same value as `platform_post_id` on a [`comment.received`](/guides/webhook-events#comment-received) event. Omit it to cover every post. On update, an empty list means every post |
-| `once_per_person` | Reach each person at most once. Defaults to `false`. A run in which no action has the outcome `sent` or `waiting` does not count, so that person can trigger it again. While an action waits, the person counts as reached. Turning it on later also covers the people the Automation already reached |
+| `once_per_person` | Reach each person at most once. Defaults to `false`. A run in which no action has the outcome `sent` or `waiting` does not count, so that person can trigger it again. While an action waits, the person counts as reached. Turning it on later also covers the people the Automation already reached. Unavailable on LinkedIn: `422 validation.once_per_person_unsupported` |
 
-A `dm` trigger fires on every `dm.received`, which can include story replies and story mentions on Instagram. Add a keyword filter to the `start` step when you only want to answer certain messages.
+A `dm` trigger fires on every new DM, which includes story replies and story mentions on Instagram. Add a filter to the `start` step when you want to answer only certain messages.
 
 Facebook sends an edited comment again as a new event. Automations answer new comments only, so an edit never triggers one.
+
+A live Automation reacts to replies to comments too. Add a [`comment_level`](#comment-level) filter to act on one level only.
 
 ## Steps
 
@@ -152,23 +368,50 @@ An Automation is a list of 1 to 10 steps. Every Automation has one step keyed `s
 | `fallthrough_step` | Key of the step to run when this step's filters fail. Not allowed on `start`. Fallthrough links must not form a cycle |
 
 <Warning>
-  A `start` step with no filters answers every comment, or every DM, on the account. Add a keyword filter unless that is what you want.
+  A `start` step with no filters acts on every comment, or every DM, on the account. Add a filter unless that is what you want, and [preview](#preview-a-draft) the draft first.
 </Warning>
 
 ## Filters
+
+Every filter of a step must pass for the step's actions to run. A filter has a `type` and, except `follows_account`, a body under the key named like its type:
+
+```json
+{ "type": "keyword", "negate": false, "keyword": { "keywords": ["link"], "match": "contains", "mode": "any" } }
+```
+
+| Filter | Passes when | Where |
+|---|---|---|
+| [`keyword`](#keyword) | The text contains the keywords | Every platform, every step |
+| [`content`](#content) | The comment or message carries one of the listed kinds: an image, a link, emoji only | Every platform, `start` only |
+| [`comment_level`](#comment-level) | The comment is a top-level comment, or a reply | Comment trigger, `start` only |
+| [`author`](#author) | The author is in a list of usernames | Every platform, every step |
+| [`follows_account`](#follows-account) | The person follows the account | Instagram, steps after `start` only |
+
+A step holds at most 10 filters. An unknown filter type, or a filter that carries the body of another type, is refused with `400 validation.filter_invalid`.
+
+### negate
+
+`negate: true` turns a filter around: the filter passes when its test fails. `negate` is optional and defaults to `false`. It works on every filter type.
+
+```json
+{ "type": "author", "negate": true, "author": { "usernames": ["acme_support", "@jane.doe"] } }
+```
+
+This filter passes for every author except `acme_support` and `jane.doe`. Combine it with other filters to make exceptions: hide every comment with a link, except the links your own team posts.
 
 ### keyword
 
 Matches the comment or message text against a list of keywords.
 
 ```json
-{ "type": "keyword", "keyword": { "keywords": ["link", "price list"], "match": "contains" } }
+{ "type": "keyword", "keyword": { "keywords": ["link", "price list"], "match": "contains", "mode": "any" } }
 ```
 
 | Field | Description |
 |---|---|
-| `keywords` | 1 to 50 keywords, each 1 to 100 characters. The filter passes when any keyword matches |
+| `keywords` | 1 to 50 keywords, each 1 to 100 characters |
 | `match` | `contains`: a keyword appears in the text as a whole word or phrase. `exact`: the whole text equals a keyword |
+| `mode` | `any`: one keyword is enough. `all`: every keyword must match. Optional, defaults to `any` |
 
 How matching works:
 
@@ -179,7 +422,59 @@ How matching works:
 - **Unspaced scripts match anywhere.** Chinese, Japanese, Korean, Thai, Lao, Khmer and Burmese are written without spaces between words, so a keyword in those scripts matches wherever it appears in the text.
 - **Accents are ignored only where they are optional to a reader**: in Latin, Greek, Cyrillic, Arabic and Hebrew text. Elsewhere a mark changes the word (Japanese voicing marks, Thai tone marks), so it must match.
 
-### follows_account
+A `mode` other than `any` or `all` returns `400 validation.mode_invalid`.
+
+### content
+
+Passes when the comment or message carries at least one of the listed kinds.
+
+```json
+{ "type": "content", "content": { "kinds": ["link", "any_media"] } }
+```
+
+| Kind | The comment or message carries |
+|---|---|
+| `image` | A photo |
+| `gif` | A GIF |
+| `sticker` | A sticker |
+| `video` | A video |
+| `audio` | An audio file or a voice message |
+| `file` | A file, such as a PDF |
+| `any_media` | Any of the 6 kinds above |
+| `link` | A web address in the text, with or without `https://` or `www.` |
+| `mention` | An `@` mention of another account in the text |
+| `emoji_only` | A text of emoji alone |
+| `no_text` | No text at all, for example a photo alone |
+
+`image` to `file` come from the media the platform reports with the comment or message, and each platform reports its own set: see [Platforms](#platforms) and read the account's `content` filter in [the capabilities](#read-the-capabilities-first). A kind the platform does not report is refused with `422 validation.content_kind_unsupported`. `link`, `mention`, `emoji_only`, and `no_text` are read from the text and work on every platform.
+
+`content` belongs on `start`: a button tap carries no content, so `content` on a later step returns `400 validation.filter_invalid`. An empty or unknown kind returns `400 validation.content_invalid`.
+
+The kinds of a comment or message are also in `content_kinds` on [`comment.received`](/guides/webhook-events#comment-received), [`dm.received`](/guides/webhook-events#dm-received), [inbox comments](/guides/comments#list-comments-and-replies), [previews](#preview-a-draft), [Firings](#firings), and [Scan items](#read-the-scan).
+
+### comment level
+
+Passes when the comment is at the level you name. Comment trigger only.
+
+```json
+{ "type": "comment_level", "comment_level": { "level": "top_level" } }
+```
+
+`level` is `top_level` (written on the post itself) or `reply` (written under another comment). Another value returns `400 validation.comment_level_invalid`. `comment_level` belongs on `start`: on a later step it returns `400 validation.filter_invalid`.
+
+### author
+
+Passes when the person who wrote the comment or message is in the list. With `negate`, it passes when the person is not in it.
+
+```json
+{ "type": "author", "author": { "usernames": ["jane.doe", "@acme_support"] } }
+```
+
+`usernames` holds 1 to 200 names, each 1 to 100 characters. SocialAPI.ai compares them without the leading `@` and without case, so `@Jane.Doe` matches `jane.doe`. On a platform that gives a person no username, SocialAPI.ai compares the name shown on the profile. A list outside these bounds returns `400 validation.author_invalid`.
+
+On LinkedIn, Firings keep no author names, but the `author` filter still compares the author of each new comment.
+
+### follows account
 
 Passes when the person follows the account. Instagram only.
 
@@ -187,24 +482,43 @@ Passes when the person follows the account. Instagram only.
 { "type": "follows_account" }
 ```
 
-- It cannot be used on `start`. Instagram shares whether someone follows the account only after they tap a button or message it, and a comment does not count. Put it on a step reached by a button.
-- It is checked live when the step runs. A person whose follow status is unknown is treated as following. Only a definite "does not follow" fails the filter, because denying a real follower costs you more than letting one non-follower through, and Instagram can be slow to report a fresh follow.
-- On a Facebook account it is refused with `400 validation.filter_unsupported`: Facebook does not tell apps whether a person follows a Page.
+- It cannot be used on `start`. Instagram shares whether someone follows the account only after they tap a button or message it, and a comment does not count. Put it on a step reached by a button. A [preview](#preview-a-draft) and a [Scan](#scan-the-comments-already-on-a-post) evaluate the `start` step only, so they never meet it.
+- It is checked live when the step runs. A person whose follow status is unknown is treated as following. Only a definite "does not follow" fails the filter (with `negate`, an unknown status fails it), because denying a real follower costs you more than letting one non-follower through, and Instagram can be slow to report a fresh follow.
+- On any other platform it is refused with `422 validation.filter_unsupported`. Facebook does not tell apps whether a person follows a Page.
 
 ## Actions
 
-Actions run in a fixed order, whatever order you write them in: `hide_comment`, `reply_comment`, `private_reply`, `send_dm`. Each action goes out on its own: an action that waits, fails, or is skipped does not hold back the next one. `failed` and `skipped` are final. An action that is `waiting` is sent, fails, or is skipped later: see [Firings](#firings).
+Actions run in a fixed order, whatever order you write them in:
+
+1. `like_comment`
+2. `hide_comment`
+3. `reply_comment`
+4. `private_reply`
+5. `send_dm`
+6. `mark_read`
+7. `archive_conversation`
+8. `delete_comment`
+
+Each action goes out on its own: an action that waits, fails, or is skipped does not hold back the next one. `failed` and `skipped` are final. An action that is `waiting` is sent, fails, or is skipped later: see [Firings](#firings).
 
 | Action | What it does | Allowed on | Cost |
 |---|---|---|---|
-| `hide_comment` | Hides the comment | `start` of a comment Automation | Free |
+| `like_comment` | Likes the comment | `start` of a comment Automation | No credits |
+| `hide_comment` | Hides the comment | `start` of a comment Automation | No credits |
 | `reply_comment` | Posts a public reply to the comment | `start` of a comment Automation | 1 interaction credit |
-| `private_reply` | Sends a DM to the commenter | `start` of a comment Automation | Free |
+| `private_reply` | Sends a DM to the commenter | `start` of a comment Automation | No credits |
 | `send_dm` | Sends a DM in the conversation | `start` of a dm Automation, and every step after `start` | 1 interaction credit |
+| `mark_read` | Marks the conversation read | Every step of a dm Automation | No credits |
+| `archive_conversation` | Archives the conversation | Every step of a dm Automation | No credits |
+| `delete_comment` | Deletes the comment | `start` of a comment Automation | No credits |
 
 Each cost is the cost of the same API call. A `reply_comment` or `send_dm` that waits is charged when it goes out, and a skipped action costs nothing. See [what counts as an interaction](/guides/plans#what-counts-as-a-post-or-interaction).
 
-Set the field named by `type` with the texts to send. `hide_comment` takes no field:
+**A step that deletes the comment does nothing else to it.** `delete_comment` is refused with `422 validation.action_conflict` in a step that also holds `hide_comment`, `reply_comment`, or `like_comment`. It can share a step with `private_reply`, which goes out before the delete.
+
+An action the account's platform does not have is refused on create and update with `422 validation.action_unsupported`, and `error.meta.reason` carries the [reason](#read-the-capabilities-first). An action placed on a step or trigger that does not take it returns `400 validation.action_not_allowed`.
+
+Set the field named by `type` with the texts to send. `like_comment`, `hide_comment`, `delete_comment`, `mark_read`, and `archive_conversation` take no field:
 
 ```json
 [
@@ -216,11 +530,11 @@ Set the field named by `type` with the texts to send. `hide_comment` takes no fi
 
 `texts` holds 1 to 10 variants, each 1 to 1,000 characters. A `private_reply` or `send_dm` picks one at random each time it runs. A `reply_comment` takes the one that has gone unused the longest: give it [at least 5](#public-replies). On Instagram, a private reply or DM text above 1,000 bytes of UTF-8 is refused by Instagram, and the failure is recorded on the Firing. When the step has buttons, each `private_reply` and `send_dm` text is at most 640 characters.
 
-Steps after `start` run after a button tap, which opens the messaging window but has no comment to act on, so they can use only `send_dm`.
+Steps after `start` run after a button tap, which has no comment to act on. On a comment Automation they can use only `send_dm`. On a dm Automation they can use `send_dm`, `mark_read`, and `archive_conversation`.
 
 ## Buttons and multi-step flows
 
-Buttons appear under the step's `private_reply` or `send_dm` message. A step with buttons must have one of those two actions.
+Buttons appear under the step's `private_reply` or `send_dm` message. A step with buttons must have one of those two actions. Instagram and Facebook take both button types, Zalo takes both, WhatsApp takes `postback` only, and Telegram takes `url` only. A button type the platform does not take returns `422 validation.buttons_unsupported`.
 
 | Field | Description |
 |---|---|
@@ -283,7 +597,7 @@ Rules for the graph:
 
 A tap has no expiry: it is honored whenever it arrives, weeks later included, and runs the step's current content, so an edit applies to buttons already sent. A tap on a paused or deleted Automation, or on a step that no longer exists, does nothing.
 
-Taps have no cap per person. The DMs they send still follow [How sending is paced](#how-sending-is-paced). Each tap costs what its actions cost, and taps are exempt from `once_per_person` and from the hourly cap on dm Automations: they continue the run the trigger started.
+Taps have no cap per person. The DMs they send still follow [How sending is paced](#how-sending-is-paced). Each tap costs what its actions cost, and taps are exempt from `once_per_person`: they continue the run the trigger started.
 
 ## The Follow gate
 
@@ -326,33 +640,139 @@ The gate is stored as three ordinary steps:
 | `check` | `follows_account` | `send_dm` with `link_texts` | Falls through to `not_following` when the person does not follow |
 | `not_following` | none | `send_dm` with `not_following_texts` | Button `retry_button_title` leads back to `check` |
 
-`GET` returns these steps, with no trace of `follow_gate`, so you edit a gate like any other Automation. Sending `follow_gate` together with `steps`, or with the `dm` trigger, returns `400 validation.follow_gate_invalid`. On a Facebook account it returns `400 validation.filter_unsupported`, since the gate relies on `follows_account`.
+`GET` returns these steps, with no trace of `follow_gate`, so you edit a gate like any other Automation. Sending `follow_gate` together with `steps`, or with the `dm` trigger, returns `400 validation.follow_gate_invalid`. On a Facebook account it returns `422 validation.filter_unsupported`, since the gate relies on `follows_account`. On other platforms the gate's `private_reply` or the comment trigger is refused first, with `422 validation.action_unsupported` or `422 validation.trigger_unsupported`.
+
+## Preview a draft
+
+`POST /v1/automations/preview` tries a draft Automation on comments or messages the account already received and shows which ones it would act on. The preview sends nothing, stores no Automation, Firing, or waiting action, and costs no credits. Run it before you create an Automation that hides or deletes.
+
+With a comment trigger, the preview reads the newest comments on the posts in `post_ids`, or on the account's newest posts when you leave `post_ids` out. With a dm trigger, it reads the newest messages people sent to the account. Comments and messages the account wrote itself are left out, because they never trigger an Automation.
+
+This draft hides comments that carry a link, except those of the account's support team:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/automations/preview \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+    "trigger": "comment",
+    "post_ids": ["17900000000000000"],
+    "limit": 50,
+    "steps": [
+      {
+        "key": "start",
+        "filters": [
+          { "type": "content", "content": { "kinds": ["link"] } },
+          { "type": "author", "negate": true, "author": { "usernames": ["acme_support"] } }
+        ],
+        "actions": [ { "type": "hide_comment" } ]
+      }
+    ]
+  }'
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "read": 3,
+  "matched": 1,
+  "replies_included": false,
+  "posts_not_read": [],
+  "items": [
+    {
+      "comment_id": "17858893269577014",
+      "post_id": "17900000000000000",
+      "author_username": "deals4u_2026",
+      "text": "Cheap followers at www.example.net",
+      "content_kinds": ["link"],
+      "created_at": "2026-10-02T09:20:11Z",
+      "matched": true,
+      "actions": ["hide_comment"]
+    },
+    {
+      "comment_id": "17858893269577013",
+      "post_id": "17900000000000000",
+      "author_username": "acme_support",
+      "text": "Sizing guide: https://example.com/sizes",
+      "content_kinds": ["link"],
+      "created_at": "2026-10-02T09:18:40Z",
+      "matched": false,
+      "failed_filter": "author"
+    },
+    {
+      "comment_id": "17858893269577012",
+      "post_id": "17900000000000000",
+      "author_username": "jane.doe",
+      "text": "Love this color 😍",
+      "created_at": "2026-10-02T09:14:03Z",
+      "matched": false,
+      "failed_filter": "content"
+    }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `account_id` | Required. The connected account |
+| `trigger` | Required. `comment` or `dm` |
+| `post_ids` | Comment trigger only. Platform post IDs whose comments are read. Omit it to read the account's newest posts |
+| `steps` | Required. As on create. The preview evaluates the `start` step |
+| `limit` | How many comments or messages to read: 1 to 200, default 50. Another value returns `400 validation.limit_invalid` |
+
+| Response field | Description |
+|---|---|
+| `read` | Comments or messages read |
+| `matched` | How many of them passed every filter of the `start` step |
+| `replies_included` | `false` when `items` holds only comments written on the post itself, while a live Automation also reacts to replies to those comments. With a comment trigger, `false` on every platform except X and Bluesky. Always `true` with a dm trigger |
+| `posts_not_read` | The posts the preview did not finish reading, because one call reads a bounded number of comment pages. The IDs are as you sent them in `post_ids`, or the platform's post IDs when you sent none. Send them as `post_ids` in another preview to read them. Always present, and empty when every post was read |
+| `items` | Newest first. `comment_id` (comment trigger) or `message_id` (dm trigger), `post_id`, `author_username`, `text`, `content_kinds`, `created_at`, `matched`, `failed_filter` (the first filter that did not pass, omitted when every filter passed or when the comment is on a post outside `post_ids`), and `actions` (the actions that would run) |
+
+`author_username` is the username, or the name shown on the profile on a platform without usernames. For a DM, the `author` filter compares the same name.
+
+On X, where comment reads are billed to your own X app, the preview reads nothing from X: it covers only the comments already in your inbox, and `posts_not_read` stays empty. The inbox holds the comments that `comment.received` events and your own comment list calls brought in.
+
+The draft is validated like a create and is refused with the same errors. A scoped key needs `automations:read`, plus `inbox:read` for a comment trigger or `dms:read` for a dm trigger. It does not need the scopes of the draft's actions. A post in `post_ids` that no longer exists returns `404`, and a platform rate limit returns `429`: try again after the `Retry-After` header.
+
+To try a draft on every comment already on a post, and then carry it out, use a [Scan](#scan-the-comments-already-on-a-post).
 
 ## How sending is paced
 
-When many comments arrive in a short time, SocialAPI.ai spreads out the public replies your Automations send from each Instagram account or Facebook Page. A private reply or DM goes out at once, unless a sending limit, a Meta block, Meta's own rate limit, or a messaging restriction holds it back: then it waits for its turn. An action whose turn comes too late is skipped. A `hide_comment` is not paced: it runs at once or fails.
+When many comments arrive in a short time, SocialAPI.ai spreads out the actions your Automations carry out from each account. Hides and deletes wait their turn and are never skipped for lack of room. Public replies and likes go to part of the comments, and the others are skipped with `rate_limit`. While this happens, [`sending`](#read-the-sending-status) is `slowed` with the reason `volume`. A post with very many comments is answered this way too: every comment gets its hides and deletes, and replies and likes reach part of them.
 
-Meta publishes no limit specific to public replies on Instagram or Facebook, so their pace is SocialAPI.ai's own. For private replies to comments on posts and Reels, Meta documents a limit of 750 per hour for each Instagram professional account or Facebook Page.
+| Action | Waits at most until | Then |
+|---|---|---|
+| `reply_comment` | 15 minutes after the comment arrived | Skipped with `rate_limit` when there is no room within those 15 minutes |
+| `like_comment` | 15 minutes after the comment arrived | Skipped with `rate_limit` when there is no room within those 15 minutes |
+| `hide_comment`, `delete_comment` | 24 hours after the comment arrived | Skipped with `expired`, for example during a platform block that lasts longer. A hide or a delete is never skipped for lack of room |
+| `private_reply` | 24 hours after the comment arrived | Skipped with `expired` |
+| `send_dm` | 23 hours after the person's message or button tap arrived, which is inside the 24-hour [messaging window](/guides/direct-messages#the-messaging-window) of Meta and WhatsApp | Skipped with `expired` |
+| `mark_read`, `archive_conversation` | Not paced | Carried out at once, or failed |
+
+An action waits when the account has reached SocialAPI.ai's sending pace, when the platform has blocked or rate limited the account, or, on Instagram and Facebook, when Meta has restricted it from sending messages. Until its turn, its outcome is `waiting`.
+
+Each platform also has its own limits, and an action that meets one is skipped with `platform_limit`:
+
+- **YouTube.** An Automation replies to only a few comments a day per channel, and hides only a few comments a day across your YouTube channels. When the day's room is used, actions are skipped with `platform_limit` until midnight Pacific time, when YouTube's daily quota resets. Each reply an Automation posts counts toward the channel's daily replies, together with the replies you send through the API and the MCP tool, so a busy Automation leaves fewer for your own calls, and the reverse. The channel's count is in `daily_replies_limit` and `daily_replies_remaining` of `GET /v1/accounts/{account_id}/limits`: see [YouTube comments](/platforms/youtube/comments#reply-or-post-a-top-level-comment). Each hide counts toward your SocialAPI.ai account's daily limit for hiding and moderating YouTube comments in the same way. A Scan does not run `reply_comment` on YouTube.
+- **Bluesky.** A thread holds at most 300 hidden replies, Bluesky's own limit. A hide past it is skipped with `platform_limit`.
+- **Meta.** For private replies to comments on posts and Reels, Meta documents a limit of 750 per hour for each Instagram professional account or Facebook Page, and a private reply only within 7 days of the comment.
+
+Meta publishes no limit specific to public replies on Instagram or Facebook, so the pace of public replies is SocialAPI.ai's own.
 
 ### Public replies
 
-The `reply_comment` actions of all your Automations on one Instagram account or Facebook Page share one pace:
+The `reply_comment` actions of all your Automations on one account share one pace:
 
 - **A public reply goes out within 15 minutes of the comment's arrival, or not at all.** Until its turn, its outcome is `waiting`. When there is no room for it within those 15 minutes, the reply is skipped with `rate_limit`.
-- **Give `reply_comment` at least 5 different texts.** One text goes out only so often in a short time, counted across every Automation on the Instagram account or Facebook Page. Each reply takes the text that has gone unused the longest among those that can still go out. When none can, the reply is skipped with `repeated_text`. 2 texts that differ only in case or in spaces at the start or end count as the same text.
+- **Give `reply_comment` at least 5 different texts.** One text goes out only so often in a short time, counted across every Automation on the account. Each reply takes the text that has gone unused the longest among those that can still go out. When none can, the reply is skipped with `repeated_text`. 2 texts that differ only in case or in spaces at the start or end count as the same text.
 - **One comment gets one public reply from your Automations.** When one Automation's public reply to the comment is waiting, was sent, failed when its turn came, or was skipped while it waited, the public reply of any other Automation is skipped with `already_replied`. A public reply that is skipped at once, without waiting, does not count, so another Automation can still reply.
-- **During a Meta block or Meta's own rate limit, public replies are skipped** with `account_held`. They do not wait for the end of it. A messaging restriction does not affect them.
+- **During a platform block or the platform's own rate limit, public replies and likes are skipped** with `account_held`. They do not wait for the end of it. A Meta messaging restriction does not affect them.
 
 ### Private replies and DMs that wait
 
-A private reply or DM that cannot go out now waits for its turn, up to the time in the table. It waits when the Instagram account or Facebook Page has reached SocialAPI.ai's sending pace, when Meta has blocked or rate limited the account, or when Meta has restricted it from sending messages.
-
-| Action | Waits at most until |
-|---|---|
-| `private_reply` | 24 hours after the comment arrived |
-| `send_dm` | 23 hours after the person's message or button tap arrived, which is inside Meta's 24-hour [messaging window](/guides/direct-messages#the-messaging-window) |
-
-Private replies and DMs each wait in an order of their own, oldest first. A new one goes behind those already waiting on the same Instagram account or Facebook Page. An action still waiting at the end of its time is skipped with `expired`. A messaging restriction can last weeks, so private replies and DMs can expire before it ends.
+Private replies and DMs each wait in an order of their own, oldest first. A new one goes behind those already waiting on the same account. An action still waiting at the end of its time is skipped with `expired`. A Meta messaging restriction can last weeks, so private replies and DMs can expire before it ends.
 
 Every other refusal fails at once, for example a comment that already had its private reply, a closed messaging window, a missing permission, or a used-up interaction allowance.
 
@@ -364,11 +784,11 @@ A waiting private reply or DM uses the texts and buttons the Automation has when
 
 Pausing the Automation cancels its waiting actions: each one is skipped with `automation_changed`, and resuming the Automation does not send it. Removing a step or an action from the Automation does the same to the waiting actions of that step or action. Deleting the Automation, or [disconnecting the account](/guides/connect-accounts#disconnect-an-account), removes the waiting actions.
 
-### After Meta blocks an account
+### After a platform blocks an account
 
 While Meta blocks an account (Meta's error code 368), [`sending`](#read-the-sending-status) is `held`, and SocialAPI.ai sends again at the time in `sending.until`. Webhook endpoints subscribed to [`account.updated`](/guides/webhook-events#account-updated) also receive it, with `change` set to `platform_blocked`.
 
-Once SocialAPI.ai sends again, public replies go out at a slower pace for a time. `sending` is then `slowed` with the reason `recent_block`, and `sending.until` tells when the usual pace returns. Public replies you send from the account through the API, an AI agent, or the dashboard share that slower pace: see [Public replies after a Meta block](/guides/rate-limits#public-replies-after-a-meta-block). Private replies and DMs are back at their usual pace at once, and those that waited go out in order.
+Once SocialAPI.ai sends again, actions are accepted at a slower pace for a time. `sending` is then `slowed` with the reason `recent_block`, and `sending.until` tells when the Automation's normal pace returns. Public replies you send from the account through the API, an AI agent, or the dashboard share that slower pace: see [Public replies after a Meta block](/guides/rate-limits#public-replies-after-a-meta-block). Private replies and DMs are back at their usual pace at once, and those that waited go out in order.
 
 ### Read the sending status
 
@@ -378,13 +798,13 @@ The `sending` object on an Automation says how sending from its account goes rig
 { "status": "held", "reason": "platform_block", "until": "2026-11-18T07:30:00Z" }
 ```
 
-`held` means that Meta stopped the account from sending, and `reason` says what is stopped.
+`held` means that the platform stopped the account from sending, and `reason` says what is stopped.
 
 | `status` | `reason` | Meaning | `until` |
 |---|---|---|---|
 | `normal` | Absent | Actions go out at the usual pace | Absent |
-| `slowed` | `recent_block` | SocialAPI.ai sends again after a Meta block, with public replies at a slower pace | When the usual pace returns |
-| `slowed` | `volume` | Many public replies went out from the account, so there is no room for more right now, or actions are waiting for room | Absent |
+| `slowed` | `recent_block` | SocialAPI.ai sends again after a Meta block, with actions accepted at a slower pace | When the Automation's normal pace returns |
+| `slowed` | `volume` | Many comments or messages arrived in a short time: replies and likes without room are skipped, and hides, deletes, private replies, and DMs wait for their turn | Absent |
 | `held` | `platform_block` | Meta blocked the account. Nothing goes out | When SocialAPI.ai sends again |
 | `held` | `platform_limit` | The account reached Meta's own rate limit. Nothing goes out | When SocialAPI.ai sends again |
 | `held` | `messaging_restricted` | Meta restricted the account from sending messages. Private replies and DMs do not go out, and public replies go out as usual | The date Meta named. When Meta named none, the time SocialAPI.ai tries again, which can move later |
@@ -396,33 +816,37 @@ When 2 or more states apply, `sending` shows the first one in this order: `platf
 | Limit | Value |
 |---|---|
 | Automations per account | 50 (`409 automation.limit_reached`) |
-| Platforms | Instagram and Facebook accounts (`422 automation.platform_unsupported` otherwise) |
+| Platforms | Those in [Platforms](#platforms) (`422 automation.platform_unsupported` otherwise) |
 | Name | 1 to 100 characters |
 | Steps per Automation | 1 to 10 |
 | Filters per step | 10 |
 | Keywords per keyword filter | 1 to 50, each 1 to 100 characters |
+| Usernames per author filter | 1 to 200, each 1 to 100 characters |
 | Text variants per action | 1 to 10, each 1 to 1,000 characters, or 640 for a `private_reply` or `send_dm` on a step with buttons |
 | Buttons per step | 3, each title up to 20 characters |
 | `post_ids` | Up to 100 |
-| Runs of one dm Automation for one person | 5 per hour, button taps not counted |
+| Comments or messages one preview reads | 1 to 200 (`limit`, default 50) |
+| Posts per Scan | 1 to 20 |
+| Time to apply a ready Scan | 7 days after it became ready. On LinkedIn, 24 hours after it was created |
 | Public replies by Automations to one comment | 1 |
-| Longest wait of a public reply | 15 minutes after the comment arrived |
-| Longest wait of a private reply | 24 hours after the comment arrived |
+| Longest wait of a public reply or a like | 15 minutes after the comment arrived |
+| Longest wait of a private reply, a hide, or a delete | 24 hours after the comment arrived |
 | Longest wait of a DM | 23 hours after the message or button tap arrived |
-| Firings history | 30 days |
+| Firings history | 30 days. On LinkedIn, 48 hours |
+| Scan items history | 30 days after the Scan ended. On LinkedIn, a Scan that was not applied keeps its items for 24 hours |
 
 What keeps an Automation from misbehaving:
 
 - **Your own activity never triggers it.** Comments and messages sent by the account itself are skipped, so an Automation's replies cannot trigger it again. On Facebook the account is the Page: a Page admin commenting from their personal profile does trigger it.
-- **A dm Automation answers one person at most 5 times an hour.** This stops two auto-responders from replying to each other forever. Button taps are not counted.
+- **A dm Automation stops answering a person who writes many times in a short time**, and answers them again later. This stops two auto-responders from replying to each other forever. Button taps are not counted.
 - **Each event runs at most once per Automation**, even when the platform delivers it twice.
 - **The account needs the permissions the Automation uses.** Creating an Automation, changing its `steps`, or setting it to `active` returns `400 validation.permission_missing` when its trigger or an action needs a [permission](/guides/permissions#automations) outside the account's `effective_permissions`. `error.meta.permission` names it. An Automation is not paused when the account later loses a permission: its actions fail on the Firing with `account.permission_missing`.
 - **A past-due account gets no actions.** While your subscription is [past due](/guides/plans#past-due-accounts), new comments, messages, and button taps start no runs and record no Firings, the same way the API returns `402`. An action that was already waiting [fails when its turn comes](#private-replies-and-dms-that-wait).
-- **Platform rules still apply.** An action the platform or SocialAPI.ai refuses (a private reply on a comment older than 7 days, a DM outside the messaging window, an exhausted interaction allowance) fails with the same error code the API call returns, and the failure is recorded on the Firing. An action held back by a [sending limit](#how-sending-is-paced) waits or is skipped instead.
+- **Platform rules still apply.** An action the platform or SocialAPI.ai refuses (a private reply on a comment older than 7 days, a DM outside the messaging window, an exhausted interaction allowance) fails with the same error code the API call returns, and the failure is recorded on the Firing. An action held back by the [pace of sending](#how-sending-is-paced) waits or is skipped instead.
 
 ## Firings
 
-A Firing is one run of an Automation against one event: a comment, a DM, or a button tap. It records the step that ran and the outcome of each action. Firings are kept for 30 days. A `once_per_person` Automation keeps its record of who it reached after the Firings expire, so it never answers the same person twice.
+A Firing is one run of an Automation against one event: a comment, a DM, or a button tap. A [Scan](#scan-the-comments-already-on-a-post) also records one Firing for each comment it acts on. A Firing records the comment or message, the step that ran, and the outcome of each action. Firings are kept for 30 days, and on LinkedIn for 48 hours. A `once_per_person` Automation keeps its record of who it reached after the Firings expire, so it never answers the same person twice.
 
 ```bash
 curl "https://api.social-api.ai/v1/automations/aut_01J9Z8Y7X6W5V4T3S2R1Q0P9N8/firings?limit=20" \
@@ -436,8 +860,13 @@ Response (HTTP 200):
   "data": [
     {
       "id": "afr_01J9Z9A2B3C4D5E6F7G8H9J0K1",
+      "source": "live",
       "event_id": "17858893269577012",
+      "comment_id": "17858893269577012",
+      "post_id": "17900000000000000",
       "person_id": "17841400000000000",
+      "author_username": "jane.doe",
+      "text": "Can I get the LINK?",
       "step_key": "start",
       "outcomes": [
         { "action": "reply_comment", "status": "skipped", "skip_reason": "rate_limit" },
@@ -447,8 +876,15 @@ Response (HTTP 200):
     },
     {
       "id": "afr_01J9Z93M4N5P6Q7R8S9T0V1W2X",
+      "source": "scan",
+      "scan_id": "asc_01J9ZF4G5H6J7K8M9N0P1Q2R3S",
       "event_id": "17858893269577011",
+      "comment_id": "17858893269577011",
+      "post_id": "17900000000000000",
       "person_id": "17841400000000001",
+      "author_username": "sam.rivera",
+      "text": "link please 🙏 https://example.com/spring still works?",
+      "content_kinds": ["link"],
       "step_key": "start",
       "outcomes": [
         { "action": "reply_comment", "status": "sent" },
@@ -463,10 +899,19 @@ Response (HTTP 200):
 
 | Field | Description |
 |---|---|
+| `source` | `live`: a new comment, message, or button tap. `scan`: a comment that was already on the post, acted on by a Scan |
+| `scan_id` | With `source` `scan` only: the Scan that acted on the comment |
 | `event_id` | The platform's own ID for the comment, message, or button tap |
-| `person_id` | The platform ID of the person who commented, messaged, or tapped |
+| `comment_id` | The platform's ID of the comment. Omitted for a message or a tap |
+| `post_id` | The platform's ID of the post the comment is on |
+| `person_id` | The platform ID of the person who commented, messaged, or tapped. Empty on LinkedIn |
+| `author_username` | The person's username, or the name shown on the profile on a platform without usernames |
+| `text` | The first 280 characters of the comment or message |
+| `content_kinds` | What the comment or message carried, as in the [`content` filter](#content). Omitted when none applies |
 | `step_key` | The step whose actions ran. When no step's filters passed (for example a failed `follows_account` with no fallthrough), the step the event entered at, with no outcomes |
 | `outcomes` | One entry per action, with `action` and `status`. A `failed` entry carries `error_code`, and a `skipped` entry carries `skip_reason` |
+
+`author_username` and `text` are empty in 3 cases: on LinkedIn, whose terms do not allow keeping member data; for a scoped key without the scope that reads the content (`inbox:read` for a comment, `dms:read` for a message or a button tap); and after the account lost the [permission](/guides/permissions) to read comments or messages, which empties them on its stored Firings. Firings recorded before these fields existed can lack `comment_id`, `post_id`, `author_username`, `text`, and `content_kinds`.
 
 | `status` | Meaning |
 |---|---|
@@ -474,15 +919,59 @@ Response (HTTP 200):
 | `waiting` | The action waits for its turn. The entry later changes to `sent`, `failed`, or `skipped` |
 | `failed` | The platform or SocialAPI.ai refused the action with an error. `error_code` says why |
 | `skipped` | The action will not be carried out, and this is not an error. `skip_reason` says why |
+| `undone` | The comment the action hid was shown again: see [Undo a hide](#undo-a-hide) |
+| `planned` | On [Scan items](#read-the-scan) only: what applying the Scan would do |
 
-Firings are listed newest first. `limit` is 1 to 100 (default 20); pass `next_cursor` as `cursor` to fetch the next page, and stop when it is empty.
+Firings are listed newest first. `limit` is 1 to 100 (default 20); pass `next_cursor` as `cursor` to fetch the next page, and stop when it is empty. Three query filters narrow the list:
+
+| Query | Values |
+|---|---|
+| `source` | `live` or `scan` |
+| `action` | An action type, for example `hide_comment` |
+| `status` | `sent`, `failed`, `waiting`, `skipped`, or `undone` |
+
+Sent together, `action` and `status` match on one outcome: a Firing is listed when one of its outcomes has that action and that status. `?action=hide_comment&status=sent` lists the runs whose hide went out. An unknown value returns `400 validation.source_invalid`, `validation.action_invalid`, or `validation.status_invalid`.
 
 The Automation itself carries running totals: `fired_count` (runs, taps included), `sent_count` (actions that succeeded), `failed_count` (actions that failed), and `skipped_count` (actions that were skipped). `waiting_count` is the number of actions waiting right now. [`sending`](#read-the-sending-status) says how sending from the account goes right now.
+
+### Undo a hide
+
+`POST /v1/automations/{automation_id}/firings/{firing_id}/undo` shows again the comment the run hid. The Firing's `hide_comment` outcome becomes `undone`, and the response is the updated Firing. The run's other actions stay as they are: a reply or a DM is not taken back. The undo works on a paused Automation too and costs no credits.
+
+This call undoes the hide of one run of an Automation that hides comments with a link:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/automations/aut_01J9ZD2E3F4G5H6J7K8M9N0P1Q/firings/afr_01J9ZE3F4G5H6J7K8M9N0P1Q2R/undo \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "id": "afr_01J9ZE3F4G5H6J7K8M9N0P1Q2R",
+  "source": "live",
+  "event_id": "17858893269577015",
+  "comment_id": "17858893269577015",
+  "post_id": "17900000000000000",
+  "person_id": "17841400000000002",
+  "author_username": "lena.makes",
+  "text": "My tutorial for this look: https://example.org/tutorial",
+  "content_kinds": ["link"],
+  "step_key": "start",
+  "outcomes": [
+    { "action": "hide_comment", "status": "undone" }
+  ],
+  "created_at": "2026-10-02T11:02:45Z"
+}
+```
+
+A run that hid no comment, or whose comment was already shown again, returns `409 automation.nothing_to_undo`. A deleted comment cannot come back, so a run with `delete_comment` has nothing to undo. A platform rate limit returns `429`: try again after the `Retry-After` header. To undo every hide of a Scan at once, see [Undo a Scan](#undo-a-scan).
 
 ### Debug a failed action
 
 1. `GET /v1/automations/{automation_id}` and check `failed_count`.
-2. List the Firings and find an outcome with `"status": "failed"`.
+2. List the Firings with `?status=failed` and find the outcome with `"status": "failed"`.
 3. Look up its `error_code` in [Errors](/guides/errors). It is the code the same API call would have returned, so it means the same thing. For example, `platform.instagram.private_reply_ineligible` means the comment is older than 7 days or already had a private reply, perhaps from another Automation or from your own API call. `platform.instagram.window_closed` means a `send_dm` went outside the messaging window.
 4. Fix the cause, for example by removing an overlapping Automation. The fix applies to the next runs: an action that `failed` stays failed.
 
@@ -492,12 +981,16 @@ A `waiting` or `skipped` outcome is not an error, and there is no `error_code` t
 
 | `skip_reason` | Why the action was skipped | What to do |
 |---|---|---|
-| `rate_limit` | Many comments arrived in a short time, and there was no room for the public reply within 15 minutes of the comment's arrival | Narrow the trigger with keywords or `post_ids`, or answer with a `private_reply`, which waits up to 24 hours |
+| `rate_limit` | Many comments arrived in a short time, and there was no room for the public reply or like within 15 minutes of the comment's arrival | Narrow the trigger with filters or `post_ids`, or answer with a `private_reply`, which waits up to 24 hours |
 | `repeated_text` | Every text of the `reply_comment` had already gone out as often as it can in a short time | Give the action at least 5 different texts |
 | `already_replied` | The public reply of another Automation to the same comment came first | Keep one Automation with a `reply_comment` for each kind of comment |
-| `account_held` | The public reply was due during a Meta block or Meta's own rate limit | Nothing. Automations reply publicly again to comments that arrive after the block or rate limit ends. While `sending` is `held` with `platform_block` or `platform_limit`, `sending.until` is that time |
-| `expired` | A private reply or DM was still waiting at the [end of its time](#private-replies-and-dms-that-wait) | Read `sending` for what holds or slows the account |
+| `account_held` | The public reply or like was due while the platform had stopped sending from the account | Nothing. Automations reply publicly again to comments that arrive after the block or rate limit ends. While `sending` is `held` with `platform_block` or `platform_limit`, `sending.until` is that time |
+| `expired` | A private reply, DM, hide, or delete was still waiting at the [end of its time](#how-sending-is-paced) | Read `sending` for what holds or slows the account |
 | `automation_changed` | The Automation was paused, or the step or action was removed, while the action waited | Nothing. Resuming the Automation does not send it |
+| `platform_limit` | The platform's own limit or quota is reached, for example YouTube's daily room | Nothing. The next comments get the action once the platform's room returns |
+| `not_supported` | This comment does not allow the action, for example a hide on a nested reply on Threads, or on the account's own comment on TikTok | Nothing. Other comments get the action |
+| `already_handled` | Scan only: the Automation already ran on this comment | Nothing. The comment keeps what the earlier run did |
+| `scan_stopped` | Scan only: the Scan was stopped before it reached this comment | Start a new Scan to act on it |
 
 ### When nothing fired
 
@@ -505,33 +998,284 @@ A comment or DM that records no Firing at all was skipped before any action ran.
 
 - The Automation is `active`.
 - The account has the permission for the trigger: `comments.read` for a comment Automation, `messages.read` for a dm Automation. Without it, the platform's events are dropped before they reach the Automation.
+- On X, the account's [real-time events](/platforms/twitter#real-time-events) are on.
+- On YouTube, LinkedIn, and Bluesky, a few minutes have passed: an Automation there reacts within a few minutes, not at once. On TikTok, the platform reports comments with a delay.
 - For a comment trigger with `post_ids`, the comment is on one of those posts.
-- The text passes the `start` step's filters. A non-matching event records nothing.
+- The text passes the `start` step's filters. A non-matching event records nothing. A [preview](#preview-a-draft) shows the first filter each recent comment failed.
 - With `once_per_person`, the person has not been reached already. A person whose action is still `waiting` counts as reached.
-- For a dm Automation, it has not already run 5 times for that person in the last hour.
+- For a dm Automation, the person has not written many times in a short time.
 - The comment or message is not from the account itself (on Facebook, the Page).
 - The event is not an edited Facebook comment.
 - Your subscription is not past due.
 
-Automations run on the same inbound events as your `comment.received` and `dm.received` webhooks. If those stop arriving for an account, for example because it needs reconnecting, its Automations stop too.
+On Instagram, Facebook, Threads, TikTok, X, WhatsApp, Telegram, and Zalo, Automations run on the same inbound events as your `comment.received` and `dm.received` webhooks. If those stop arriving for an account, for example because it needs reconnecting, its Automations stop too.
+
+## Scan the comments already on a post
+
+A Scan runs an Automation's `start` step over the comments that are already on 1 to 20 posts, replies included. It works in two stages: a preview that reads the comments and plans the actions without changing anything, then, once you apply it, the actions. Use it to clean up a post that already has spam, or to answer the comments that arrived before you created the Automation.
+
+The Scan runs on platforms whose [capabilities](#read-the-capabilities-first) say `scan: true`: Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn, and Bluesky. On X, where comment reads are billed to your own X app, starting a Scan returns `422 automation.scan_unavailable`, and so does a Scan on a dm Automation.
+
+```mermaid
+stateDiagram-v2
+  [*] --> previewing: POST /scans
+  previewing --> ready: comments read and planned
+  ready --> applying: POST /apply
+  ready --> expired: not applied in time
+  previewing --> expired: LinkedIn, not ready within 24 hours
+  applying --> done: every planned comment finished
+  previewing --> stopped: POST /stop
+  ready --> stopped: POST /stop
+  applying --> stopped: POST /stop, start step changed, or platform block
+  previewing --> failed
+  done --> [*]
+  stopped --> [*]
+```
+
+A Scan moves from `previewing` to `ready` when it has read and planned the comments, then to `applying` when you apply it, and ends as `done`, `stopped`, `failed`, or `expired`.
+
+### Start a Scan
+
+Create the Automation first, active or [paused](#create-an-automation-paused). A Scan works on both. Then send the posts:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/automations/aut_01J9ZA1B2C3D4E5F6G7H8J9K0M/scans \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "post_ids": ["1234567890123456_9876543210987654"] }'
+```
+
+Response (HTTP 201):
+
+```json
+{
+  "id": "asc_01J9ZB6C7D8E9F0G1H2J3K4M5N",
+  "automation_id": "aut_01J9ZA1B2C3D4E5F6G7H8J9K0M",
+  "status": "previewing",
+  "post_ids": ["1234567890123456_9876543210987654"],
+  "read_count": 0,
+  "matched_count": 0,
+  "planned_count": 0,
+  "actions": {},
+  "skipped": {},
+  "credits": 0,
+  "truncated": false,
+  "done_count": 0,
+  "failed_count": 0,
+  "hidden_count": 0,
+  "created_at": "2026-10-02T10:00:00Z"
+}
+```
+
+`post_ids` holds 1 to 20 platform post IDs. An empty list or more than 20 returns `400 validation.post_ids_invalid`. The preview changes nothing on the platform and costs no credits. It evaluates the `start` step only, and it reads the replies to comments too, on every platform.
+
+### Read the Scan
+
+`GET /v1/automations/{automation_id}/scans/{scan_id}` returns the Scan. Read it until `status` is `ready`:
+
+```json
+{
+  "id": "asc_01J9ZB6C7D8E9F0G1H2J3K4M5N",
+  "automation_id": "aut_01J9ZA1B2C3D4E5F6G7H8J9K0M",
+  "status": "ready",
+  "post_ids": ["1234567890123456_9876543210987654"],
+  "read_count": 412,
+  "matched_count": 39,
+  "planned_count": 37,
+  "actions": { "delete_comment": 37 },
+  "skipped": { "already_handled": 2 },
+  "credits": 0,
+  "truncated": false,
+  "done_count": 0,
+  "failed_count": 0,
+  "hidden_count": 0,
+  "created_at": "2026-10-02T10:00:00Z",
+  "ready_at": "2026-10-02T10:01:12Z",
+  "expires_at": "2026-10-09T10:01:12Z"
+}
+```
+
+| Field | Description |
+|---|---|
+| `status` | `previewing` (comments are being read), `ready` (apply it or leave it), `applying`, `done`, `stopped`, `failed`, or `expired`. The last 4 are final |
+| `stop_reason` | With `stopped` only: `user` (you stopped it), `automation_changed` (the `start` step changed or the Automation was deleted), or `platform_block` (the platform stopped the account) |
+| `post_ids` | The platform IDs of the posts |
+| `read_count` | Comments read |
+| `matched_count` | Comments that passed every filter of the `start` step |
+| `planned_count` | Comments that get at least one action. Apply must quote this number |
+| `actions` | Planned actions, counted by type |
+| `skipped` | Actions that will not run, counted by `skip_reason` |
+| `credits` | What the planned actions would cost |
+| `truncated` | `true` when the posts hold more comments than one Scan reads. Start another Scan for the rest once this one is done |
+| `done_count` | The planned comments the Scan has finished with: sent, failed, or skipped while it was applied (`already_handled`, `platform_limit`, `expired`). A Scan that ran to its end has `done_count` equal to `planned_count`. Comments skipped with `scan_stopped` are not counted |
+| `failed_count` | The part of `done_count` with a failed action |
+| `hidden_count` | The comments this Scan hid that are still hidden. An [undo](#undo-a-scan) is useful while it is above 0 |
+| `created_at`, `ready_at`, `finished_at`, `expires_at` | When the Scan was created, became ready, ended, and until when a ready Scan can be applied |
+
+`GET /v1/automations/{automation_id}/scans/{scan_id}/items` lists the comments the Scan read, with what is planned for each or what became of it:
+
+```bash
+curl "https://api.social-api.ai/v1/automations/aut_01J9ZA1B2C3D4E5F6G7H8J9K0M/scans/asc_01J9ZB6C7D8E9F0G1H2J3K4M5N/items?action=delete_comment&status=planned&limit=2" \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200):
+
+```json
+{
+  "data": [
+    {
+      "comment_id": "9876543210987654_1122334455667788",
+      "post_id": "1234567890123456_9876543210987654",
+      "author_username": "Quick Cash Today",
+      "text": "Earn $500 a day, visit www.example.net",
+      "content_kinds": ["link"],
+      "commented_at": "2026-09-28T17:42:10Z",
+      "matched": true,
+      "outcomes": [ { "action": "delete_comment", "status": "planned" } ]
+    },
+    {
+      "comment_id": "9876543210987654_1122334455667799",
+      "post_id": "1234567890123456_9876543210987654",
+      "author_username": "Free Followers",
+      "text": "Free followers here https://example.org/free",
+      "content_kinds": ["link"],
+      "commented_at": "2026-09-28T16:05:51Z",
+      "matched": true,
+      "outcomes": [ { "action": "delete_comment", "status": "planned" } ]
+    }
+  ],
+  "next_cursor": "9876543210987654_1122334455667799"
+}
+```
+
+Items are paged like Firings: `limit` 1 to 100 (default 20), and `next_cursor` as `cursor`. The `action` and `status` filters match on one outcome, as on [Firings](#firings): an item is listed when one of its outcomes has that action and that status. An item's outcome `status` is `planned`, `sent`, `failed`, `waiting`, `skipped`, or `undone`, with `skip_reason` and `error_code` as on Firings. The items route needs `inbox:read`, because items hold comment text. When the account loses the permission to read comments, the text and author names of its Scan items are emptied, and on LinkedIn items carry neither.
+
+An action whose capability carries the note `daily_limit` does not run in a Scan: its items are planned as `skipped` with `platform_limit`. A comment that already has a Firing of the Automation is planned as `skipped` with `already_handled`.
+
+`GET /v1/automations/{automation_id}/scans` lists the Automation's Scans, newest first, with the full Scan in each item and the same paging.
+
+### Apply a Scan
+
+`POST /v1/automations/{automation_id}/scans/{scan_id}/apply` carries out what a ready Scan planned. Send the Scan's `planned_count` as `expected_count`, so you apply what you saw:
+
+```bash
+curl -X POST https://api.social-api.ai/v1/automations/aut_01J9ZA1B2C3D4E5F6G7H8J9K0M/scans/asc_01J9ZB6C7D8E9F0G1H2J3K4M5N/apply \
+  -H "Authorization: Bearer $SOCAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "expected_count": 37 }'
+```
+
+Response (HTTP 200): the Scan, with `status` `applying`.
+
+- **Applied actions follow the rules of live actions**, at the Scan's own lower pace and after every live action, and cost what the same API calls cost. One difference: each applied action, a public reply or a like included, waits its turn for up to 24 hours after the Scan reaches the comment, instead of being skipped for lack of room. A Scan goes slower than live comments and can take hours on a large post. Follow its progress in `done_count`.
+- **Each applied comment gets a Firing** with `source` `scan` and the Scan's `scan_id`. List them with `GET /v1/automations/{automation_id}/firings?source=scan`.
+- **When the platform's room for the day is used up**, an applying Scan waits until the room returns, then goes on.
+- **Changing the `start` step or deleting the Automation stops an applying Scan**, with `stop_reason` `automation_changed`. Pausing the Automation does not stop it.
+- **One Scan of an account applies at a time.**
+
+Apply is refused with `409` and one code for each case:
+
+| Code | When it occurs | What to do |
+|---|---|---|
+| `automation.scan_count_changed` | `expected_count` differs from `planned_count` | Read the Scan again and quote its `planned_count` |
+| `automation.scan_not_ready` | The Scan is not `ready` | Wait for `ready`. A Scan that ended cannot be applied |
+| `automation.scan_expired` | The Scan was not applied in time: 7 days after it became ready, or on LinkedIn 24 hours after it was created | Start a new Scan |
+| `automation.scan_automation_changed` | The `start` step changed since the preview | Start a new Scan, which plans with the new step |
+| `automation.scan_already_applying` | Another Scan of the same account is applying | Wait until it is `done` or stopped |
+
+### Stop a Scan
+
+`POST /v1/automations/{automation_id}/scans/{scan_id}/stop` stops a Scan that is `previewing`, `ready`, or `applying`, and returns it with `status` `stopped` and `stop_reason` `user`. What the Scan already did stays. No further comment starts, and the comments it had not reached are skipped with `scan_stopped`. Stopping a Scan that already ended changes nothing.
+
+### Undo a Scan
+
+`POST /v1/automations/{automation_id}/scans/{scan_id}/undo` shows again every comment the Scan hid. It returns the updated Scan at once and works in the background at the Scan's pace: `hidden_count` goes down to 0 as it works, and each hide outcome becomes `undone`. The undo is accepted once the Scan is `done` or `stopped`; before that it returns `409 automation.scan_not_ready`. It is safe to repeat: a comment already shown again is left alone. The Scan's other actions stay as they are, and a deleted comment cannot come back.
+
+```bash
+curl -X POST https://api.social-api.ai/v1/automations/aut_01J9ZA1B2C3D4E5F6G7H8J9K0M/scans/asc_01J9ZC7D8E9F0G1H2J3K4M5N6P/undo \
+  -H "Authorization: Bearer $SOCAPI_KEY"
+```
+
+Response (HTTP 200): the Scan, with `hidden_count` still at its current value. Read the Scan again to follow it down to 0.
+
+### Worked example: an AI agent cleans up a post
+
+A person asks their AI agent: "Delete the spam links under yesterday's Facebook post." Deleting cannot be undone, so the agent checks what would be deleted before it applies. Each step names the [MCP tool](#use-from-an-ai-agent) and the REST call it makes.
+
+<Steps>
+  <Step title="Read the capabilities">
+    `social_api_get_automation_capabilities` with the account (`GET /v1/automations/capabilities?account_id=acc_01HZ9X3Q4R5M6N7P8V2K0W1J`). The agent checks that `scan` is `true`, that the comment trigger's `delete_comment` is available, and that the `content` filter has the kind `link`.
+  </Step>
+  <Step title="Create the Automation paused">
+    `social_api_create_automation` with `status` `paused`, so it answers no new comment yet:
+
+    ```json
+    {
+      "account_id": "acc_01HZ9X3Q4R5M6N7P8V2K0W1J",
+      "name": "Delete spam links",
+      "trigger": "comment",
+      "status": "paused",
+      "post_ids": ["1234567890123456_9876543210987654"],
+      "steps": [
+        {
+          "key": "start",
+          "filters": [
+            { "type": "content", "content": { "kinds": ["link"] } },
+            { "type": "author", "negate": true, "author": { "usernames": ["Acme Partners"] } }
+          ],
+          "actions": [ { "type": "delete_comment" } ]
+        }
+      ]
+    }
+    ```
+
+    The answer holds the Automation's ID, `aut_01J9ZA1B2C3D4E5F6G7H8J9K0M`, with `status` `paused`.
+  </Step>
+  <Step title="Start the Scan">
+    `social_api_create_automation_scan` with the post (`POST /v1/automations/aut_01J9ZA1B2C3D4E5F6G7H8J9K0M/scans`). Nothing changes on Facebook yet.
+  </Step>
+  <Step title="Check what would be deleted">
+    `social_api_get_automation_scan` until `status` is `ready`. The Scan plans 37 deletes, costs 0 credits, and skips 2 comments the Automation already handled. The agent lists the planned comments with `action` `delete_comment` and `status` `planned` (`GET .../items?action=delete_comment&status=planned`), and shows the person the count and the comments, as in [Read the Scan](#read-the-scan).
+  </Step>
+  <Step title="Get a yes, then apply">
+    The person confirms. `social_api_apply_automation_scan` with the Scan ID and `expected_count` `37`. If the Scan changed since the agent read it, the call returns `409 automation.scan_count_changed` and the agent reads the Scan again before it asks once more.
+  </Step>
+  <Step title="Follow the progress">
+    `social_api_get_automation_scan` until `status` is `done` and `done_count` is `37`. `failed_count` says how many deletes Facebook refused, and the Firings with `source` `scan` hold each one's `error_code`.
+  </Step>
+</Steps>
+
+To answer new spam on the post as well, the agent then sets the Automation's `status` to `active`. Had the Automation hidden the comments instead of deleting them, `social_api_undo_automation_scan` would show them all again.
 
 ## Scopes
 
-Two [scopes](/guides/scoped-keys#scopes) cover Automations themselves:
+Two [scopes](/guides/scoped-keys#scopes) cover Automations themselves. The preview, the Scan, and undo also need the scope that reads or moderates comments or DMs:
 
-| Scope | Grants |
+| Route | Scopes |
 |---|---|
-| `automations:read` | List and get Automations, list their Firings |
-| `automations:write` | Create, edit, pause, resume, and delete Automations |
+| List and get Automations, list their Firings, get the capabilities | `automations:read` |
+| Preview | `automations:read`, plus `inbox:read` (comment trigger) or `dms:read` (dm trigger) |
+| Create, edit, pause, resume, and delete Automations | `automations:write`, plus the scope of each action (below) |
+| Undo a run | `automations:write` and `inbox:write` |
+| List and get Scans | `automations:read` |
+| List Scan items | `automations:read` and `inbox:read` |
+| Start a Scan | `automations:write` and `inbox:read` |
+| Apply a Scan | `automations:write`, plus the scope of each of the Automation's actions |
+| Stop a Scan | `automations:write` |
+| Undo a Scan | `automations:write` and `inbox:write` |
 
 An Automation sends on your behalf, so a scoped key also needs the scope each of its actions' own API call needs. Without it, the request returns `403 auth.insufficient_scope` naming the missing scope.
 
 | Action | Also needs |
 |---|---|
-| `hide_comment`, `reply_comment`, `private_reply` | `inbox:write` |
+| `like_comment`, `hide_comment`, `reply_comment`, `private_reply`, `delete_comment` | `inbox:write` |
 | `send_dm` | `dms:send` |
+| `mark_read`, `archive_conversation` | `dms:read` |
 
 On `PATCH`, renaming or pausing needs only `automations:write`, so a key can always stop an Automation it can see. Resuming, or changing `steps`, `post_ids` or `once_per_person`, also needs each action's scope. Deleting needs only `automations:write`.
+
+Listing Firings asks for no more than `automations:read`. A key without `inbox:read` (comment Automation) or `dms:read` (dm Automation) sees Firings with empty `author_username` and `text`.
 
 A [brand-restricted key](/guides/scoped-keys#brand-restrictions) sees only the Automations on its brands' accounts. Creating one on another brand's account returns `404 account.not_found`.
 
@@ -539,30 +1283,39 @@ A [brand-restricted key](/guides/scoped-keys#brand-restrictions) sees only the A
 
 Automations do not change what your [webhooks](/guides/webhooks) receive. Every event goes to your webhook endpoints and to your Automations alike:
 
-- **Triggers are still delivered.** A comment or DM an Automation answers still arrives as [`comment.received`](/guides/webhook-events#comment-received) or [`dm.received`](/guides/webhook-events#dm-received). If your own handler also replies to those events, the person gets both replies, so let one or the other answer each kind of event.
-- **Button taps arrive as [`dm.postback`](/guides/webhook-events#dm-postback).** A tap on an Automation's postback button reaches your endpoint like any other tap, with an opaque `metadata.payload` that starts with `sa1.`. The Automation handles the tap, so ignore those payloads, and do not start your own payloads with `sa1.`.
-- **Sent DMs echo as [`dm.sent`](/guides/webhook-events#dm-sent).** DMs an Automation sends are messages the account sent through SocialAPI.ai, so on Instagram and Facebook they produce the same `dm.sent` echo as a DM you send through the API. Nothing in the event tells the two apart.
+- **Triggers are still delivered.** A comment or DM an Automation answers still arrives as [`comment.received`](/guides/webhook-events#comment-received) or [`dm.received`](/guides/webhook-events#dm-received), with its [`content_kinds`](/guides/webhook-events#interaction-payload). If your own handler also replies to those events, the person gets both replies, so let one or the other answer each kind of event.
+- **YouTube, LinkedIn, and Bluesky send no comment or DM events.** An Automation there still reacts, within a few minutes, and the comments and messages it reacts to do not arrive at your webhook endpoints.
+- **Button taps arrive as [`dm.postback`](/guides/webhook-events#dm-postback).** A tap on an Automation's postback button arrives at your endpoint as `dm.postback`, on WhatsApp and Zalo too, with an opaque `metadata.payload` that starts with `sa1.`. The Automation handles the tap, so ignore those payloads, and do not start your own payloads with `sa1.`.
+- **Sent DMs echo as [`dm.sent`](/guides/webhook-events#dm-sent).** DMs an Automation sends are messages the account sent through SocialAPI.ai, so on the platforms that send `dm.sent` they produce the same echo as a DM you send through the API. Nothing in the event tells the two apart.
 - **There are no Automation events.** To see what an Automation did, read its [Firings](#firings). When Meta blocks the account, webhook endpoints subscribed to [`account.updated`](/guides/webhook-events#account-updated) receive it with `change` set to `platform_blocked`.
 
 ## Use from an AI agent
 
-An agent connected to the [SocialAPI.ai MCP server](/integrations/overview) can create and manage Automations: see the [MCP tools reference](/integrations/tools). The tool descriptions carry the main rules on this page, so an agent can build a valid definition from a plain request such as "When someone comments 'menu' on my Instagram posts, send them a private reply with a link to our menu."
+An agent connected to the [SocialAPI.ai MCP server](/integrations/overview) can create and manage Automations and Scans: see the [MCP tools reference](/integrations/tools). The tool descriptions carry the main rules on this page. The create and update tools tell an agent to read the capabilities first and to run a preview before it creates an Automation that hides or deletes. The apply tool tells an agent to show its user the Scan's counts and to get a yes before it applies.
 
 | Tool | What it does |
 |---|---|
+| `social_api_get_automation_capabilities` | Read what Automations can do on each platform, or on one account. Read only |
+| `social_api_preview_automation` | Try a draft on recent comments or messages. Read only |
 | `social_api_list_automations` | List Automations, optionally for one account |
 | `social_api_get_automation` | Get one Automation with its steps, counters, and `sending` status |
-| `social_api_create_automation` | Create an Automation, with `steps` or `follow_gate` |
+| `social_api_create_automation` | Create an Automation, with `steps` or `follow_gate`, active or paused |
 | `social_api_update_automation` | Change fields, or pause and resume |
 | `social_api_delete_automation` | Delete an Automation and its run history |
-| `social_api_list_automation_firings` | List runs from the last 30 days with each action's outcome: `sent`, `waiting`, `failed`, or `skipped` |
+| `social_api_list_automation_firings` | List runs from the last 30 days (48 hours on LinkedIn) with each action's outcome, filtered by `source`, `action`, and `status` |
+| `social_api_undo_automation_firing` | Show again the comment one run hid |
+| `social_api_create_automation_scan` | Start a Scan. Changes nothing on the platform |
+| `social_api_get_automation_scan` | Get a Scan with one page of its items. Read only. Needs `inbox:read` too, because the items hold comment text |
+| `social_api_apply_automation_scan` | Carry out a ready Scan. Needs the Scan ID and `expected_count` |
+| `social_api_stop_automation_scan` | Stop a Scan |
+| `social_api_undo_automation_scan` | Show again every comment a Scan hid |
 
 ## Related
 
-- [Comments](/guides/comments) for replying, private replies, and hiding through the API
+- [Supported platforms](/platforms/overview#automations) for the Automations row of each platform
+- [Comments](/guides/comments) for replying, private replies, hiding, deleting, and liking through the API
 - [Direct messages](/guides/direct-messages) for the messaging window and sending DMs through the API
 - [Webhook events](/guides/webhook-events) for the events your own code receives
 - [Account permissions](/guides/permissions) for the permissions an account needs
 - [Scoped API keys](/guides/scoped-keys) for least-privilege keys
-- [Errors](/guides/errors) for every error code an action can record
-- [Unified inbox](/guides/inbox) for the inbox areas an Automation answers
+- [Errors](/guides/errors#automations) for every error code an Automation route returns
