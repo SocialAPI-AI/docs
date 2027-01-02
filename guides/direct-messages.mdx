@@ -473,7 +473,7 @@ A message you cannot unsend stays in the conversation, and the call returns an e
 
 ## Delete a conversation
 
-`DELETE /v1/inbox/conversations/{conversation_id}` permanently deletes SocialAPI.ai's copy of one conversation: its messages, reactions, and attachments. Use it when a person asks you to delete the messages you hold about them. The call deletes DMs only: the person's [comments](/guides/comments) that SocialAPI.ai stores stay. The connected account stays connected, and nothing changes on the platform: the person and the connected account still see the conversation in the platform's own app. The call works on every platform with DMs, costs no credit, and cannot be undone.
+`DELETE /v1/inbox/conversations/{conversation_id}` permanently deletes SocialAPI.ai's copy of one conversation: its messages, reactions, and attachments. Use it when a person asks you to delete the messages you hold about them. The connected account stays connected, and nothing changes on the platform: the person and the connected account still see the conversation in the platform's own app. The call works on every platform with DMs, costs no credit, and cannot be undone. The call deletes DMs only: the person's [comments](/guides/comments) that SocialAPI.ai stores stay. [`DELETE /v1/inbox/comments/{post_id}/{comment_id}`](/guides/comments#delete-a-comment) deletes a comment on the platform and SocialAPI.ai's copy of it. The platform decides which comments you can delete: read `can_delete` on the comment.
 
 ```bash
 curl -X DELETE "https://api.social-api.ai/v1/inbox/conversations/c3a9d5e1-6f42-4b8d-9e07-5a1b2c3d4e5f" \
@@ -515,8 +515,12 @@ Within minutes:
 
 - The attachment files.
 - The [webhook deliveries](/guides/webhooks#monitor-deliveries) that carry the conversation's messages, including the deliveries still waiting to be sent or retried. From the time they leave the delivery list, SocialAPI.ai does not send them. A delivery or retry due before then can still be sent.
-- The fields that identify the person in the events of `GET /v1/events`.
-- The person's [Firings](/guides/automations#firings), each Automation's record that it reached the person, and the Automation actions still waiting to be sent to the person. A `once_per_person` Automation can then reach the person again. From the time they are removed, SocialAPI.ai does not send those actions. An action due before then can still be sent.
+- In a conversation with one person: the fields that identify the person in the events of `GET /v1/events`.
+- In a conversation with one person: the person's [Firings](/guides/automations#firings), each Automation's record that it reached the person, and the Automation actions still waiting to be sent to the person. A `once_per_person` Automation can then reach the person again. From the time they are removed, SocialAPI.ai does not send those actions. An action due before then can still be sent.
+
+A group conversation, on X or from a Telegram group, names no single person. Deleting it leaves the events, Firings, Automation records, and waiting actions of every member.
+
+On X, SocialAPI.ai finds the webhook deliveries of a group message by the message's `platform_id`, so it removes only those of messages the inbox had loaded before the deletion. The delivery of a group message the inbox had not loaded stays until your plan's [webhook delivery log](/guides/plans#history-and-export-allowances) no longer keeps it. To include the latest messages, first [refresh the group conversation](/platforms/twitter/messages#new-messages) with `POST /v1/inbox/sync` and its `conversation_id`, poll `GET /v1/inbox/sync` until `state` leaves `syncing`, then delete the conversation. One refresh reads up to 100 of the conversation's most recent messages from the last 30 days.
 
 The deletion appears in `GET /v1/events` as an event with `action` set to `conversation.deleted`, which holds the conversation ID in `resource_id` and nothing that names the person. You can read it within your plan's [event history](/guides/plans#history-and-export-allowances). To keep a lasting record, store the conversation ID and the time of the `204` in your own systems. SocialAPI.ai also keeps a one-way fingerprint of the conversation's platform IDs with the time of the deletion. The fingerprint holds no ID, name, or content, and stays until you delete your SocialAPI.ai account. SocialAPI.ai's encrypted backups are replaced within 30 days, so the deleted data leaves them within 30 days of the call.
 
