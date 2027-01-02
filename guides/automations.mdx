@@ -173,7 +173,7 @@ Each platform page has a short section on what Automations do there and that pla
 
 ### When a platform is not open to you yet
 
-Automations on a platform, and the Scan, open to each SocialAPI.ai account in turn. Until a platform is open to you, creating or updating an Automation on one of its accounts returns `403 automation.platform_not_enabled`, and a preview or a new Scan returns the same code. Until the Scan is open to you, every Scan route returns `403 automation.scan_not_enabled`. [The capabilities](#read-the-capabilities-first) show it: `enabled` is `false` for such a platform and its triggers carry the reason `not_enabled`, and `scan` is `false` while the Scan is not open to you.
+Automations on a platform, and the Scan, open to each SocialAPI.ai account in turn. Until a platform is open to you, creating an Automation on one of its accounts returns `403 automation.platform_not_enabled`. So does an update that changes `steps`, `post_ids`, or `once_per_person`, or sets `status` to `active`, and so do a preview and a new Scan. Renaming, pausing, and deleting an Automation always work. Until the Scan is open to you, every Scan route returns `403 automation.scan_not_enabled`. [The capabilities](#read-the-capabilities-first) show it: `enabled` is `false` for such a platform and its triggers carry the reason `not_enabled`, and `scan` is `false` while the Scan is not open to you.
 
 ### Read the capabilities first
 
@@ -728,7 +728,7 @@ Response (HTTP 200):
 | `matched` | How many of them passed every filter of the `start` step |
 | `replies_included` | `false` when `items` holds only comments written on the post itself, while a live Automation also reacts to replies to those comments. With a comment trigger, `false` on every platform except X and Bluesky. Always `true` with a dm trigger |
 | `posts_not_read` | The posts the preview did not finish reading, because one call reads a bounded number of comment pages. The IDs are as you sent them in `post_ids`, or the platform's post IDs when you sent none. Send them as `post_ids` in another preview to read them. Always present, and empty when every post was read |
-| `items` | Newest first. `comment_id` (comment trigger) or `message_id` (dm trigger), `post_id`, `author_username`, `text`, `content_kinds`, `created_at`, `matched`, `failed_filter` (the first filter that did not pass, omitted when every filter passed), and `actions` (the actions that would run) |
+| `items` | Newest first. `comment_id` (comment trigger) or `message_id` (dm trigger), `post_id`, `author_username`, `text`, `content_kinds`, `created_at`, `matched`, `failed_filter` (the first filter that did not pass, omitted when every filter passed or when the comment is on a post outside `post_ids`), and `actions` (the actions that would run) |
 
 `author_username` is the username, or the name shown on the profile on a platform without usernames. For a DM, the `author` filter compares the same name.
 
@@ -911,7 +911,7 @@ Response (HTTP 200):
 | `step_key` | The step whose actions ran. When no step's filters passed (for example a failed `follows_account` with no fallthrough), the step the event entered at, with no outcomes |
 | `outcomes` | One entry per action, with `action` and `status`. A `failed` entry carries `error_code`, and a `skipped` entry carries `skip_reason` |
 
-`author_username` and `text` are empty in 3 cases: on LinkedIn, whose terms do not allow keeping member data; for a scoped key without the scope that reads the content (`inbox:read` for a comment Automation, `dms:read` for a dm Automation); and after the account lost the [permission](/guides/permissions) to read comments or messages, which empties them on its stored Firings. Firings recorded before these fields existed can lack `comment_id`, `post_id`, `author_username`, `text`, and `content_kinds`.
+`author_username` and `text` are empty in 3 cases: on LinkedIn, whose terms do not allow keeping member data; for a scoped key without the scope that reads the content (`inbox:read` for a comment, `dms:read` for a message or a button tap); and after the account lost the [permission](/guides/permissions) to read comments or messages, which empties them on its stored Firings. Firings recorded before these fields existed can lack `comment_id`, `post_id`, `author_username`, `text`, and `content_kinds`.
 
 | `status` | Meaning |
 |---|---|
@@ -1167,7 +1167,7 @@ curl -X POST https://api.social-api.ai/v1/automations/aut_01J9ZA1B2C3D4E5F6G7H8J
 
 Response (HTTP 200): the Scan, with `status` `applying`.
 
-- **Applied actions follow every rule of live actions**, at the Scan's own lower pace and after every live action, and cost what the same API calls cost. A Scan goes slower than live comments and can take hours on a large post. Follow its progress in `done_count`.
+- **Applied actions follow the rules of live actions**, at the Scan's own lower pace and after every live action, and cost what the same API calls cost. One difference: each applied action, a public reply or a like included, waits its turn for up to 24 hours instead of being skipped for lack of room. A Scan goes slower than live comments and can take hours on a large post. Follow its progress in `done_count`.
 - **Each applied comment gets a Firing** with `source` `scan` and the Scan's `scan_id`. List them with `GET /v1/automations/{automation_id}/firings?source=scan`.
 - **When the platform's room for the day is used up**, an applying Scan waits until the room returns, then goes on.
 - **Changing the `start` step or deleting the Automation stops an applying Scan**, with `stop_reason` `automation_changed`. Pausing the Automation does not stop it.
@@ -1304,7 +1304,7 @@ An agent connected to the [SocialAPI.ai MCP server](/integrations/overview) can 
 | `social_api_list_automation_firings` | List runs from the last 30 days (48 hours on LinkedIn) with each action's outcome, filtered by `source`, `action`, and `status` |
 | `social_api_undo_automation_firing` | Show again the comment one run hid |
 | `social_api_create_automation_scan` | Start a Scan. Changes nothing on the platform |
-| `social_api_get_automation_scan` | Get a Scan with one page of its items. Read only |
+| `social_api_get_automation_scan` | Get a Scan with one page of its items. Read only. Needs `inbox:read` too, because the items hold comment text |
 | `social_api_apply_automation_scan` | Carry out a ready Scan. Needs the Scan ID and `expected_count` |
 | `social_api_stop_automation_scan` | Stop a Scan |
 | `social_api_undo_automation_scan` | Show again every comment a Scan hid |
