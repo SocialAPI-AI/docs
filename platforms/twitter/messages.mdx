@@ -113,7 +113,7 @@ Response (HTTP 200):
 - **`platform_id`** is X's conversation ID. A conversation between 2 people has the form `{smaller_user_id}-{larger_user_id}`. A group conversation has a numeric ID.
 - **`participant_id`** is the X user ID of the member who sent the most recent message by anyone other than the connected account, as of when the conversation first appeared, and `participant_name` and `participant_picture` are that person's X name and profile picture. In a 1:1 conversation where only the connected account has written, `participant_id` is the other person's ID. `participant_name` and `participant_picture` are empty until that person writes, or until a message the account sends in X arrives as a [real-time event](/platforms/twitter#real-time-events). In a group conversation where no other member had written when it first appeared, `participant_id` is empty. In a group, `participant_name` and `participant_picture` later change to those of the member, other than the connected account, who wrote last, and `participant_id` stays the same. To know who wrote a message, read its `direction` and `sender_id`: see [Read messages](#read-messages).
 - **`unread_count`** goes up by 1 for each message received in a 1:1 conversation as a [real-time event](/platforms/twitter#real-time-events). It does not count group messages. `POST /v1/inbox/conversations/{conversation_id}/read` sets it back to `0`. Without real-time events it stays `0`.
-- **`encrypted`** is `true` when X encrypts the chat. In the mode Off, it becomes `true` only once X refuses a message you send: see [Encrypted chats](#encrypted-chats).
+- **`encrypted`** is `true` when X encrypts the 1:1 chat. On an encrypted group chat, and while the account's mode for encrypted chats is Off, it becomes `true` only once X refuses a message you send: see [Encrypted chats](#encrypted-chats).
 - **30-day history.** X returns only the last 30 days of DMs. A conversation or message that is already more than 30 days old when SocialAPI.ai first reads the account never appears. Encrypted chats in Decrypt have [their own history](/platforms/twitter/encrypted-chats#which-messages-you-can-read).
 - **First list after connecting.** The list starts with the conversations in the account's 100 most recent DMs. An older conversation appears when someone sends a new message in it.
 
@@ -155,13 +155,13 @@ Response (HTTP 200):
 
 The fields are described in [Read messages](/guides/direct-messages#read-messages). On X:
 
-- **Media.** `attachments` holds the photos, GIFs, and videos of a message. `type` is `image` for a photo and `video` for a video or a GIF, which X returns as MP4. An X post shared in a message is an attachment of `type` `file`, with the post's link in `url`. Its `attachment_type` is `share`.
-- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file. On a message that SocialAPI.ai decrypted or sent in an encrypted chat, `url` is a SocialAPI.ai URL that opens with your API key, even when you sent the file by its URL: see [Read and answer in Decrypt](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
+- **Media.** `attachments` holds the photos, GIFs, and videos of a message. `type` is `image` for a photo and `video` for a video or a GIF, which X returns as MP4. An X post shared in a message is an attachment of `type` `file`, with the post's link in `url`. Its `attachment_type` is `share`. In an encrypted chat in Decrypt, `attachments` also holds audio files and other files, a GIF is `image`, and `attachment_type` holds the same value as `attachments[0].type`: see [Attachment types](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
+- **Opening a file.** The `url` of a photo, GIF, or video is X's own address, and X can refuse to open it without the login of the X user. When it does, open the conversation in X to see the file. On a message that SocialAPI.ai decrypted or sent in an encrypted chat, the `url` of every file is a SocialAPI.ai URL that opens with your API key, even when you sent the file by its URL: see [Read and answer in Decrypt](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt).
 - **Messages from real-time events.** A message that reached SocialAPI.ai as a [real-time event](/platforms/twitter#real-time-events) is stored without its photo or video, so its `attachments` is `[]`. The message gets them the next time SocialAPI.ai reads that conversation's messages from X: on your first `GET /v1/inbox/conversations/{conversation_id}/messages` for the conversation, or when you send [`POST /v1/inbox/sync`](#new-messages) with its `account_id` and `conversation_id`. X bills your X app $0.010 for each message it returns. A message of an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) that SocialAPI.ai decrypts has its `attachments` from the start.
 - **`reply_to`** is `null`, except on a reply in an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt.
-- **`sender_id`** is the sender's X user ID, except on a message sent through SocialAPI.ai, where it is not an X user ID. `direction` is `outgoing` on every message the connected account wrote.
+- **`sender_id`** is the sender's X user ID, except on a message sent through SocialAPI.ai, where it is not an X user ID. In an [encrypted chat](/platforms/twitter/encrypted-chats#read-and-answer-in-decrypt) in Decrypt, it is the account's X user ID there too. `direction` is `outgoing` on every message the connected account wrote.
 - **`sender_name`** is the sender's X name, not the `@` username. It is empty on a message sent through SocialAPI.ai, and on one that arrived as `dm.sent`: `direction` says who wrote it.
-- **Delivery status.** On X, SocialAPI.ai does not report whether a message was delivered or read. A message sent through SocialAPI.ai has the `status` `pending`. In a 1:1 conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a 1:1 conversation, and no `status` otherwise.
+- **Delivery status.** On X, SocialAPI.ai does not report whether a message was delivered or read. A message sent through SocialAPI.ai has the `status` `pending`. In a 1:1 conversation with real-time events on, it changes to `sent` when X confirms the send with `dm.sent`. In a group, or without real-time events, it stays `pending`. In an encrypted chat in Decrypt, it is `sent` at once. A message the account sent in X has the `status` `sent` when it arrived as a real-time event in a 1:1 conversation, and no `status` otherwise.
 - **History.** When SocialAPI.ai first reads a conversation, its history starts with its 100 most recent messages from the last 30 days. An encrypted chat in Decrypt has [its own history](/platforms/twitter/encrypted-chats#which-messages-you-can-read).
 
 ## New messages
@@ -287,7 +287,7 @@ The full list is in [Errors](/guides/errors#x-direct-messages).
 
 ## Encrypted chats
 
-X encrypts 1:1 chats between accounts that have both set up X Chat, and more chats change over from 1 January 2027. You choose how SocialAPI.ai handles them for each X account:
+Since 1 January 2027, X encrypts the 1:1 chats between accounts that have both set up X Chat. You choose how SocialAPI.ai handles them for each X account:
 
 | Mode | Encrypted 1:1 chats in the endpoints on this page |
 |---|---|
@@ -296,7 +296,7 @@ X encrypts 1:1 chats between accounts that have both set up X Chat, and more cha
 | Decrypt on SocialAPI | Read and answered like other X DMs, with their own [text, file, and rate limits](/platforms/twitter/encrypted-chats#limits) and [X prices](/platforms/twitter/encrypted-chats#what-x-charges) |
 
 - **Can you answer it?** When a conversation has `encrypted` set to `true` and you cannot answer it through SocialAPI.ai, its `capabilities` list no attachments and a `max_text_length` of `0`. Its messages from before X encrypted the chat stay in `GET /v1/inbox/conversations/{conversation_id}/messages`.
-- **Group chats.** An encrypted group chat is read and answered only in X, in every mode.
+- **Group chats.** An encrypted group chat is not read or answered through the endpoints on this page, in any mode.
 - **Other platforms.** `encrypted` is on the conversations of every platform, and is `true` only on X.
 
 The modes, how to turn one on, and X's limits are in [X / Twitter encrypted chats](/platforms/twitter/encrypted-chats).
