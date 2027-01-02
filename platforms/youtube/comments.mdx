@@ -6,7 +6,7 @@ description: List, reply to, hide, moderate, edit, and delete YouTube video comm
 
 SocialAPI.ai reads the comments on the videos of a connected YouTube channel and acts on them: reply, post a top-level comment, hide, hold for review, ban the author, edit your own comments, and delete your own comments. YouTube comments use the same endpoints as every other platform, plus 2 YouTube endpoints for moderation and editing. The cross-platform rules are in [Comments](/guides/comments).
 
-A reply or a top-level comment costs 1 interaction credit, and each channel can post 5 of them per day (midnight to midnight Pacific Time) through the reply endpoint and the `social_api_reply_to_comment` MCP tool. Reading, hiding, moderating, editing, and deleting cost no credits. YouTube sends no comment events, so read new comments with the list endpoints.
+A reply or a top-level comment costs 1 interaction credit, and each channel can post 5 of them per day (midnight to midnight Pacific Time) through the reply endpoint, the `social_api_reply_to_comment` MCP tool, and the `reply_comment` action of an [Automation](/guides/automations). Reading, hiding, moderating, editing, and deleting cost no credits. YouTube sends no comment events, so read new comments with the list endpoints.
 
 ## Endpoints
 
@@ -166,7 +166,7 @@ Response (HTTP 200):
 
 **Each call costs 1 interaction credit.** When the plan's interaction allowance is used up, the call returns `429 validation.interaction_limit_exhausted`. The credit comes back when the call fails with a `validation.*` error: see [When a credit comes back](/guides/plans#when-a-credit-comes-back).
 
-**Each connected channel can post 5 replies and top-level comments per day, through `POST /v1/inbox/comments/{post_id}` and the MCP tool `social_api_reply_to_comment` combined.** Comments posted in YouTube itself, and a post's `first_comment`, do not count. The day runs from midnight to midnight Pacific Time. A 6th call returns `429 validation.youtube_daily_reply_limit` and costs no credit: wait for midnight Pacific Time. A comment that YouTube refuses does not count toward the 5. Edits do not count.
+**Each connected channel can post 5 replies and top-level comments per day, through `POST /v1/inbox/comments/{post_id}`, the MCP tool `social_api_reply_to_comment`, and the `reply_comment` action of an Automation combined.** Comments posted in YouTube itself, and a post's `first_comment`, do not count. The day runs from midnight to midnight Pacific Time. A 6th call returns `429 validation.youtube_daily_reply_limit` and costs no credit: wait for midnight Pacific Time. A comment that YouTube refuses does not count toward the 5. Edits do not count.
 
 `GET /v1/accounts/{account_id}/limits` returns `daily_replies_limit` and `daily_replies_remaining` for the channel: see [Read a platform's remaining quota](/guides/rate-limits#read-a-platforms-remaining-quota).
 
@@ -189,7 +189,7 @@ Response (HTTP 200):
 
 `DELETE` on the same path, with `account_id` as a query parameter, unhides a comment. Unhide works on a `held_for_review` comment. Do not use it on a `rejected` comment: YouTube does not move a `rejected` comment back to `published`, and a hidden comment is `rejected`. To keep a comment out of view while you decide, set it to `held_for_review` with the [moderate endpoint](#moderate-a-comment) instead of hiding it.
 
-Hiding, unhiding and moderating YouTube comments share a daily limit per SocialAPI.ai account, counted across all your YouTube channels. The day runs from midnight to midnight Pacific Time. A call over the limit returns `429 validation.youtube_daily_moderation_limit` and changes nothing: retry after midnight Pacific Time. A call that YouTube refuses does not count toward the limit.
+Hiding, unhiding and moderating YouTube comments share a daily limit per SocialAPI.ai account, counted across all your YouTube channels. An Automation's `hide_comment` counts toward the same limit. The day runs from midnight to midnight Pacific Time. A call over the limit returns `429 validation.youtube_daily_moderation_limit` and changes nothing: retry after midnight Pacific Time. A call that YouTube refuses does not count toward the limit.
 
 ## Moderate a comment
 
@@ -266,7 +266,7 @@ Response (HTTP 200):
 
 | Limit | Value |
 |---|---|
-| Replies and top-level comments per channel | 5 per day, midnight to midnight Pacific Time. Over the limit: `429 validation.youtube_daily_reply_limit` |
+| Replies and top-level comments per channel | 5 per day, midnight to midnight Pacific Time, API, MCP tool, and Automation replies combined. Over the limit: `429 validation.youtube_daily_reply_limit` |
 | Hides, unhides and moderations | A daily limit per SocialAPI.ai account, midnight to midnight Pacific Time. Over the limit: `429 validation.youtube_daily_moderation_limit` |
 | Comments per page | Default 25, up to 100 |
 | Replies per page | Default 10, up to 100 |
@@ -323,7 +323,7 @@ An [Automation](/guides/automations) on a YouTube channel can reply to and hide 
 | `social_api_list_inbox_posts` | List the channel's videos with their comment counts |
 | `social_api_list_post_comments` | List the comments on a video. It takes no `moderation_status`, `order`, or `q` filter |
 | `social_api_get_comment_replies` | List the replies to a top-level comment |
-| `social_api_reply_to_comment` | Reply to a comment, or post a top-level comment when `comment_id` is omitted. The text is 2,200 bytes at most. Counts toward the channel's 5 per day |
+| `social_api_reply_to_comment` | Reply to a comment, or post a top-level comment when `comment_id` is omitted. The text is 2,200 bytes at most. Counts toward the channel's 5 per day, with the reply endpoint and Automation replies |
 | `social_api_hide_comment`, `social_api_unhide_comment` | Hide or unhide a comment |
 | `social_api_delete_comment` | Delete a comment your channel wrote |
 | `social_api_moderate_comment` | Hide, unhide, or delete a comment by its `sapi_cmt_` ID, with `action` set to `hide`, `unhide`, or `delete` |
