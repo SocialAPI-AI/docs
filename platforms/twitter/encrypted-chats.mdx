@@ -44,7 +44,7 @@ The last message of an encrypted 1:1 chat depends on whether SocialAPI.ai can re
 | Chat | `last_message` | `last_message_attachment` | `last_message_at` |
 |---|---|---|---|
 | In Off | The last message from before X encrypted the chat | The kind of that message's first attachment, or `null` | The time of that message |
-| In Pass-through, or in Decrypt while `status` is not `ready` or before the [key renewal](#which-messages-you-can-read) | An empty string | `null` | The time of the latest activity that X reports for the chat |
+| In Pass-through, or in Decrypt while `status` is not `ready` or while the chat's key has no copy for your X app (until the [key renewal](#which-messages-you-can-read)) | An empty string | `null` | The time of the latest activity that X reports for the chat |
 | In Decrypt, once SocialAPI.ai can read the chat | The latest decrypted message, with the [rules of other DMs](/guides/direct-messages#conversations) | The kind of that message's first attachment, or `null` | The time of that message |
 
 - **When `last_message_at` moves.** In a 1:1 chat that SocialAPI.ai cannot read in Pass-through or Decrypt, it moves when the conversation list is [refreshed from X](/platforms/twitter/messages#new-messages), and at once when [real-time events](/platforms/twitter#real-time-events) are on. The time comes from X, so it does not always move with each message.
@@ -134,7 +134,7 @@ curl https://api.social-api.ai/v1/platforms/twitter/accounts/acc_01HZ9X3Q4R5M6N7
 | `mode` | `off`, `passthrough`, or `decrypt`. `GET /v1/accounts` returns the same value as `encrypted_chat_mode` on X accounts |
 | `status` | Whether the mode works, and what is missing when it does not. See the next table |
 | `role` | `owner`: this X account owns your X app. `connected`: another connected X account owns it. `none`: neither is known. Always `none` in Off |
-| `owner_account_id` | When `role` is `connected`, the SocialAPI.ai ID of the account that owns your X app. `null` otherwise |
+| `owner_account_id` | When `role` is `connected` and your API key can access that account, the SocialAPI.ai ID of the account that owns your X app. `null` for the other roles, and also when your key is limited to brands that do not include the owner's account |
 | `available` | `true` when your SocialAPI.ai account can use encrypted chats. When `false`, `mode` is `off`, and setting a mode or calling a pass-through endpoint returns `403 platform.twitter.chat_not_enabled` |
 | `decrypt_available` | `true` when Decrypt can be turned on |
 | `guesses_remaining` | How many PIN tries X says are left, after a wrong PIN. `null` otherwise |
@@ -184,7 +184,7 @@ Every path starts with `/v1/platforms/twitter/accounts/{account_id}/chat`.
 
 - **Requests.** Send the body that X's endpoint takes. Query parameters that X documents for the endpoint, such as `max_results` and `pagination_token`, reach X under the same name. Other parameters are left out.
 - **Answers.** A success has X's status and X's body, unchanged. It has no SocialAPI.ai field or envelope. The fields are in [X's X Chat documentation](https://docs.x.com/xchat/introduction).
-- **Conversation IDs.** `{conversation_id}` is X's own ID: the `platform_id` of the conversation in `GET /v1/inbox/conversations`, or the `platform_conversation_id` of a [webhook event](#webhook-events). It is not the SocialAPI.ai conversation `id`.
+- **Conversation IDs.** `{conversation_id}` is X's own ID: the `platform_id` of the conversation in `GET /v1/inbox/conversations`, or the `platform_conversation_id` of a [webhook event](#webhook-events). In a 1:1 chat, the other person's X user ID works too. It is not the SocialAPI.ai conversation `id`.
 - **Public keys.** Without `ids`, `/public-keys` returns the record of the connected account. `ids` takes up to 100 X user IDs, separated by commas.
 - **Group chats.** X's conversation list can hold encrypted group chats, and a pass-through call with a group ID reaches X like any other and returns X's answer. For encrypted chats, SocialAPI.ai itself works with 1:1 chats only: it adds no encrypted group chat to `GET /v1/inbox/conversations` and sends no webhook event for one. A group that was in the inbox before X encrypted it stays there, without its new messages.
 - **Cost.** No pass-through endpoint costs a SocialAPI.ai credit. X bills your X app: see [What X charges](#what-x-charges).
@@ -275,7 +275,7 @@ try {
 - **Start a new chat.** Post the `requestBody` of `prepareConversationKeyChangeAsync` to `/conversations/{conversation_id}/keys` once, before the first message. The conversation ID of a new chat is the X user IDs of the 2 people joined by a hyphen, the smaller one first. X accepts the chat when both people have set up X Chat, and the other person follows the account, already has a chat with it, or accepted its message request.
 - **Open a chat that X encrypted before the account was connected.** When another account owns your X app, post a key change in the same way, once. Your server can read the messages sent after it. When the connected account owns the app, no key change is needed.
 - **Real-time messages.** The `data.event` object of a [`dm.encrypted.received`](/guides/webhook-events#dm-encrypted-received-and-dm-encrypted-sent) event goes to the same call: pass its `conversation_key_change_event`, when present, and its `encoded_event` to `decryptEventsAsync`.
-- **Files.** Call `/media/upload/initialize`, which returns `session_id` and `media_hash_key`. Build the message with that `media_hash_key`, encrypt the file with the Chat XDK, upload it with `append` and `finalize`, then send the message: see [X's media guide](https://docs.x.com/xchat/media).
+- **Files.** Call `/media/upload/initialize`, which returns `session_id` and `media_hash_key`. Build the message with that `media_hash_key`, encrypt the file with the Chat XDK, upload it with `append` and `finalize`, then send the message: see [X's media guide](https://docs.x.com/xchat/media). An `append` request that is too large returns `413`: send the file in several parts, each with its own `segment_index`, from `0` to `999`. A download from `/media/{conversation_id}/{media_hash_key}` of a file too large for one answer returns `platform.twitter.chat_request_refused` with the status `413`, every time.
 
 ### When X refuses a pass-through call
 
@@ -314,7 +314,8 @@ The response is the one in [Your first message](/platforms/twitter/messages#your
 - **When SocialAPI.ai cannot decrypt.** On an encrypted group chat, and on every encrypted chat while `status` is not `ready`, `max_text_length` is `0`, `attachments` is `[]`, and a send returns `403 platform.twitter.chat_encrypted`. While `status` is not `ready`, a 1:1 chat stays in the conversation list, but its new messages are not in the message list and send no webhook event.
 - **Older messages.** Some messages can be read only in X: see [Which messages you can read](#which-messages-you-can-read). They are not in the message list and send no webhook event.
 - **Messages.** Each message that SocialAPI.ai decrypts or sends in an encrypted chat has `encrypted` set to `true`, in the message list and on its webhook event. The field is absent on every other message. `reply_to` holds the `platform_id` of the message that a reply answers.
-- **Files in messages.** Every photo, GIF, or video attached to a message that SocialAPI.ai decrypts or sends in an encrypted chat has the URL `https://api.social-api.ai/v1/inbox/media/{media_id}`. It is in `attachments[].url` and `attachment_url` in the message list, and in `content.media[].url` of `dm.received` and `dm.sent`. A file you send through SocialAPI.ai has it too, with any `source_type`: the URL you sent is not returned. A shared X post has no file: its `url` is the post's link, as in other X DMs. Call the SocialAPI.ai URL with your API key and the scope `dms:read` to get the decrypted file. SocialAPI.ai fetches the file from X each time you call the URL, not when the message arrives. The URL stays available for 30 days from the time SocialAPI.ai stored the message, then returns `410`. When the file was deleted because the account [left Decrypt](#turn-a-mode-off), it returns `404`: see [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment).
+- **Files in messages.** Every photo, GIF, or video attached to a message that SocialAPI.ai decrypts or sends in an encrypted chat has the URL `https://api.social-api.ai/v1/inbox/media/{media_id}`. It is in `attachments[].url` and `attachment_url` in the message list, and in `content.media[].url` of `dm.received` and `dm.sent`. A file you send through SocialAPI.ai has it too, with any `source_type`: the URL you sent is not returned. A shared X post has no file: its `url` is the post's link, as in other X DMs. Call the SocialAPI.ai URL with your API key and the scope `dms:read` to get the decrypted file. SocialAPI.ai fetches the file from X each time you call the URL, not when the message arrives. The URL stays available for 30 days from the time SocialAPI.ai stored the message, then returns `410`. When the file was deleted because the account [left Decrypt](#turn-a-mode-off), it returns `404`. While `status` is not `ready`, it returns `403 platform.twitter.chat_encrypted`. X's refusals come back as on other X calls, such as `429 platform.twitter.rate_limit` or `402 platform.twitter.usage_capped`, and `503` carries a `Retry-After` header: wait the seconds it gives, then call the URL again. See [Fetch an inbound attachment](/guides/inbox#fetch-an-inbound-attachment).
+- **Attachment types.** In an encrypted chat in Decrypt, `attachments[].type` is `image` for a photo and for a GIF, `video` for a video, and `file` for anything else. In other X DMs, a GIF is `video`, because X returns it as MP4. A shared X post is an attachment with `type` `file` and the post's link as `url`, as in other X DMs. `attachment_type` holds the same value as `attachments[0].type`, so a shared post gives `file` here and `share` in other X DMs: use `attachments[].type`.
 - **Files need the media scope.** Sending or opening a file needs X's `media.write` scope, which an account has when it was connected with the `posts.write` [permission](/guides/permissions). Without it, the call returns `403 platform.twitter.insufficient_scope` with `error.meta.scope` set to `media`. Reconnect the account with `posts.write`. Text messages keep working.
 - **DM to a commenter.** [Send a DM to a commenter](/platforms/twitter/messages#send-a-dm-to-a-commenter) works, with text only, when your chat with that person is encrypted.
 - **The other person's key changed.** SocialAPI.ai tries once more. When X refuses again, the send returns `409 platform.twitter.chat_key_changed` and the message was not sent: send it again.
@@ -328,7 +329,7 @@ In Decrypt, the encrypted messages you can read depend on the account:
 - **The X account that owns your X app.** Every new encrypted message, and earlier ones: when SocialAPI.ai first reads a chat, it reads up to 100 of its most recent messages, with no 30-day limit.
 - **Every other account.** What you can read depends on whether X encrypted the chat before or after the account authorized your X app. For most accounts, that is when the account was connected to SocialAPI.ai.
   - **Encrypted after.** Every new encrypted message, and earlier ones: when SocialAPI.ai first reads the chat, it reads up to 100 of its most recent messages, with no 30-day limit.
-  - **Encrypted before.** SocialAPI.ai renews the chat's key once after you turn on Decrypt: at the first new message it cannot decrypt, or at the first message you send into the chat through SocialAPI.ai, whichever comes first. Encrypted messages from before the renewal, the incoming message that caused it included, can be read only in X. SocialAPI.ai can read the messages after it.
+  - **Encrypted before.** SocialAPI.ai renews a chat's key when the chat's current key has no copy for your X app, once per key. This also happens when an older X app made a new key later. SocialAPI.ai renews the key the first time it reads the chat or receives a message in it and finds a message it cannot decrypt, or at the first message you send into the chat through SocialAPI.ai, whichever comes first. It reads a chat when you list its messages, and in the background when it refreshes your conversations. So a chat that existed before usually gets its new key at its first read, before a new message arrives. Encrypted messages from before the renewal can be read only in X. SocialAPI.ai can read the messages after it.
 
 ## Webhook events
 
@@ -344,7 +345,7 @@ An encrypted group chat sends no event, and neither does a message in Decrypt th
 
 ## Automations
 
-Where [Automations](/guides/automations) run on X, they work on these chats in Decrypt like on other DMs, the firing history and preview show no message text, and a pass-through message fires no Automation.
+[Automations](/guides/automations) do not run on encrypted X chats. A message in one starts no Automation, in Pass-through or in Decrypt.
 
 ## What X charges
 
@@ -357,7 +358,7 @@ In Off, SocialAPI.ai makes no extra call to X for encrypted chats.
 | Limit | Value |
 |---|---|
 | Chats | 1:1 chats only. X opens encrypted group chats to no connected app |
-| History in Decrypt | Up to 100 of the most recent messages of a chat when SocialAPI.ai first reads it, with no 30-day limit. In some chats, encrypted messages from before the key renewal can be read only in X: see [Which messages you can read](#which-messages-you-can-read) |
+| History in Decrypt | Up to 100 of the most recent messages of a chat when SocialAPI.ai first reads it, with no 30-day limit. In some chats, encrypted messages from before the key renewal, which usually happens at the chat's first read, can be read only in X: see [Which messages you can read](#which-messages-you-can-read) |
 | Text you send in Decrypt | 3,000 characters, and less when the encrypted message would pass X's 20 KB. Over that, the send returns `400 platform.twitter.dm_text_too_long` and sends nothing |
 | Files you send in Decrypt | 1 per request: more return `400 validation.attachment_unsupported` and send nothing. Photo 5 MB, GIF 15 MB, MP4 video 100 MB |
 | Size of a message at X | 20 KB for each encrypted message payload |
