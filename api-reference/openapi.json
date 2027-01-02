@@ -321,7 +321,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Replaces the permissions of a connected account, sets its post_series_enabled or realtime_events_enabled switch, or several of these at once. Send null for every permission, including ones added later. Removing a permission takes effect at once and immediately deletes the comments, messages, analytics and posts not published through SocialAPI.ai that it covers, and adding the permission back does not restore them. Posts published through SocialAPI.ai are kept. Adding a permission takes effect at once when the platform already granted it, otherwise reconnect the account to ask for it. Check effective_permissions in the response.\npost_series_enabled applies to X accounts only and is off by default. When on, GET /v1/posts/{post_id}/analytics returns daily history for the account's X posts. X bills these post reads to your own X app. Setting it true on another platform returns validation.post_series_unsupported.\nrealtime_events_enabled applies to X accounts only and is off by default. When on, replies to the account reach your webhooks as comment.received, mentions and quotes as mention.received, reposts as repost.received, and direct messages as dm.received and dm.sent. X bills your own X app for them: $0.005 per reply, mention, quote or repost, and $0.010 per direct message received. You get the events the account's permissions cover: comments.read for replies, mentions, quotes and reposts, messages.read for direct messages.\nTo turn it on, first save the Bearer Token of your X app in your X credentials, otherwise you get byok.bearer_token_missing. X allows 1,500 event subscriptions per X app, and each account uses up to 6. Above that you get platform.twitter.subscription_limit. Setting it true on another platform returns validation.realtime_events_unsupported.\nrepost.received carries ids only: the repost and the post that was reposted (platform_post_id). To see who reposted a post, call GET /v1/platforms/twitter/accounts/{id}/posts/{post_id}/reposted-by.",
+        "description": "Replaces the permissions of a connected account, sets its post_series_enabled, follower_history_enabled or realtime_events_enabled switch, or several of these at once. Send null for every permission, including ones added later. Removing a permission takes effect at once and immediately deletes the comments, messages, analytics and posts not published through SocialAPI.ai that it covers, and adding the permission back does not restore them. Posts published through SocialAPI.ai are kept. Adding a permission takes effect at once when the platform already granted it, otherwise reconnect the account to ask for it. Check effective_permissions in the response.\npost_series_enabled applies to X accounts only and is off by default. When on, GET /v1/posts/{post_id}/analytics returns daily history for the account's X posts. X bills these post reads to your own X app. Setting it true on another platform returns validation.post_series_unsupported.\nfollower_history_enabled applies to X accounts only and is off by default. When on, the account's follower count is recorded once a day for follower growth, and its history starts on that day. X bills each daily reading to your own X app, about $0.01 a day, $0.30 a month per account. Setting it true on another platform returns validation.follower_history_unsupported.\nrealtime_events_enabled applies to X accounts only and is off by default. When on, replies to the account reach your webhooks as comment.received, mentions and quotes as mention.received, reposts as repost.received, and direct messages as dm.received and dm.sent. X bills your own X app for them: $0.005 per reply, mention, quote or repost, and $0.010 per direct message received. You get the events the account's permissions cover: comments.read for replies, mentions, quotes and reposts, messages.read for direct messages.\nTo turn it on, first save the Bearer Token of your X app in your X credentials, otherwise you get byok.bearer_token_missing. X allows 1,500 event subscriptions per X app, and each account uses up to 6. Above that you get platform.twitter.subscription_limit. Setting it true on another platform returns validation.realtime_events_unsupported.\nrepost.received carries ids only: the repost and the post that was reposted (platform_post_id). To see who reposted a post, call GET /v1/platforms/twitter/accounts/{id}/posts/{post_id}/reposted-by.",
         "tags": [
           "Accounts"
         ],
@@ -347,7 +347,7 @@
               }
             }
           },
-          "description": "New permissions, post_series_enabled, realtime_events_enabled, or several of them",
+          "description": "New permissions, post_series_enabled, follower_history_enabled, realtime_events_enabled, or several of them",
           "required": true
         },
         "responses": {
@@ -362,7 +362,7 @@
             }
           },
           "400": {
-            "description": "Invalid body, no field sent, empty list, unknown permission, a switch turned on for a non-X account, realtime_events_enabled without a valid saved Bearer Token, or X refused the events (validation.body_invalid, validation.field_required, validation.permissions_empty, validation.permission_unknown, validation.post_series_unsupported, validation.realtime_events_unsupported, byok.bearer_token_missing, byok.bearer_token_refused, platform.twitter.webhook_check_failed, platform.twitter.realtime_refused)",
+            "description": "Invalid body, no field sent, empty list, unknown permission, a switch turned on for a non-X account, realtime_events_enabled without a valid saved Bearer Token, or X refused the events (validation.body_invalid, validation.field_required, validation.permissions_empty, validation.permission_unknown, validation.post_series_unsupported, validation.follower_history_unsupported, validation.realtime_events_unsupported, byok.bearer_token_missing, byok.bearer_token_refused, platform.twitter.webhook_check_failed, platform.twitter.realtime_refused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6556,6 +6556,118 @@
           },
           "503": {
             "description": "The sync could not be started. Retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analytics/followers": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Returns the follower count of every account the key can read, or of one account, brand, or platform: the total and its change over the range, the daily total, and one row per account. A Facebook account, and an Instagram account connected through Facebook, give one row per Page. This route costs no credits.\nEach row has its latest reading in the range (followers), the change from its first reading (change, from change_from), and, where the platform reports them, its own gained and lost figures. Gained and lost are the platform's own figures and may not add up to the change. TikTok reports gained and lost for TikTok Business Accounts only. YouTube rounds subscriber counts from 1,000, and such a row has rounded true.\nFacebook Pages come with up to 2 years of past counts. On the other platforms the history starts when the account is connected, and on X when follower history is turned on for the account (X bills each daily reading to your own X app, about $0.01 a day, $0.30 a month per account). Pinterest shows today's count only, because Pinterest does not allow keeping it.\nA row without followers says why in unavailable_reason. A day is left out of by_day when a row that already had a reading has none that day, and a row whose history starts later joins from its first day. Ad accounts are not part of follower analytics: they have their figures in Ads. Accounts where the analytics.read permission is turned off are left out and counted in accounts_excluded. history_cut_before is set when your plan's history depth moved the start of the range.",
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Get follower analytics",
+        "operationId": "getFollowersAnalytics",
+        "parameters": [
+          {
+            "example": "2026-12-01",
+            "description": "First day, YYYY-MM-DD. Defaults to 29 days before to.",
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "example": "2026-12-30",
+            "description": "Last day, YYYY-MM-DD. Defaults to today (UTC).",
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Narrow to one connected account",
+            "name": "account_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Narrow to one brand",
+            "name": "brand_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "example": "instagram",
+            "description": "Narrow to one platform",
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowersAnalyticsResponseWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or inverted range, or a range wider than 400 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks the accounts:read scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account or brand not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -25446,6 +25558,11 @@
               "bookmarks"
             ]
           },
+          "follower_history_enabled": {
+            "description": "FollowerHistoryEnabled is present on X accounts only: whether the account's follower count is recorded once a day for follower growth. Off by default, and the history starts when it is turned on. X bills each daily reading to your own X app (about $0.01 a day, $0.30 a month per account), so turn it on with PATCH /v1/accounts/{account_id} only if you accept that cost.",
+            "type": "boolean",
+            "example": false
+          },
           "id": {
             "description": "[always]",
             "type": "string",
@@ -25587,6 +25704,97 @@
           "tz": {
             "type": "string",
             "example": "Europe/Paris"
+          }
+        }
+      },
+      "AccountFollowers": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "platform"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "example": "acc_01HZ9X3Q4R5T6Y7U8I9O0P1A2S"
+          },
+          "change": {
+            "description": "Change is the latest minus the first reading in the range. Absent with fewer than two readings.",
+            "type": "integer",
+            "example": 310
+          },
+          "change_from": {
+            "description": "ChangeFrom is the day of that first reading: later than from when the history starts inside the range.",
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "change_percent": {
+            "description": "ChangePercent is change over the first reading, in percent with one decimal. Absent when the first reading is 0 or change is absent.",
+            "type": "number",
+            "example": 2.6
+          },
+          "day_tz": {
+            "description": "DayTZ names the boundary this row's days were cut on: UTC, or an IANA time zone. Absent when the row has no followers.",
+            "type": "string",
+            "example": "UTC"
+          },
+          "followers": {
+            "description": "Followers is the latest reading in the range. Absent when the row has no reading in the range.",
+            "type": "integer",
+            "example": 12430
+          },
+          "followers_day": {
+            "description": "FollowersDay is the day of that reading.",
+            "type": "string",
+            "example": "2026-12-30"
+          },
+          "gained": {
+            "description": "Gained is the sum over the range of the platform's own daily new followers. Absent when the platform reports none for the range. Gained and lost are the platform's own figures and may not add up to the change.",
+            "type": "integer",
+            "example": 402
+          },
+          "lost": {
+            "description": "Lost is the sum over the range of the platform's own daily lost followers. Absent when the platform reports none for the range.",
+            "type": "integer",
+            "example": 92
+          },
+          "metric": {
+            "description": "Metric is the name the level is recorded under in the account's analytics history. Absent when unavailable_reason is not_supported or history_not_allowed.",
+            "type": "string",
+            "example": "instagram_followers_count"
+          },
+          "name": {
+            "description": "Name is the account's or the page's display name.",
+            "type": "string",
+            "example": "Acme Coffee"
+          },
+          "page_id": {
+            "description": "PageID is the page this row is about, the page_id GET /v1/accounts/{account_id}/analytics takes. Absent on an account row.",
+            "type": "string",
+            "example": "pg_01HZ9X3Q4R5T6Y7U8I9O0P1A2S"
+          },
+          "platform": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Platform"
+              }
+            ],
+            "example": "instagram"
+          },
+          "rounded": {
+            "description": "Rounded is true when the platform rounds the count: YouTube rounds subscriber counts from 1,000.",
+            "type": "boolean",
+            "example": false
+          },
+          "unavailable_reason": {
+            "description": "UnavailableReason says why followers is absent: not_supported (the platform has no follower count SocialAPI.ai reads), history_not_allowed (Pinterest does not allow keeping it), opt_in_required (turn on follower history for this X account), permission_missing (reconnect the account and grant the analytics permission), no_reading_yet (no reading in the range yet).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FollowersUnavailableReason"
+              }
+            ],
+            "example": "no_reading_yet"
           }
         }
       },
@@ -30396,6 +30604,166 @@
             "example": "I followed"
           }
         }
+      },
+      "FollowersAnalytics": {
+        "type": "object",
+        "required": [
+          "accounts_excluded",
+          "by_account",
+          "by_day",
+          "coverage",
+          "from",
+          "to",
+          "totals"
+        ],
+        "properties": {
+          "accounts_excluded": {
+            "description": "AccountsExcluded is how many accounts in scope were left out because the analytics.read permission is turned off for them.",
+            "type": "integer",
+            "example": 0
+          },
+          "by_account": {
+            "description": "ByAccount is one row per account, or per page of a Facebook or Instagram account connected through Facebook, by followers descending, rows without a figure last.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountFollowers"
+            }
+          },
+          "by_day": {
+            "description": "ByDay is the daily total, oldest first. A day is left out when a row that already had a reading in the range has none that day. A row whose history starts later joins from its first day, and accounts rises with it.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FollowersDay"
+            }
+          },
+          "coverage": {
+            "description": "Coverage counts the rows (subjects), the rows with a reading in the range, and the days with a reading.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsCoverage"
+              }
+            ]
+          },
+          "day_tz": {
+            "description": "DayTZ names the boundary the days of by_day were cut on: UTC, an IANA time zone, or mixed when the rows in the total were cut differently. Absent when by_day is empty.",
+            "type": "string",
+            "example": "UTC"
+          },
+          "from": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-30"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/FollowersTotals"
+          }
+        }
+      },
+      "FollowersAnalyticsResponseWrapper": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FollowersAnalytics"
+          }
+        }
+      },
+      "FollowersDay": {
+        "type": "object",
+        "required": [
+          "accounts",
+          "day",
+          "followers"
+        ],
+        "properties": {
+          "accounts": {
+            "description": "Accounts is how many rows that sum holds.",
+            "type": "integer",
+            "example": 4
+          },
+          "day": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "followers": {
+            "description": "Followers is the sum of that day's readings.",
+            "type": "integer",
+            "example": 47980
+          }
+        }
+      },
+      "FollowersTotals": {
+        "type": "object",
+        "required": [
+          "change_accounts",
+          "followers",
+          "gained_accounts",
+          "lost_accounts"
+        ],
+        "properties": {
+          "change": {
+            "description": "Change is the sum of the change of every row that has one. Absent when no row has one.",
+            "type": "integer",
+            "example": 1320
+          },
+          "change_accounts": {
+            "description": "ChangeAccounts is how many rows change sums.",
+            "type": "integer",
+            "example": 4
+          },
+          "change_percent": {
+            "description": "ChangePercent is change over the sum of those rows' first readings, in percent with one decimal. Absent when that sum is 0 or change is absent.",
+            "type": "number",
+            "example": 2.8
+          },
+          "followers": {
+            "description": "Followers is the sum of the latest reading of every row that has one.",
+            "type": "integer",
+            "example": 48210
+          },
+          "gained": {
+            "description": "Gained is the sum of the rows' gained. Absent when no row has it.",
+            "type": "integer",
+            "example": 1904
+          },
+          "gained_accounts": {
+            "description": "GainedAccounts is how many rows gained sums.",
+            "type": "integer",
+            "example": 3
+          },
+          "lost": {
+            "description": "Lost is the sum of the rows' lost. Absent when no row has it.",
+            "type": "integer",
+            "example": 512
+          },
+          "lost_accounts": {
+            "description": "LostAccounts is how many rows lost sums.",
+            "type": "integer",
+            "example": 2
+          }
+        }
+      },
+      "FollowersUnavailableReason": {
+        "type": "string",
+        "enum": [
+          "not_supported",
+          "history_not_allowed",
+          "opt_in_required",
+          "permission_missing",
+          "no_reading_yet"
+        ],
+        "x-enum-varnames": [
+          "FollowersNotSupported",
+          "FollowersHistoryNotAllowed",
+          "FollowersOptInRequired",
+          "FollowersPermissionMissing",
+          "FollowersNoReadingYet"
+        ]
       },
       "GBPAddressUpdate": {
         "type": "object",
@@ -38228,8 +38596,13 @@
       "UpdateAccountPermissionsRequest": {
         "type": "object",
         "properties": {
+          "follower_history_enabled": {
+            "description": "FollowerHistoryEnabled turns the daily follower count reading on or off for an X account, for follower growth. Off by default, and the history starts when it is turned on. X bills each daily reading to your own X app, about $0.01 a day, $0.30 a month per account. X accounts only.",
+            "type": "boolean",
+            "example": true
+          },
           "permissions": {
-            "description": "Permissions replaces the account's permissions. Required unless post_series_enabled or realtime_events_enabled is sent. Send null to give the account every permission, including ones added later. An empty list is rejected. Removing a permission immediately deletes the comments, messages, analytics and posts not published through SocialAPI.ai that it covers; posts published through SocialAPI.ai are kept. Valid values: posts.read, posts.write, comments.read, comments.write, messages.read, messages.write, reviews.read, reviews.write, analytics.read.",
+            "description": "Permissions replaces the account's permissions. Required unless post_series_enabled, follower_history_enabled or realtime_events_enabled is sent. Send null to give the account every permission, including ones added later. An empty list is rejected. Removing a permission immediately deletes the comments, messages, analytics and posts not published through SocialAPI.ai that it covers; posts published through SocialAPI.ai are kept. Valid values: posts.read, posts.write, comments.read, comments.write, messages.read, messages.write, reviews.read, reviews.write, analytics.read.",
             "type": "array",
             "items": {
               "type": "string"
